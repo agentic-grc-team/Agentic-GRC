@@ -66,8 +66,8 @@ def test_hu18_ac2_the_recommendation_explains_why(db, api):
     Given a gap that a consultant has confirmed,
     when the security officer views its recommendation,
     then it states the consequence of the gap and the target state,
-    and a justification that cites the assessed status, the question it is based on and the reason
-    for the priority.
+    and a justification that cites the control, its assessed status and question, the reason for the
+    priority, and the input that showed the gap (the reviewed result and its evidence).
     """
     draft = agent_draft(db, api)
     url = gaps_url(draft.organization.id, draft.assessment["id"])
@@ -92,6 +92,11 @@ def test_hu18_ac2_the_recommendation_explains_why(db, api):
     assert justification.startswith(f"{code} was assessed as not implemented (question {template.question_code}).")
     assert f"Recommended: {template.task}." in justification
     assert f"Priority {gap['priority']}: {CONTROL_RULES[code].reason}" in justification
+    # The input is the agent's result, which summarises the answer, as the consultant accepted it.
+    assert gap["explanation"]
+    assert f"Shown by result version 1 (accepted agent result): {gap['explanation']}" in justification
+    assert justification.endswith("No evidence at the time of the review.")
+    assert gap["remediation_needs_review"] is False
 
 
 def test_hu18_ac3_a_partially_implemented_control_starts_from_what_is_in_place(db, api):
@@ -120,8 +125,8 @@ def test_hu18_ac4_a_gap_without_a_template_gets_no_invented_recommendation(db, a
     """AC 4
     Given a gap whose control has no remediation template,
     when the gaps are listed,
-    then that gap is shown without a recommendation, rather than an invented one,
-    and the other gaps keep their recommendations and their order.
+    then that gap is flagged for human review and shown without a recommendation, rather than an
+    invented one, and the other gaps keep their recommendations and their order.
     """
     monkeypatch.delitem(REMEDIATION_TEMPLATES, "PR.AA-01")
     setup = assessment_with_results(
@@ -140,6 +145,9 @@ def test_hu18_ac4_a_gap_without_a_template_gets_no_invented_recommendation(db, a
     assert by_code["PR.AA-01"]["remediation"] is None
     assert by_code["PR.AA-03"]["remediation"] is not None
     assert by_code["PR.AA-05"]["remediation"] is not None
+    assert by_code["PR.AA-01"]["remediation_needs_review"] is True
+    assert by_code["PR.AA-03"]["remediation_needs_review"] is False
+    assert by_code["PR.AA-05"]["remediation_needs_review"] is False
 
 
 def test_hu18_ac5_recommendations_are_provisional_and_change_nothing_else(db, api):

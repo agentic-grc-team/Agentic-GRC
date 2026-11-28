@@ -38,12 +38,15 @@ function GapEvidence({ gap }) {
 }
 
 // HU-18: what to do about the gap and why. A gap without a classification or without a template for its
-// control gets no recommendation, rather than an invented one.
+// control gets no recommendation, rather than an invented one, and is flagged for human review.
 function GapRemediation({ gap }) {
   const remediation = gap.remediation;
   if (!remediation) {
     return (
       <p className="gap-remediation-none">
+        {gap.remediation_needs_review && (
+          <strong className="gap-remediation-review">Needs human review</strong>
+        )}
         {gap.classified
           ? "No remediation recommendation for this control yet."
           : "No remediation recommendation without a classification."}

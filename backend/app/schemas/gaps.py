@@ -34,7 +34,8 @@ class GapRemediation(BaseModel):
     time_horizon: str  # Short term, Mid term or Long term
     # The proof that will show the gap is closed (the KB evidence examples of the control's question).
     evidence_to_close: list[str]
-    # Cites the status, the KB question, the recommended task and the HU-17 priority reason.
+    # Cites the control, its status and KB question, the recommended task, the HU-17 priority reason
+    # and the input that showed the gap: the reviewed result (version, explanation) and its evidence.
     justification: str
 
 
@@ -61,6 +62,8 @@ class Gap(BaseModel):
     # HU-18: null when the gap is not classified or its control has no remediation template, so no
     # recommendation is invented. The recommendation never changes the status, priority or risks.
     remediation: GapRemediation | None = None
+    # True when no recommendation could be produced: a person must decide what to do about the gap.
+    remediation_needs_review: bool
 
 
 class GapList(BaseModel):

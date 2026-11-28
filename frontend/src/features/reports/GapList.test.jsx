@@ -34,6 +34,7 @@ const gapList = {
       evidence: [],
       linked_evidence: [],
       evidence_absent: true,
+      remediation_needs_review: false,
       remediation: {
         statement: "Authentication of privileged accounts",
         issue: "Administrator accounts that sign in with a password alone can be taken over.",
@@ -220,23 +221,39 @@ describe("GapList", () => {
     expect(within(withoutRecommendation).getByText("PR.AA-01")).toBeInTheDocument();
     expect(
       within(withoutRecommendation).getByText(
-        "No remediation recommendation without a classification.",
+        /No remediation recommendation without a classification\./,
       ),
     ).toBeInTheDocument();
   });
 
   it("says when a classified gap has no recommendation and that recommendations are provisional", async () => {
     const [first, second] = gapList.gaps;
-    renderGapList({ ...gapList, gaps: [{ ...first, remediation: null }, second] });
+    renderGapList({
+      ...gapList,
+      gaps: [{ ...first, remediation: null, remediation_needs_review: true }, second],
+    });
 
     expect(
-      await screen.findByText("No remediation recommendation for this control yet."),
+      await screen.findByText(/No remediation recommendation for this control yet\./),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
         /Remediation recommendations are provisional templates until Aligo confirms them/,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("flags only the gaps without a recommendation for human review (HU-18)", async () => {
+    const [first, second] = gapList.gaps;
+    renderGapList({
+      ...gapList,
+      gaps: [first, { ...second, remediation: null, remediation_needs_review: true }],
+    });
+
+    const plan = await screen.findByRole("list", { name: "Remediation recommendations" });
+    const [withRecommendation, flagged] = plan.children;
+    expect(within(flagged).getByText("Needs human review")).toBeInTheDocument();
+    expect(within(withRecommendation).queryByText("Needs human review")).not.toBeInTheDocument();
   });
 
   it("renders nothing without a gap list", () => {

@@ -6,6 +6,7 @@ from uuid import uuid4
 from app.schemas.report import (
     AssessmentInfo,
     ControlInScope,
+    LinkedEvidenceFile,
     OrganizationInfo,
     ReportInput,
     ResultReview,
@@ -325,6 +326,11 @@ def test_each_classified_gap_carries_its_remediation_recommendation():
     assert mfa.time_horizon == "Short term"
     assert mfa.evidence_to_close == list(REMEDIATION_TEMPLATES["PR.AA-03"].evidence_to_close)
     assert mfa.justification.startswith("PR.AA-03 was assessed as not implemented (question IAM-01).")
+    assert mfa.justification.endswith(
+        "Shown by result version 1 (consultant version): Consultant set not_implemented. "
+        "No evidence at the time of the review."
+    )
+    assert [gap.remediation_needs_review for gap in gap_list.gaps] == [False, False]
     # A partially implemented control gets the steps that start from what already exists.
     assert review.how_to == list(REMEDIATION_TEMPLATES["PR.AA-05"].partial_how_to)
     # The recommendation does not change the classification or the order.
@@ -352,3 +358,41 @@ def test_a_gap_without_a_template_or_a_classification_has_no_recommendation(monk
     assert by_code["PR.AA-01"].classified is False
     assert by_code["PR.AA-01"].remediation is None
     assert len(gap_list.gaps) == 3
+    # Without a recommendation a person must decide, so both gaps are flagged for human review.
+    assert {code: gap.remediation_needs_review for code, gap in by_code.items()} == {
+        "PR.AA-01": True,
+        "PR.AA-03": False,
+        "PR.AA-05": True,
+    }
+
+
+def test_the_justification_cites_the_evidence_the_reviewer_had_but_not_later_files():
+    def linked(name, added_after_review):
+        return LinkedEvidenceFile(
+            id=uuid4(),
+            file_name=name,
+            file_type="PDF",
+            size_bytes=10,
+            sha256="a" * 64,
+            uploaded_at=NOW,
+            linked_at=NOW,
+            added_after_review=added_after_review,
+        )
+
+    data = report_input(
+        **{"PR.AA-03": [consultant_version("not_implemented", explanation="MFA is not enforced")]}
+    )
+    view = build_report_view(data, NOW)
+    view.results[0].linked_evidence = [
+        linked("seen-in-review.pdf", False),
+        linked("added-later.pdf", True),
+    ]
+
+    (gap,) = build_gap_list(data, NOW, view=view).gaps
+
+    # The explanation has no final period in the data; the sentence still ends with exactly one.
+    assert gap.remediation.justification.endswith(
+        "Shown by result version 1 (consultant version): MFA is not enforced. "
+        "Evidence: seen-in-review.pdf."
+    )
+    assert "added-later.pdf" not in gap.remediation.justification

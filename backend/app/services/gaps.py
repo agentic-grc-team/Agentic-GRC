@@ -10,7 +10,8 @@ a rule is listed as not classified instead of failing the whole list or getting 
 priority. When the HU-16 gap findings exist, they can replace the control results as the input.
 
 HU-18: each classified gap also gets its remediation recommendation from remediation.py. A gap
-that is not classified, or whose control has no template, is listed without one.
+that is not classified, or whose control has no template, is listed without one and flagged
+for human review. The justification cites the reviewed result that showed the gap.
 """
 
 from datetime import datetime
@@ -29,7 +30,34 @@ from app.services.risk_classification import (
 )
 
 
-def _remediation(recommendation: RemediationRecommendation | None) -> GapRemediation | None:
+BASIS_LABELS = {
+    "accepted_agent_result": "accepted agent result",
+    "consultant_version": "consultant version",
+}
+
+
+def _gap_input(result: FinalResult, result_version: int) -> str:
+    """The input that showed the gap: the reviewed result and the evidence the reviewer had.
+
+    An agent result's explanation summarises the participant's answer and the rule that closed
+    the control. A file linked after the review did not show the gap, so it is not cited.
+    """
+    explanation = result.explanation.strip()
+    if not explanation.endswith((".", "!", "?")):
+        explanation += "."
+    evidence = [reference.reference for reference in result.evidence] + [
+        file.file_name for file in result.linked_evidence if not file.added_after_review
+    ]
+    cited = f"Evidence: {'; '.join(evidence)}." if evidence else "No evidence at the time of the review."
+    return (
+        f"Shown by result version {result_version} ({BASIS_LABELS[result.basis]}): "
+        f"{explanation} {cited}"
+    )
+
+
+def _remediation(
+    recommendation: RemediationRecommendation | None, gap_input: str
+) -> GapRemediation | None:
     if recommendation is None:
         return None
     return GapRemediation(
@@ -42,7 +70,7 @@ def _remediation(recommendation: RemediationRecommendation | None) -> GapRemedia
         dependency=recommendation.dependency,
         time_horizon=recommendation.time_horizon,
         evidence_to_close=list(recommendation.evidence_to_close),
-        justification=recommendation.justification,
+        justification=f"{recommendation.justification} {gap_input}",
     )
 
 
@@ -75,13 +103,18 @@ def build_gap_list(
         except ValueError:
             unclassified.append(result)
 
-    def gap(result: FinalResult, **classification_fields) -> Gap:
+    def gap(
+        result: FinalResult,
+        recommendation: RemediationRecommendation | None = None,
+        **classification_fields,
+    ) -> Gap:
+        version = latest_version[result.code]
         return Gap(
             control_code=result.code,
             control_title=result.title,
             control_status=result.control_status,
             status_label=result.status_label,
-            result_version=latest_version[result.code],
+            result_version=version,
             basis=result.basis,
             explanation=result.explanation,
             evidence_pending=result.evidence_pending,
@@ -91,6 +124,8 @@ def build_gap_list(
             # marked as added after the review), so it does not count as evidence behind the gap.
             evidence_absent=not result.evidence
             and all(file.added_after_review for file in result.linked_evidence),
+            remediation=_remediation(recommendation, _gap_input(result, version)),
+            remediation_needs_review=recommendation is None,
             **classification_fields,
         )
 
@@ -98,11 +133,11 @@ def build_gap_list(
     gaps = [
         gap(
             by_code[classification.control_code],
+            recommendation,
             classified=True,
             priority=classification.priority,
             risks=[GapRisk(name=name, severity=severity) for name, severity in classification.risks],
             reason=classification.reason,
-            remediation=_remediation(recommendation),
         )
         for classification, recommendation in recommend_for_gaps(classified)
     ]

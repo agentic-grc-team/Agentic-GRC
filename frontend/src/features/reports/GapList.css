@@ -134,6 +134,11 @@
   font-size: 11px;
 }
 
+.gap-remediation-review {
+  margin-right: 8px;
+  color: var(--coral);
+}
+
 /* Keep the seven-column gap table readable when the page is zoomed. */
 .gap-list .report-table {
   min-width: 1050px;
