@@ -109,6 +109,32 @@ def test_comparison_uses_the_same_compliance_rule_and_shows_the_change():
     assert comparison.compliance_change_pct == 12.5
 
 
+def test_compliance_change_is_rounded_after_subtracting():
+    # 1/3 vs 2/3: each figure rounds to 33.3 and 66.7, but the real change is 33.3, not 33.4.
+    previous = make_test_report_input(
+        controls=[
+            _final("PR.AA-01", "implemented"),
+            _final("PR.AA-02", "not_implemented"),
+            _final("PR.AA-03", "not_implemented"),
+        ]
+    )
+    previous.assessment = _previous_input().assessment
+    current = make_test_report_input(
+        controls=[
+            _final("PR.AA-01", "implemented"),
+            _final("PR.AA-02", "implemented"),
+            _final("PR.AA-03", "not_implemented"),
+        ]
+    )
+    current.assessment = _current_input().assessment
+
+    comparison = build_comparison(*_views(previous=previous, current=current))
+
+    assert comparison.previous.compliance.value_pct == 33.3
+    assert comparison.current.compliance.value_pct == 66.7
+    assert comparison.compliance_change_pct == 33.3
+
+
 def test_comparison_warns_when_scope_or_versions_differ():
     previous = _previous_input(framework="NIST CSF 1.1", kb_version="kb-0.9")
     codes = {warning.code for warning in build_comparison(*_views(previous=previous)).warnings}
