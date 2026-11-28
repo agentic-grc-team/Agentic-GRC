@@ -303,11 +303,11 @@ export default function AssessmentWorkspace({
       {notice && <p role="status">{notice}</p>}
 
       {isLoadingAssessments && <p role="status">Loading assessments…</p>}
-      {assessmentsError && <p role="alert">{assessmentsError}</p>}
+      {selectedOrganization && assessmentsError && <p role="alert">{assessmentsError}</p>}
       {selectedOrganization &&
         !isLoadingAssessments &&
         !assessmentsError &&
-        assessments.length === 0 && (
+        visibleAssessments.length === 0 && (
           <p className="assessment-empty">This organization has no assessments yet.</p>
         )}
 
