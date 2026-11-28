@@ -172,6 +172,17 @@ describe("AssessmentWorkspace", () => {
     expect(listAssessments).toHaveBeenCalledWith("org-2", "token-a");
   });
 
+  it("shows the empty state when no returned assessment belongs to the selected organization", async () => {
+    listAssessments.mockResolvedValue([assessment("assess-1", "Q3 baseline", "org-1")]);
+
+    renderWorkspace({ initialOrganizationId: "org-2" });
+
+    expect(
+      await screen.findByText("This organization has no assessments yet."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Assessment" })).not.toBeInTheDocument();
+  });
+
   it("starts loading the remembered organization immediately but waits for membership before showing results", async () => {
     const membership = deferred();
     listOrganizations.mockReturnValue(membership.promise);
