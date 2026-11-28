@@ -182,10 +182,7 @@ def build_comparison(current: ReportView, previous: ReportView) -> AssessmentCom
         and current_compliance.available
         and previous_compliance.available
     ):
-        current_pct = current_compliance.numerator / current_compliance.denominator * 100
-        previous_pct = previous_compliance.numerator / previous_compliance.denominator * 100
-        # Subtract before rounding so the displayed change is not affected by rounding each side.
-        change_pct = round(current_pct - previous_pct, 1)
+        change_pct = round(current_compliance.value_pct - previous_compliance.value_pct, 1)
     else:
         warnings.append(
             ComparisonWarning(
