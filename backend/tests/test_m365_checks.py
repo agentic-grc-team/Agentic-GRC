@@ -1,7 +1,7 @@
 """The three Microsoft 365 identity checks (AGRC-162), over sample snapshots: no network, no database."""
 
 import copy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -16,7 +16,11 @@ from app.services.m365.graph import GraphCredentials, GraphTenantReader
 from app.services.m365.sample import sample_transport
 
 SNAPSHOT_ID = uuid4()
-COLLECTED_AT = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+COLLECTED_AT = datetime.now(UTC)
+
+
+def days_ago(days):
+    return (COLLECTED_AT - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 NOT_AVAILABLE = {"status": "not_available", "reason": "The tenant licence does not include this data (X)."}
 
 
@@ -148,7 +152,7 @@ def test_the_stale_sample_admin_fails_the_inactive_accounts_check(data):
 
 def test_accounts_that_signed_in_recently_pass(data):
     for user in sections(data)["users"]["data"]:
-        user["signInActivity"] = {"lastSignInDateTime": "2026-11-28T08:00:00Z"}
+        user["signInActivity"] = {"lastSignInDateTime": days_ago(1)}
 
     assert check_inactive_accounts(SNAPSHOT_ID, data, COLLECTED_AT).outcome == "pass"
 
@@ -156,10 +160,10 @@ def test_accounts_that_signed_in_recently_pass(data):
 def test_an_old_account_that_never_signed_in_is_inactive_but_a_new_one_is_not(data):
     users = sections(data)["users"]["data"]
     for user in users:
-        user["signInActivity"] = {"lastSignInDateTime": "2026-11-28T08:00:00Z"}
+        user["signInActivity"] = {"lastSignInDateTime": days_ago(1)}
     users[0]["signInActivity"] = {"lastSignInDateTime": None}  # created 2024
     users[1]["signInActivity"] = {"lastSignInDateTime": None}
-    users[1]["createdDateTime"] = "2026-11-20T08:00:00Z"
+    users[1]["createdDateTime"] = days_ago(9)
 
     result = check_inactive_accounts(SNAPSHOT_ID, data, COLLECTED_AT)
 

@@ -85,12 +85,21 @@ def url(setup, suffix=""):
     )
 
 
-def count_snapshots(db):
-    return db.scalar(select(func.count()).select_from(TenantConfigurationSnapshot))
+# Counted per assessment: other DB tests may leave committed rows behind.
+def count_snapshots(db, setup):
+    return db.scalar(
+        select(func.count())
+        .select_from(TenantConfigurationSnapshot)
+        .where(TenantConfigurationSnapshot.assessment_id == setup.assessment.id)
+    )
 
 
-def count_check_results(db):
-    return db.scalar(select(func.count()).select_from(TenantCheckResult))
+def count_check_results(db, setup):
+    return db.scalar(
+        select(func.count())
+        .select_from(TenantCheckResult)
+        .where(TenantCheckResult.assessment_id == setup.assessment.id)
+    )
 
 
 def graph_settings(organization_id):
@@ -140,36 +149,36 @@ def test_each_collection_adds_a_snapshot(api, setup):
 
 def test_a_failed_collection_returns_the_reason_and_stores_nothing(api, setup, db):
     denied = httpx.Response(403, json={"error": {"code": "Authorization_RequestDenied"}})
-    before = count_snapshots(db)
+    before = count_snapshots(db, setup)
 
     response = api(setup.consultant, transport=sample_transport({"/v1.0/subscribedSkus": denied})).post(url(setup))
 
     assert response.status_code == 502
     assert "Authorization_RequestDenied" in response.json()["detail"]
     assert "permissions" in response.json()["detail"]
-    assert count_snapshots(db) == before
-    assert count_check_results(db) == 0
+    assert count_snapshots(db, setup) == before
+    assert count_check_results(db, setup) == 0
 
 
 def test_an_unreachable_tenant_stores_nothing(api, setup, db):
     def offline(request):
         raise httpx.ConnectError("no route to host", request=request)
 
-    before = count_snapshots(db)
+    before = count_snapshots(db, setup)
     response = api(setup.consultant, transport=httpx.MockTransport(offline)).post(url(setup))
 
     assert response.status_code == 502
     assert "Could not reach" in response.json()["detail"]
-    assert count_snapshots(db) == before
+    assert count_snapshots(db, setup) == before
 
 
 def test_collection_is_refused_while_turned_off(api, setup, db):
-    before = count_snapshots(db)
+    before = count_snapshots(db, setup)
     response = api(setup.consultant, settings=Settings(_env_file=None)).post(url(setup))
 
     assert response.status_code == 409
     assert "MS365_DATA_MODE" in response.json()["detail"]
-    assert count_snapshots(db) == before
+    assert count_snapshots(db, setup) == before
 
 
 def test_only_the_linked_organization_can_read_the_real_tenant(api, setup, db):
@@ -226,7 +235,14 @@ def test_the_checks_do_not_set_the_control_status(api, setup, db):
 
     api(setup.consultant).post(url(setup))
 
-    assert db.scalar(select(func.count()).select_from(ControlResult)) == 0
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(ControlResult)
+            .where(ControlResult.assessment_id == setup.assessment.id)
+        )
+        == 0
+    )
 
 
 def test_without_entra_id_p1_the_inactive_accounts_check_is_not_available(api, setup):

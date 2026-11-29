@@ -9,6 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import (
+    KeepTogether,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -486,13 +487,17 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
     story.append(Spacer(1, 10))
 
     # 8. "7. Microsoft 365 configuration evidence" (AGRC-163)
-    story.append(Paragraph("7. Microsoft 365 configuration evidence", section_heading_style))
+    tenant_heading = Paragraph("7. Microsoft 365 configuration evidence", section_heading_style)
     tenant = view.tenant_evidence
     if tenant is None:
-        story.append(Paragraph("No Microsoft 365 configuration has been collected.", italic_style))
+        story.append(
+            KeepTogether(
+                [tenant_heading, Paragraph("No Microsoft 365 configuration has been collected.", italic_style)]
+            )
+        )
     else:
         tenant_name = f"{tenant.tenant_name}, " if tenant.tenant_name else ""
-        story.append(
+        tenant_intro = (
             Paragraph(
                 _escape(
                     f"Snapshot of {tenant_name}collected {_fmt_timestamp(tenant.collected_at)} "
@@ -521,7 +526,8 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
             )
         tenant_table = Table(tenant_data, colWidths=[2.2 * cm, 4.0 * cm, 3.2 * cm, 7.6 * cm], repeatRows=1)
         tenant_table.setStyle(grid_table_style)
-        story.append(tenant_table)
+        # The heading and introduction move to the next page with the table instead of being left alone.
+        story.append(KeepTogether([tenant_heading, tenant_intro, tenant_table]))
         for check in tenant.checks:
             for setting in check.settings:
                 setting_text = f"{_escape(check.control_code)}: {_escape(setting.reference)}"
