@@ -59,6 +59,7 @@ Settings you are most likely to change:
 |---|---|---|
 | Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | Keep it under the 120 s nginx/proxy timeout, counting two calls per turn |
 | Model unloads between interviews | `AGRC_LLM_KEEP_ALIVE` | Also `OLLAMA_KEEP_ALIVE` in `ollama.service` |
+| Connect the Microsoft 365 test tenant, or a client secret expired | `MS365_*` | Follow [`m365-tenant-setup.md`](m365-tenant-setup.md); the API refuses to start if a value is missing |
 | Database password rotated | `DB_PASSWORD` | Change it in PostgreSQL first (`sudo -u postgres psql -c '\password agentic_grc'`, which prompts and keeps it out of shell history), then here |
 
 After changing a systemd unit file: `sudo systemctl daemon-reload` and then restart that service.
@@ -149,6 +150,7 @@ interview turn after a reboot is slower.
 | Sign-in stays on "Signing in…", nginx `error.log` shows `upstream timed out … while connecting to upstream` with an `upstream` address starting with `64:ff9b::` | nginx resolved Supabase once, at start, to a NAT64 address that no longer works | `sudo systemctl restart nginx` so it resolves the name again. `curl -sS -o /dev/null -w '%{http_code}\n' https://<ref>.supabase.co/auth/v1/health` from the VM should answer `401` (no key) quickly |
 | Sign-in fails and `access.log` shows `POST /supabase/auth/v1/token…` with `401` | Frontend built with a wrong publishable key (a wrong password answers `400`) | Rebuild the frontend as in step 7 of [`deployment-vm.md`](deployment-vm.md), taking the key from `backend.env` |
 | Blank page or missing assets | Frontend built without `VITE_BASE_PATH=/agentic-grc/` | Rebuild (step 7) and run the `grep` check from the guide |
+| "Collect Microsoft 365 configuration" shows an error | Collection off, secret expired, a permission missing, or no outbound HTTPS | Look up the message in section 7 of [`m365-tenant-setup.md`](m365-tenant-setup.md) |
 | Disk full | Old dumps, logs or evidence | `df -h`; `sudo journalctl --vacuum-time=14d`; dumps older than 14 days are already deleted |
 
 ## 8. Recovery
