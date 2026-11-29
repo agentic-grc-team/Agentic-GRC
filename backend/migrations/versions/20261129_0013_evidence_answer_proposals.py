@@ -3,7 +3,7 @@
 A decided proposal is part of the record, so a trigger refuses to change or delete it.
 
 Revision ID: 20261129_0013
-Revises: 20261116_0011
+Revises: 20261125_0012
 Create Date: 2026-11-29 00:54:55.379197
 """
 from typing import Sequence, Union
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 
 revision: str = '20261129_0013'
-down_revision: Union[str, None] = '20261116_0011'
+down_revision: Union[str, None] = '20261125_0012'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
