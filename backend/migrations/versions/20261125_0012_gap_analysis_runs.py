@@ -36,7 +36,7 @@ def upgrade() -> None:
             name="fk_gap_analysis_runs_assessment_same_org",
         ),
         sa.ForeignKeyConstraint(
-            ["requested_by_user_id"], ["users.id"], ondelete="SET NULL",
+            ["requested_by_user_id"], ["users.id"],
             name="fk_gap_analysis_runs_requested_by_user_id_users",
         ),
     )

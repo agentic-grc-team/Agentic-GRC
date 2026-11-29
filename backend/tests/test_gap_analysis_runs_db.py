@@ -2,7 +2,7 @@
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.db.models import GapAnalysisRun
 from app.schemas.expert_review import ReviewDecision
@@ -10,6 +10,7 @@ from app.services.assessment_status import refresh_assessment_status
 from app.services.expert_reviews import save_review_decision
 from app.services.gap_analysis_runs import list_gap_analysis_runs, record_gap_analysis_run, run_gap_list
 from tests.test_agent_results_db import agent_output, save, setup_assessment
+from tests.test_assessments_db import make_user
 from tests.test_expert_review_db import db  # noqa: F401
 
 
@@ -20,6 +21,25 @@ def _stored_run(db):
     )
     db.commit()
     return run
+
+
+def test_requester_of_a_stored_run_cannot_be_deleted(db):
+    organization, _, assessment, _ = setup_assessment(db, codes=("PR.AA-03",))
+    requester = make_user(db)
+    record_gap_analysis_run(
+        db,
+        organization.id,
+        assessment.id,
+        trigger="regeneration",
+        requested_by_user_id=requester.id,
+    )
+    db.commit()
+
+    with pytest.raises(
+        IntegrityError,
+        match="fk_gap_analysis_runs_requested_by_user_id_users",
+    ):
+        db.execute(text("DELETE FROM users WHERE id = :id"), {"id": requester.id})
 
 
 def test_completion_and_regeneration_record_distinct_runs_without_duplicate_findings(db):
