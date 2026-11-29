@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
@@ -9,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.db.models import TenantConfigurationSnapshot
+from app.db.models import AssessmentControl, TenantCheckResult, TenantConfigurationSnapshot
+from app.services.m365.checks import CHECK_VERSION, run_checks
 from app.services.m365.graph import GraphCredentials, GraphTenantReader
 from app.services.m365.sample import SAMPLE_TENANT_ID, sample_transport
 
@@ -65,11 +67,60 @@ def collect_snapshot(
         tenant_id=str(data["tenant"]["id"]),
         schema_version=data["schema_version"],
         data=data,
+        collected_at=datetime.now(UTC),
     )
     db.add(snapshot)
-    db.commit()
+    db.flush()  # assigns the snapshot ID that the check sources cite
+    for result in evaluate_snapshot(db, snapshot):
+        db.add(result)
+    db.commit()  # the snapshot and its check results are stored together, or not at all
     db.refresh(snapshot)
     return snapshot
+
+
+def evaluate_snapshot(db: Session, snapshot: TenantConfigurationSnapshot) -> list[TenantCheckResult]:
+    """Run the identity checks on a saved snapshot, linking each result to the assessment's control."""
+    results = run_checks(snapshot.id, snapshot.data, snapshot.collected_at)
+    codes = {result.control_code for result in results}
+    controls = dict(
+        db.execute(
+            select(AssessmentControl.control_code, AssessmentControl.id).where(
+                AssessmentControl.organization_id == snapshot.organization_id,
+                AssessmentControl.assessment_id == snapshot.assessment_id,
+                AssessmentControl.control_code.in_(codes),
+            )
+        ).all()
+    )
+    return [
+        TenantCheckResult(
+            organization_id=snapshot.organization_id,
+            assessment_id=snapshot.assessment_id,
+            snapshot_id=snapshot.id,
+            assessment_control_id=controls.get(result.control_code),
+            check_id=result.check_id,
+            check_version=CHECK_VERSION,
+            control_code=result.control_code,
+            outcome=result.outcome,
+            summary=result.summary,
+            observed=result.observed,
+            sources=result.sources,
+            evaluated_at=snapshot.collected_at,
+        )
+        for result in results
+    ]
+
+
+def list_check_results(db: Session, snapshot: TenantConfigurationSnapshot) -> list[TenantCheckResult]:
+    return list(
+        db.scalars(
+            select(TenantCheckResult)
+            .where(
+                TenantCheckResult.organization_id == snapshot.organization_id,
+                TenantCheckResult.snapshot_id == snapshot.id,
+            )
+            .order_by(TenantCheckResult.control_code)
+        )
+    )
 
 
 def list_snapshots(db: Session, organization_id: UUID, assessment_id: UUID) -> list[TenantConfigurationSnapshot]:

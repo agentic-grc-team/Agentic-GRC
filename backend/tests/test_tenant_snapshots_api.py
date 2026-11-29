@@ -1,4 +1,4 @@
-"""Microsoft 365 configuration snapshots through the API (AGRC-161), against PostgreSQL."""
+"""Microsoft 365 snapshots and identity checks through the API (AGRC-161, AGRC-162), against PostgreSQL."""
 
 from types import SimpleNamespace
 
@@ -12,12 +12,12 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db_session
 from app.api.v1.endpoints.tenant_snapshots import get_graph_transport
 from app.core.config import Settings, get_settings
-from app.db.models import OrganizationMembership, TenantConfigurationSnapshot
+from app.db.models import ControlResult, OrganizationMembership, TenantCheckResult, TenantConfigurationSnapshot
 from app.db.session import get_engine
 from app.main import app
 from app.security.auth import get_current_user
 from app.services.m365.sample import SAMPLE_TENANT_ID, sample_transport
-from tests.test_assessments_db import make_assessment, make_organization, make_user
+from tests.test_assessments_db import make_assessment, make_control, make_organization, make_user
 
 
 @pytest.fixture
@@ -89,6 +89,10 @@ def count_snapshots(db):
     return db.scalar(select(func.count()).select_from(TenantConfigurationSnapshot))
 
 
+def count_check_results(db):
+    return db.scalar(select(func.count()).select_from(TenantCheckResult))
+
+
 def graph_settings(organization_id):
     return Settings(
         _env_file=None,
@@ -144,6 +148,7 @@ def test_a_failed_collection_returns_the_reason_and_stores_nothing(api, setup, d
     assert "Authorization_RequestDenied" in response.json()["detail"]
     assert "permissions" in response.json()["detail"]
     assert count_snapshots(db) == before
+    assert count_check_results(db) == 0
 
 
 def test_an_unreachable_tenant_stores_nothing(api, setup, db):
@@ -196,3 +201,59 @@ def test_another_organization_gets_not_found(api, setup):
     assert client.post(url(setup)).status_code == 404
     assert client.get(url(setup)).status_code == 404
     assert client.get(url(setup, f"/{snapshot['id']}")).status_code == 404
+
+
+def test_a_collection_stores_the_three_checks_as_evidence_for_their_subcategories(api, setup, db):
+    mfa = make_control(db, setup.organization, setup.assessment, control_code="PR.AA-03")
+
+    body = api(setup.consultant).post(url(setup)).json()
+
+    checks = {check["check_id"]: check for check in body["checks"]}
+    assert set(checks) == {"mfa_required", "global_admin_count", "inactive_accounts"}
+    assert checks["mfa_required"]["outcome"] == "fail"
+    assert checks["mfa_required"]["assessment_control_id"] == str(mfa.id)
+    assert checks["global_admin_count"]["outcome"] == "pass"
+    assert checks["global_admin_count"]["assessment_control_id"] is None  # no PR.AA-05 in this assessment
+    assert checks["inactive_accounts"]["outcome"] == "fail"
+    for check in checks.values():
+        assert check["snapshot_id"] == body["id"]
+        assert check["evaluated_at"] == body["collected_at"]
+        assert all(source["ref"].startswith(f"tenant_configuration:{body['id']}/") for source in check["sources"])
+
+
+def test_the_checks_do_not_set_the_control_status(api, setup, db):
+    make_control(db, setup.organization, setup.assessment, control_code="PR.AA-03")
+
+    api(setup.consultant).post(url(setup))
+
+    assert db.scalar(select(func.count()).select_from(ControlResult)) == 0
+
+
+def test_without_entra_id_p1_the_inactive_accounts_check_is_not_available(api, setup):
+    non_premium = httpx.Response(
+        403, json={"error": {"code": "Authentication_RequestFromNonPremiumTenantOrB2CTenant"}}
+    )
+
+    def answer(request):
+        if request.url.path == "/v1.0/users" and "signInActivity" in request.url.params["$select"]:
+            return non_premium
+        return sample_transport().handle_request(request)
+
+    body = api(setup.consultant, transport=httpx.MockTransport(answer)).post(url(setup)).json()
+
+    [inactive] = [check for check in body["checks"] if check["check_id"] == "inactive_accounts"]
+    assert inactive["outcome"] == "not_available"
+
+
+def test_the_latest_checks_of_an_assessment(api, setup):
+    client = api(setup.consultant)
+    checks_url = url(setup).replace("tenant-snapshots", "tenant-checks")
+    assert client.get(checks_url).json() == []
+
+    client.post(url(setup))
+    newest = client.post(url(setup)).json()
+
+    response = client.get(checks_url)
+    assert response.status_code == 200
+    assert {check["snapshot_id"] for check in response.json()} == {newest["id"]}
+    assert api(setup.representative).get(checks_url).status_code == 403

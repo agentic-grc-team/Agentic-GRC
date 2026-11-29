@@ -25,6 +25,7 @@ def _user(n: int, name: str, last_sign_in: str | None, *, enabled: bool = True) 
         "userPrincipalName": f"{name.split()[0].lower()}@{_DOMAIN}",
         "accountEnabled": enabled,
         "userType": "Member",
+        "createdDateTime": "2024-03-01T09:00:00Z",
         "signInActivity": {"lastSignInDateTime": last_sign_in},
     }
 

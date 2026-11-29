@@ -11,7 +11,7 @@ from app.api.v1.endpoints.assessments import ASSESSMENT_CREATOR_ROLES
 from app.api.v1.endpoints.organizations import _active_membership
 from app.core.config import Settings, get_settings
 from app.db.models import TenantConfigurationSnapshot, User
-from app.schemas.tenant_snapshots import TenantSnapshotRead, TenantSnapshotSummary
+from app.schemas.tenant_snapshots import TenantCheckResultRead, TenantSnapshotRead, TenantSnapshotSummary
 from app.security.auth import get_current_user
 from app.services.assessments import get_assessment
 from app.services.m365.graph import M365CollectionError
@@ -19,6 +19,7 @@ from app.services.m365.snapshots import (
     M365NotConfigured,
     collect_snapshot,
     get_snapshot,
+    list_check_results,
     list_snapshots,
     snapshot_reference,
 )
@@ -62,8 +63,12 @@ def _summary_fields(snapshot: TenantConfigurationSnapshot) -> dict:
     }
 
 
-def _read(snapshot: TenantConfigurationSnapshot) -> TenantSnapshotRead:
-    return TenantSnapshotRead(**_summary_fields(snapshot), data=snapshot.data)
+def _read(db: Session, snapshot: TenantConfigurationSnapshot) -> TenantSnapshotRead:
+    return TenantSnapshotRead(
+        **_summary_fields(snapshot),
+        data=snapshot.data,
+        checks=[TenantCheckResultRead.model_validate(result) for result in list_check_results(db, snapshot)],
+    )
 
 
 @router.post(
@@ -79,7 +84,7 @@ def create_tenant_snapshot(
     settings: Settings = Depends(get_settings),
     transport: httpx.BaseTransport | None = Depends(get_graph_transport),
 ) -> TenantSnapshotRead:
-    """Read the Microsoft 365 tenant now and store a dated snapshot for this assessment.
+    """Read the Microsoft 365 tenant now, store a dated snapshot and run the identity checks on it.
 
     The read is all or nothing: on a connection, sign-in or permission failure the answer is 502 with
     the reason, and no snapshot is stored.
@@ -91,7 +96,7 @@ def create_tenant_snapshot(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except M365CollectionError as error:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=error.message) from error
-    return _read(snapshot)
+    return _read(db, snapshot)
 
 
 @router.get(
@@ -126,4 +131,22 @@ def read_tenant_snapshot(
     snapshot = get_snapshot(db, organization_id, assessment_id, snapshot_id)
     if snapshot is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Snapshot not found.")
-    return _read(snapshot)
+    return _read(db, snapshot)
+
+
+@router.get(
+    "/{organization_id}/assessments/{assessment_id}/tenant-checks",
+    response_model=list[TenantCheckResultRead],
+)
+def read_latest_tenant_checks(
+    organization_id: UUID,
+    assessment_id: UUID,
+    db: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> list[TenantCheckResultRead]:
+    """Identity check results of the assessment's newest snapshot; empty before the first collection."""
+    _require_consultant(db, organization_id, assessment_id, user)
+    snapshots = list_snapshots(db, organization_id, assessment_id)
+    if not snapshots:
+        return []
+    return [TenantCheckResultRead.model_validate(result) for result in list_check_results(db, snapshots[0])]

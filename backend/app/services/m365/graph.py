@@ -28,7 +28,7 @@ LICENCE_ERROR_CODES = frozenset(
     }
 )
 
-USER_FIELDS = "id,displayName,userPrincipalName,accountEnabled,userType"
+USER_FIELDS = "id,displayName,userPrincipalName,accountEnabled,userType,createdDateTime"
 
 
 class M365CollectionError(Exception):
