@@ -242,11 +242,37 @@ def test_a_question_about_another_control_does_not_block_the_proposal(api, setup
     assert [item["control_code"] for item in generate(api, setup)] == ["PR.AA-03"]
 
 
-def test_an_unknown_question_gives_no_proposals_instead_of_a_guess(api, setup, db):
+UNIDENTIFIED = {
+    "detail": "Some interview questions could not be identified, so no proposals were changed."
+}
+
+
+def test_an_unknown_question_is_refused_instead_of_guessed(api, setup, db):
     document(db, setup.organization, MFA_POLICY)
     ask(db, setup, "A question that is not in the knowledge base?")
 
-    assert generate(api, setup) == []
+    response = api(setup.representative).post(f"{setup.url}:generate")
+
+    assert (response.status_code, response.json()) == (409, UNIDENTIFIED)
+    assert api(setup.representative).get(setup.url).json() == []
+
+
+def test_existing_proposals_survive_an_unknown_question(api, setup, db):
+    document(db, setup.organization, MFA_POLICY)
+    before = generate(api, setup)
+    ask(db, setup, "A question that is not in the knowledge base?")
+    # A new document would add a proposal if the question were ignored.
+    document(db, setup.organization, MFA_POLICY, name="second.pdf")
+
+    generated = api(setup.representative).post(f"{setup.url}:generate")
+    confirmed = decide(api, setup, before[0], "confirm")
+
+    # Both give the real reason, and neither changes anything.
+    assert (generated.status_code, generated.json()) == (409, UNIDENTIFIED)
+    assert (confirmed.status_code, confirmed.json()) == (409, UNIDENTIFIED)
+    assert api(setup.representative).get(setup.url).json() == before
+    # Rejecting attributes no answer to anyone, so it needs no check and still works.
+    assert decide(api, setup, before[0], "reject").status_code == 200
 
 
 def test_a_control_with_a_result_or_out_of_scope_gets_no_proposal(api, setup, db):

@@ -117,7 +117,7 @@ def _knowledge_base(assessment: Assessment) -> KnowledgeBase:
 
 def _controls_reached_by_interviews(
     db: Session, assessment: Assessment, knowledge_base: KnowledgeBase
-) -> set[str] | None:
+) -> set[str]:
     """Codes of the controls whose question was already asked, in any session of the assessment.
 
     An answer always follows its question, so this covers the answered controls too. It also
@@ -125,8 +125,9 @@ def _controls_reached_by_interviews(
     the participant is saying (decision D3).
 
     Questions stored in the database are found by id. With the YAML knowledge base question_id is
-    null, and the agent's question turn ends with the exact question text. Returns None when a
-    question cannot be identified: the caller then proposes nothing rather than guessing.
+    null, and the agent's question turn ends with the exact question text. A question that cannot
+    be identified is refused rather than guessed: callers check this before they change anything,
+    so the existing proposals stay as they are.
     """
     rows = db.execute(
         select(InterviewTurn.content, Question.code)
@@ -152,7 +153,9 @@ def _controls_reached_by_interviews(
             if (question.code == code if code is not None else content.endswith(question.text))
         ]
         if len(asked) != 1:
-            return None
+            raise ProposalConflictError(
+                "Some interview questions could not be identified, so no proposals were changed."
+            )
         reached.update(mapping.node_code for mapping in asked[0].mappings)
     return reached
 
@@ -160,8 +163,6 @@ def _controls_reached_by_interviews(
 def _open_control_ids(db: Session, assessment: Assessment) -> set[UUID]:
     """In-scope controls that nobody has answered, so a document may propose an answer."""
     reached = _controls_reached_by_interviews(db, assessment, _knowledge_base(assessment))
-    if reached is None:
-        return set()
     with_result = select(ControlResult.assessment_control_id).where(
         ControlResult.organization_id == assessment.organization_id,
         ControlResult.assessment_id == assessment.id,
