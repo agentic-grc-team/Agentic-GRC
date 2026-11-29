@@ -483,6 +483,52 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
         exclusions_table.setStyle(grid_table_style)
         story.append(exclusions_table)
 
+    story.append(Spacer(1, 10))
+
+    # 8. "7. Microsoft 365 configuration evidence" (AGRC-163)
+    story.append(Paragraph("7. Microsoft 365 configuration evidence", section_heading_style))
+    tenant = view.tenant_evidence
+    if tenant is None:
+        story.append(Paragraph("No Microsoft 365 configuration has been collected.", italic_style))
+    else:
+        tenant_name = f"{tenant.tenant_name}, " if tenant.tenant_name else ""
+        story.append(
+            Paragraph(
+                _escape(
+                    f"Snapshot of {tenant_name}collected {_fmt_timestamp(tenant.collected_at)} "
+                    f"from {tenant.source_label}. These results are evidence for the listed "
+                    "subcategories; they do not set the control status."
+                ),
+                body_style,
+            )
+        )
+        tenant_data = [
+            [
+                Paragraph("Control", table_header_style),
+                Paragraph("Check", table_header_style),
+                Paragraph("Result", table_header_style),
+                Paragraph("Finding", table_header_style),
+            ]
+        ]
+        for check in tenant.checks:
+            tenant_data.append(
+                [
+                    Paragraph(_escape(check.control_code), table_cell_bold),
+                    Paragraph(_escape(check.title), table_cell_style),
+                    Paragraph(_escape(check.outcome_label), table_cell_style),
+                    Paragraph(_escape(check.summary), table_cell_style),
+                ]
+            )
+        tenant_table = Table(tenant_data, colWidths=[2.2 * cm, 4.0 * cm, 3.2 * cm, 7.6 * cm], repeatRows=1)
+        tenant_table.setStyle(grid_table_style)
+        story.append(tenant_table)
+        for check in tenant.checks:
+            for setting in check.settings:
+                setting_text = f"{_escape(check.control_code)}: {_escape(setting.reference)}"
+                if setting.excerpt:
+                    setting_text += f" — <i>{_escape(setting.excerpt)}</i>"
+                story.append(Paragraph(setting_text, body_style))
+
     if comparison is not None:
         story.extend(
             _comparison_story(
@@ -517,13 +563,13 @@ def _comparison_story(
     grid_table_style,
     kv_table_style,
 ) -> list:
-    """Optional "7. Comparison" section (HU-24), only when a previous assessment was selected."""
+    """Optional "8. Comparison" section (HU-24), only when a previous assessment was selected."""
     previous = comparison.previous
     current = comparison.current
     story: list = [
         Spacer(1, 10),
         Paragraph(
-            _escape(f"7. Comparison with {previous.title}"),
+            _escape(f"8. Comparison with {previous.title}"),
             section_heading_style,
         ),
     ]

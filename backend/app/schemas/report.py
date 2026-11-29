@@ -157,11 +157,60 @@ class ControlInScope(BaseModel):
         return self
 
 
+TenantCheckOutcome = Literal["pass", "fail", "not_available"]
+
+TENANT_CHECK_OUTCOME_LABELS: dict[str, str] = {
+    "pass": "Pass",
+    "fail": "Fail",
+    "not_available": "Not available",
+}
+
+TENANT_CHECK_TITLES: dict[str, str] = {
+    "mfa_required": "MFA is required for all users",
+    "global_admin_count": "Number of Global Administrators",
+    "inactive_accounts": "Accounts inactive for 90+ days",
+}
+
+TENANT_SOURCE_LABELS: dict[str, str] = {
+    "microsoft_graph": "Microsoft Graph",
+    "sample": "Sample data (not a real tenant)",
+}
+
+
+class TenantSettingReference(BaseModel):
+    reference: str  # tenant_configuration:<snapshot_id>/<path>
+    excerpt: str | None = None
+
+
+class TenantCheckEvidence(BaseModel):
+    """One identity check over the snapshot (AGRC-162). It is evidence only: it never sets a status."""
+
+    check_id: str
+    title: str
+    control_code: str
+    outcome: TenantCheckOutcome
+    outcome_label: str
+    summary: str
+    settings: list[TenantSettingReference] = []  # the snapshot settings the result came from
+
+
+class TenantEvidence(BaseModel):
+    """Microsoft 365 configuration evidence from the assessment's newest snapshot (AGRC-161/162/163)."""
+
+    snapshot_id: UUID
+    collected_at: datetime
+    source: Literal["microsoft_graph", "sample"]
+    source_label: str
+    tenant_name: str | None = None
+    checks: list[TenantCheckEvidence] = []  # sorted by control code
+
+
 class ReportInput(BaseModel):
     organization: OrganizationInfo
     assessment: AssessmentInfo
     controls: list[ControlInScope]
     is_demo_data: bool = False
+    tenant_evidence: TenantEvidence | None = None
 
 
 FinalBasis = Literal["accepted_agent_result", "consultant_version"]
@@ -257,10 +306,12 @@ class ReportView(BaseModel):
     pending: list[PendingItem]  # sorted by control code
     exclusions: list[Exclusion]  # sorted by control code
     summary: ReportSummary
+    tenant_evidence: TenantEvidence | None = None  # None until a Microsoft 365 snapshot is collected
 
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
-REPORT_EXPORT_VERSION = "1.2"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison
+REPORT_EXPORT_VERSION = "1.3"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison;
+# 1.3 adds report.tenant_evidence
 
 
 ComparisonChange = Literal["improved", "declined", "unchanged", "not_comparable"]
@@ -328,6 +379,6 @@ class ReportExport(BaseModel):
     """Structured export of a report view (HU-21). Same content as the preview and the PDF."""
 
     export_format: Literal["agentic-grc.assessment-report"] = REPORT_EXPORT_FORMAT
-    export_version: Literal["1.2"] = REPORT_EXPORT_VERSION
+    export_version: Literal["1.3"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given

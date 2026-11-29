@@ -170,7 +170,8 @@ defined by the Pydantic models in `backend/app/schemas/report.py`:
 ```text
 ReportExport
 ├─ export_format: "agentic-grc.assessment-report"
-├─ export_version: "1.1"            (1.1 added results[].linked_evidence)
+├─ export_version: "1.3"            (1.1 added results[].linked_evidence; 1.2 summary.compliance
+│                                     and comparison; 1.3 tenant_evidence)
 └─ report: ReportView
    ├─ organization: id, name, sector, size
    ├─ assessment: id, title, framework ("NIST CSF 2.0"), kb_version, status,
@@ -184,8 +185,12 @@ ReportExport
    │   linked_evidence[]: id, file_name, file_type, size_bytes, sha256, uploaded_at, linked_at
    ├─ pending[]: code, title, reason, reason_label (sorted by code)
    ├─ exclusions[]: code, title, justification, reviewed_by, reviewed_at
-   └─ summary: controls_in_scope, finalized, pending, final_with_evidence_pending,
-               coverage_pct, status_counts
+   ├─ summary: controls_in_scope, finalized, pending, final_with_evidence_pending,
+   │           coverage_pct, status_counts
+   └─ tenant_evidence: null, or the newest Microsoft 365 snapshot of the assessment
+       snapshot_id, collected_at, source, source_label, tenant_name,
+       checks[]: check_id, title, control_code, outcome, outcome_label, summary,
+                 settings[]: reference, excerpt          (sorted by control code)
 ```
 
 Allowed values:
@@ -202,6 +207,8 @@ Allowed values:
 - `summary.coverage_pct` is finalized controls divided by controls in scope, times 100, rounded to
   one decimal. `summary.status_counts` always has the keys `implemented`, `partially_implemented`,
   `not_implemented` and `not_assessed`.
+
+`tenant_evidence.checks[].outcome` is `pass`, `fail` or `not_available`. These results are evidence for their subcategory; they never set a control status. The snapshot's user lists stay out of the report.
 
 Only reviewed results reach the report; drafts never do. Linked files appear with their metadata
 and SHA-256 hash, never with their extracted text. Version 1.1 added `results[].linked_evidence`; a change that removes or renames a field should

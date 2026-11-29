@@ -308,3 +308,33 @@
   color: var(--muted);
   font: 10px var(--mono);
 }
+
+/* Microsoft 365 configuration evidence (AGRC-163) */
+.report-tenant-outcome {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.report-tenant-outcome--pass {
+  color: var(--mint-strong);
+}
+
+.report-tenant-outcome--fail {
+  color: var(--coral);
+}
+
+.report-tenant-outcome--not_available {
+  color: var(--quiet);
+}
+
+.report-tenant-settings {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--quiet);
+  font-size: 10px;
+}
+
+.report-tenant-settings code {
+  overflow-wrap: anywhere;
+}

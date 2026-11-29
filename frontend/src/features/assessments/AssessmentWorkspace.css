@@ -240,3 +240,75 @@
   color: #e4e9ea;
   font-size: 11px;
 }
+
+/* Microsoft 365 configuration evidence (AGRC-163) */
+.assessment-tenant {
+  margin-top: 22px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.assessment-tenant h2 {
+  margin: 6px 0 10px;
+  color: #eef1f4;
+  font: 600 18px var(--display);
+}
+
+.assessment-tenant-meta {
+  margin: 14px 0 8px;
+  color: #aeb8c0;
+  font-size: 11px;
+}
+
+.assessment-tenant-checks,
+.assessment-tenant-settings {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assessment-tenant-checks > li {
+  padding: 11px 13px;
+  border: 1px solid var(--line-soft);
+  border-radius: 7px;
+  background: var(--panel-raised);
+  color: #c3cbd0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.assessment-tenant-checks p {
+  margin: 0 0 6px;
+}
+
+.assessment-tenant-settings {
+  gap: 2px;
+  color: #aeb8c0;
+  font-size: 10px;
+}
+
+.assessment-tenant-settings code {
+  overflow-wrap: anywhere;
+}
+
+.assessment-tenant-outcome {
+  margin-left: auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.assessment-tenant-outcome--pass {
+  color: var(--mint-strong);
+}
+
+.assessment-tenant-outcome--fail {
+  color: var(--coral);
+}
+
+.assessment-tenant-outcome--not_available {
+  color: var(--quiet);
+}
