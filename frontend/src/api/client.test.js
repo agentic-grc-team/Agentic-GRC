@@ -113,6 +113,58 @@ describe("apiRequest", () => {
       expect(fetch).toHaveBeenCalledTimes(2);
     });
 
+    it("shares one renewal between requests that fail together with the same token", async () => {
+      let finishRenewal;
+      const refresher = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finishRenewal = resolve;
+          }),
+      );
+      unregister = setAccessTokenRefresher(refresher);
+      fetch
+        .mockResolvedValueOnce(reply(401))
+        .mockResolvedValueOnce(reply(401))
+        .mockResolvedValueOnce(reply(401))
+        .mockResolvedValue(reply(200, { ok: true }));
+
+      const requests = ["/a", "/b", "/c"].map((path) =>
+        apiRequest(path, { accessToken: "stale-token" }),
+      );
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => expect(refresher).toHaveBeenCalled());
+      finishRenewal("fresh-token");
+
+      await expect(Promise.all(requests)).resolves.toEqual([
+        { ok: true },
+        { ok: true },
+        { ok: true },
+      ]);
+      expect(refresher).toHaveBeenCalledTimes(1);
+      for (const [, options] of fetch.mock.calls.slice(3)) {
+        expect(options.headers.get("Authorization")).toBe("Bearer fresh-token");
+      }
+    });
+
+    it("starts a new renewal once the previous one has finished", async () => {
+      const refresher = vi
+        .fn()
+        .mockResolvedValueOnce("fresh-token")
+        .mockResolvedValueOnce("fresher-token");
+      unregister = setAccessTokenRefresher(refresher);
+      fetch
+        .mockResolvedValueOnce(reply(401))
+        .mockResolvedValueOnce(reply(200))
+        .mockResolvedValueOnce(reply(401))
+        .mockResolvedValueOnce(reply(200));
+
+      await apiRequest("/a", { accessToken: "stale-token" });
+      await apiRequest("/b", { accessToken: "stale-token" });
+
+      expect(refresher).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[3][1].headers.get("Authorization")).toBe("Bearer fresher-token");
+    });
+
     it("leaves other errors and unauthenticated requests alone", async () => {
       const refresher = vi.fn().mockResolvedValue("fresh-token");
       unregister = setAccessTokenRefresher(refresher);
