@@ -66,6 +66,17 @@ def _policy_requires_mfa_for_everyone(policy: dict[str, Any]) -> bool:
     )
 
 
+def _describe_exclusions(exclusions: dict[str, Any]) -> str:
+    parts = []
+    if exclusions["users_and_groups"]:
+        parts.append(f"{exclusions['users_and_groups']} user(s) or group(s)")
+    if exclusions["roles"]:
+        parts.append(f"{exclusions['roles']} directory role(s)")
+    if exclusions["guests_or_external_users"]:
+        parts.append("guest or external users")
+    return ", ".join(parts)
+
+
 def check_mfa_required(snapshot_id: UUID, data: dict[str, Any], collected_at: datetime) -> CheckResult:
     """PR.AA-03: security defaults or an enforced Conditional Access policy require MFA for all users."""
     defaults = _section(data, "securityDefaults")
@@ -77,7 +88,8 @@ def check_mfa_required(snapshot_id: UUID, data: dict[str, Any], collected_at: da
             _source(snapshot_id, "securityDefaults/isEnabled", f"isEnabled: {str(defaults_on).lower()}")
         )
 
-    enforcing, report_only, partial, exclusions = [], [], [], 0
+    enforcing, report_only, turned_off, partial = [], [], [], []
+    exclusions = {"users_and_groups": 0, "roles": 0, "guests_or_external_users": False}
     if conditional.get("status") == "collected":
         for policy in conditional.get("data") or []:
             if not _policy_requires_mfa_for_everyone(policy):
@@ -88,20 +100,29 @@ def check_mfa_required(snapshot_id: UUID, data: dict[str, Any], collected_at: da
                 continue
             path = f"conditionalAccess/{policy.get('id')}"
             sources.append(_source(snapshot_id, path, f"state: {policy.get('state')}"))
+            name = policy.get("displayName") or policy.get("id")
             if policy.get("state") == "enabled":
-                enforcing.append(policy.get("displayName") or policy.get("id"))
+                enforcing.append(name)
                 users = (policy.get("conditions") or {}).get("users") or {}
-                exclusions += len(users.get("excludeUsers") or []) + len(users.get("excludeGroups") or [])
+                exclusions["users_and_groups"] += len(users.get("excludeUsers") or []) + len(
+                    users.get("excludeGroups") or []
+                )
+                exclusions["roles"] += len(users.get("excludeRoles") or [])
+                if users.get("excludeGuestsOrExternalUsers"):
+                    exclusions["guests_or_external_users"] = True
+            elif policy.get("state") == "enabledForReportingButNotEnforced":
+                report_only.append(name)
             else:
-                report_only.append(policy.get("displayName") or policy.get("id"))
+                turned_off.append(name)
 
     observed = {
         "security_defaults_enabled": defaults_on,
         "conditional_access": conditional.get("status"),
         "enforcing_policies": enforcing,
-        "not_enforced_policies": report_only,
+        "report_only_policies": report_only,
+        "turned_off_policies": turned_off,
         "partial_policies": partial,
-        "excluded_users_and_groups": exclusions,
+        "exclusions": exclusions,
     }
     if defaults.get("status") != "collected" and conditional.get("status") != "collected":
         return CheckResult("mfa_required", "PR.AA-03", "not_available",
@@ -109,12 +130,18 @@ def check_mfa_required(snapshot_id: UUID, data: dict[str, Any], collected_at: da
     if defaults_on or enforcing:
         how = "Security defaults are on" if defaults_on else f"Conditional Access policy {enforcing[0]!r} is enforced"
         summary = f"{how}, so all users must use MFA."
-        if exclusions:
-            summary += f" The policy excludes {exclusions} user(s) or group(s)."
+        excluded = _describe_exclusions(exclusions)
+        if excluded:
+            summary += f" The policy excludes {excluded}."
         return CheckResult("mfa_required", "PR.AA-03", "pass", summary, observed, sources)
     summary = "No setting requires MFA for all users: security defaults are off"
+    not_enforced = []
     if report_only:
-        summary += f" and {', '.join(map(repr, report_only))} is only in report-only mode"
+        not_enforced.append(f"{', '.join(map(repr, report_only))} is only in report-only mode")
+    if turned_off:
+        not_enforced.append(f"{', '.join(map(repr, turned_off))} is turned off")
+    if not_enforced:
+        summary += " and " + " and ".join(not_enforced)
     elif conditional.get("status") != "collected":
         summary += " and Conditional Access is not available on this tenant"
     else:

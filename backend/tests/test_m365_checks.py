@@ -92,6 +92,20 @@ def test_a_report_only_policy_for_all_users_does_not_count(data):
     assert "report-only" in result.summary
 
 
+def test_a_turned_off_policy_for_all_users_is_not_called_report_only(data):
+    policy = copy.deepcopy(MFA_FOR_ALL)
+    policy["state"] = "disabled"
+    policy["displayName"] = "Old MFA policy"
+    sections(data)["conditionalAccess"]["data"] = [policy]
+
+    result = check_mfa_required(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert result.outcome == "fail"
+    assert "'Old MFA policy' is turned off" in result.summary
+    assert "report-only" not in result.summary
+    assert result.observed["turned_off_policies"] == ["Old MFA policy"]
+
+
 def test_a_policy_that_offers_another_way_than_mfa_does_not_count(data):
     policy = copy.deepcopy(MFA_FOR_ALL)
     policy["grantControls"]["builtInControls"] = ["mfa", "compliantDevice"]
@@ -109,6 +123,21 @@ def test_mfa_policy_exclusions_are_reported(data):
 
     assert result.outcome == "pass"
     assert "excludes 1" in result.summary
+
+
+def test_mfa_policy_role_and_guest_exclusions_are_reported(data):
+    policy = copy.deepcopy(MFA_FOR_ALL)
+    policy["conditions"]["users"]["excludeRoles"] = ["62e90394-69f5-4237-9190-012177145e10"]
+    policy["conditions"]["users"]["excludeGuestsOrExternalUsers"] = {"guestOrExternalUserTypes": "b2bCollaborationGuest"}
+    sections(data)["conditionalAccess"]["data"].append(policy)
+
+    result = check_mfa_required(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert result.outcome == "pass"
+    assert "excludes 1 directory role(s), guest or external users" in result.summary
+    assert result.observed["exclusions"] == {
+        "users_and_groups": 0, "roles": 1, "guests_or_external_users": True
+    }
 
 
 def test_without_conditional_access_only_security_defaults_count(data):

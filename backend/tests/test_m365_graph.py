@@ -118,6 +118,35 @@ def test_users_are_read_across_pages():
     assert [user["id"] for user in users] == ["u1", "u2"]
 
 
+def test_a_licence_error_on_a_required_section_fails_the_collection_clearly():
+    with pytest.raises(M365CollectionError) as failure:
+        collect({"/v1.0/policies/identitySecurityDefaultsEnforcementPolicy": NON_PREMIUM})
+
+    assert failure.value.kind == "permission"
+    assert "identitySecurityDefaultsEnforcementPolicy" in failure.value.message
+    assert "licence" in failure.value.message
+
+
+def test_a_licence_error_on_the_users_fallback_fails_the_collection_clearly():
+    with pytest.raises(M365CollectionError) as failure:
+        collect({"/v1.0/users": NON_PREMIUM})
+
+    assert failure.value.kind == "permission"
+    assert "/users" in failure.value.message
+
+
+@pytest.mark.parametrize(
+    "path", ["/contoso-tenant/oauth2/v2.0/token", "/v1.0/organization"], ids=["sign-in", "graph"]
+)
+def test_an_answer_that_is_not_json_fails_the_collection(path):
+    proxy_page = httpx.Response(200, content=b"<html>Sign in to the network</html>")
+    with pytest.raises(M365CollectionError) as failure:
+        collect({path: proxy_page})
+
+    assert failure.value.kind == "connection"
+    assert "unexpected response" in failure.value.message
+
+
 def test_a_rejected_sign_in_fails_the_collection():
     with pytest.raises(M365CollectionError) as failure:
         collect({"/contoso-tenant/oauth2/v2.0/token": httpx.Response(401, json={"error": "invalid_client"})})

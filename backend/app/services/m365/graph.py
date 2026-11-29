@@ -41,8 +41,11 @@ class M365CollectionError(Exception):
 
 
 class _LicenceRequired(Exception):
-    def __init__(self, code: str) -> None:
+    """Raised by `_get`; `_optional` records it as "not available", `collect` turns any other into an error."""
+
+    def __init__(self, code: str, path: str) -> None:
         self.code = code
+        self.path = path
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,20 @@ class GraphCredentials:
     tenant_id: str
     client_id: str
     client_secret: str
+
+
+def _json_body(response: httpx.Response, service: str) -> dict[str, Any]:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise M365CollectionError(
+            f"{service} returned an unexpected response. Check that the app VM reaches Microsoft directly"
+            " (no proxy or captive portal) and try again.",
+            kind="connection",
+        )
+    return body
 
 
 def _error_code(response: httpx.Response) -> str:
@@ -111,7 +128,7 @@ class GraphTenantReader:
                 + ". Check MS365_TENANT_ID, MS365_CLIENT_ID and MS365_CLIENT_SECRET.",
                 kind="authentication",
             )
-        token = response.json().get("access_token")
+        token = _json_body(response, "The Microsoft sign-in service").get("access_token")
         if not token:
             raise M365CollectionError(
                 "The Microsoft sign-in service returned no access token.", kind="authentication"
@@ -132,10 +149,10 @@ class GraphTenantReader:
                 kind="connection",
             ) from error
         if response.status_code == 200:
-            return response.json()
+            return _json_body(response, "Microsoft Graph")
         code = _error_code(response)
         if response.status_code == 403 and code in LICENCE_ERROR_CODES:
-            raise _LicenceRequired(code)
+            raise _LicenceRequired(code, path.split("?")[0])
         if response.status_code in (401, 403):
             raise M365CollectionError(
                 f"Microsoft Graph refused to read {path.split('?')[0]}"
@@ -172,6 +189,17 @@ class GraphTenantReader:
 
     def collect(self) -> dict[str, Any]:
         """The tenant configuration as one JSON document, or `M365CollectionError`."""
+        try:
+            return self._collect()
+        except _LicenceRequired as missing:
+            # Only the sections read through `_optional` may be missing; the rest are needed by the checks.
+            raise M365CollectionError(
+                f"Microsoft Graph refused to read {missing.path} because the tenant licence does not include it"
+                f" ({missing.code}).",
+                kind="permission",
+            ) from missing
+
+    def _collect(self) -> dict[str, Any]:
         organization = self._get("/organization", {"$select": "id,displayName,verifiedDomains"})
         details = (organization.get("value") or [{}])[0]
 
