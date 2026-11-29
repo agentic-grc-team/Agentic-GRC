@@ -241,3 +241,92 @@ def test_heuristic_examples():
     assert heuristic_interpret("Yes, of course").category.value == "yes"
     assert heuristic_interpret("Not all of them").category.value == "partial"
     assert heuristic_interpret("I'm not sure").category.value == "unsure"
+
+
+# --- HU-13 D2: answers accepted from documents ---------------------------------------------
+
+POLICY_ANSWER = 'Our mfa-policy.pdf (p. 2) states: "All administrator accounts must use MFA."'
+
+
+def make_with_documents(llm, answers):
+    from app.agent.schemas import DocumentAnswer
+
+    tracer = TraceRecorder()
+    document_answers = {
+        code: [
+            DocumentAnswer(
+                control_code=code,
+                file_name="mfa-policy.pdf",
+                reference="document_span:11111111-1111-1111-1111-111111111111#page=2",
+                text=text,
+            )
+            for text in texts
+        ]
+        for code, texts in answers.items()
+    }
+    deps = Deps(llm=llm, kb=pytest_kb(), tracer=tracer, document_answers=document_answers)
+    return InterviewNodes(deps), tracer
+
+
+def test_an_accepted_document_answer_is_shown_before_its_question():
+    nodes, _ = make_with_documents(FakeLLM({}), {"PR.AA-03": [POLICY_ANSWER]})
+    s = initial_state("org", "a1", ["IAM-01"])
+    update = nodes.ask_question(s)
+
+    question = pytest_kb().get("IAM-01").text
+    assert POLICY_ANSWER in update["pending_message"]
+    assert "mfa-policy.pdf" in update["pending_message"]
+    # The question text stays last, so the turn is still recognised as this question.
+    assert update["pending_message"].endswith(question)
+    assert update["document_answers"][0]["text"] == POLICY_ANSWER
+
+
+def test_a_question_without_accepted_answers_is_asked_as_before():
+    nodes, _ = make_with_documents(FakeLLM({}), {"PR.AA-05": [POLICY_ANSWER]})
+    update = nodes.ask_question(initial_state("org", "a1", ["IAM-01"]))
+    assert update["pending_message"] == pytest_kb().get("IAM-01").text
+    assert update["document_answers"] == []
+
+
+def test_the_accepted_answer_is_interpreted_as_the_participants_with_the_same_rules():
+    detailed = I(category="yes", specificity="detailed", mentions_scope=True)
+    llm = FakeLLM({"interpret_answer": lambda _u: detailed})
+    nodes, tracer = make_with_documents(llm, {"PR.AA-03": [POLICY_ANSWER]})
+    s = run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["Yes, that still holds for all admins"])
+
+    # The interpreter reads the accepted answer as something the participant said.
+    user = llm.calls[0][1]
+    assert "Participant: (Confirmed from our documents) " + POLICY_ANSWER in user
+    assert user.index("Confirmed from our documents") < user.index("that still holds")
+    # A policy only says what is intended: a detailed yes still gets its evidence request.
+    assert s["last_step"]["action"] == "follow_up" and s["evidence_asked"] is True
+    assert "IAM-01" not in s.get("results", {})
+
+    interpreted = tracer.records[0]
+    assert interpreted.decision_type == "answer_interpreted"
+    assert [source.type for source in interpreted.sources] == ["interview_turn", "document_span"]
+    assert interpreted.sources[1].ref.startswith("document_span:")
+
+
+def test_the_result_cites_the_document_but_only_typed_turns_support_it():
+    llm = FakeLLM({"interpret_answer": lambda _u: I(category="no", specificity="detailed")})
+    nodes, tracer = make_with_documents(llm, {"PR.AA-03": [POLICY_ANSWER]})
+    s = run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["Actually, nobody enforces it"])
+
+    r = s["results"]["IAM-01"]
+    assert r["status"] == "not_implemented"
+    assert r["supporting_turns"] == [2]
+    assessed = tracer.records[-1]
+    assert assessed.decision_type == "status_assessed"
+    assert [source.type for source in assessed.sources] == ["interview_turn", "document_span"]
+
+
+def test_document_answers_do_not_carry_over_to_the_next_question():
+    llm = FakeLLM({"interpret_answer": lambda _u: I(category="no", specificity="detailed")})
+    nodes, _ = make_with_documents(llm, {"PR.AA-03": [POLICY_ANSWER]})
+    codes = [q.code for q in pytest_kb().questions][:2]
+    s = run_scripted(nodes, initial_state("org", "a1", codes), ["No"])
+
+    assert s["current_index"] == 1
+    assert s["document_answers"] == []
+    assert "already confirmed" not in s["pending_message"]

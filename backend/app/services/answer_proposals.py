@@ -7,9 +7,10 @@ uploaded documents become proposals: a short text with the file and passage it c
 proposal is not an answer. It becomes the representative's statement only when they confirm or
 correct it. Until then nothing is attributed to them.
 
-This part stores proposals and decisions. It never creates an interview turn or a control
-result, and the agent does not read proposals. Turning an accepted answer into a result, through
-the same interpretation and rules as an interview answer, is part 2 (decision D2 in the design).
+This module stores proposals and decisions. It never creates an interview turn or a control
+result. An accepted answer reaches the result through the interview (decision D2): when the
+interview gets to the control's question, the agent shows the answer and interprets it with the
+same rules as a typed one (see _accepted_document_answers in interview_agent.py).
 
 The text is a fixed template that quotes the document, not a model call, so it cannot claim more
 than the passage says and it adds no model latency. A model can word it later behind the same

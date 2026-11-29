@@ -91,12 +91,21 @@ Only an active **representative** of the organization can decide (`organization_
 
 A confirmed or corrected answer is then interpreted **like an interview answer**: the same `interpret` prompt and the same deterministic rules (`decide_next_step`), with the document reference attached. This reuses the HU-05/06 behaviour: a detailed "yes" still gets an evidence request before it closes, so a policy alone never closes a control as implemented. See decision D2.
 
+How D2 works (part 2):
+
+1. When the interview reaches a question whose in-scope controls have an accepted answer, the agent shows the accepted text and its file before the question, and asks the participant whether it still holds in practice. The question text stays last, so the turn is still recognised as that question (section 3).
+2. The interpreter reads each accepted answer as a participant line, `(Confirmed from our documents) …`, placed right after the question and before what the participant typed. Their own words remain the most recent answer.
+3. From there the normal rules run: follow-ups, the evidence request for a detailed "yes", the limits and human review. No result is created at decision time, and nothing is closed without the interview.
+4. The `answer_interpreted` and `status_assessed` traces add a `document_span` source for each accepted answer. `supporting_turns` still lists only the turns the participant typed.
+
+The interpret prompt itself is unchanged (still 0.3.2), so the benchmark is not affected.
+
 ## 7. Traceability
 
 | Moment | Decision trace |
 | --- | --- |
 | Proposal created | `evidence_extracted`: sources = the file and passage; output = proposal id, excerpt, confidence; `evidence_nature = "intent"` |
-| Representative decides | `answer_interpreted` once the confirmed text is interpreted; sources include the proposal |
+| Interview reaches the control | `answer_interpreted` and `status_assessed`: sources = the participant's turns plus a `document_span` per accepted answer |
 
 ## 8. Open decisions
 
