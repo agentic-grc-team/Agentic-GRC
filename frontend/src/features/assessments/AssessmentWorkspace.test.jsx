@@ -289,6 +289,17 @@ describe("AssessmentWorkspace", () => {
     expect(listAssessments).toHaveBeenCalledWith("org-2", "token-a");
   });
 
+  it("shows the empty state when no returned assessment belongs to the selected organization", async () => {
+    listAssessments.mockResolvedValue([assessment("assess-1", "Q3 baseline", "org-1")]);
+
+    renderWorkspace({ initialOrganizationId: "org-2" });
+
+    expect(
+      await screen.findByText("This organization has no assessments yet."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Assessment" })).not.toBeInTheDocument();
+  });
+
   it("starts loading the remembered organization immediately but waits for membership before showing results", async () => {
     const membership = deferred();
     listOrganizations.mockReturnValue(membership.promise);
@@ -336,6 +347,25 @@ describe("AssessmentWorkspace", () => {
     await act(async () => membership.resolve([organizations[0]]));
     await screen.findByRole("heading", { name: "Q3 baseline" });
     expect(screen.queryByRole("heading", { name: "Private" })).not.toBeInTheDocument();
+  });
+
+  it("does not flash an access error from a remembered organization before membership is confirmed", async () => {
+    const membership = deferred();
+    listOrganizations.mockReturnValue(membership.promise);
+    listAssessments.mockImplementation((organizationId) =>
+      organizationId === "org-2"
+        ? Promise.reject(new ApiError(404, { detail: "Not found" }))
+        : Promise.resolve([assessment("assess-1", "Q3 baseline")]),
+    );
+
+    renderWorkspace({ initialOrganizationId: "org-2" });
+    await waitFor(() => expect(listAssessments).toHaveBeenCalledWith("org-2", "token-a"));
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => membership.resolve([organizations[0]]));
+    expect(await screen.findByRole("heading", { name: "Q3 baseline" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("reports the selected organization to the app", async () => {
