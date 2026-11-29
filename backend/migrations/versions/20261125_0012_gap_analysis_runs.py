@@ -43,8 +43,40 @@ def upgrade() -> None:
     op.create_index(
         "ix_gap_analysis_runs_assessment_created", "gap_analysis_runs", ["assessment_id", "created_at"]
     )
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION public.reject_gap_analysis_run_change()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $function$
+        BEGIN
+            RAISE EXCEPTION 'gap_analysis_runs is append-only';
+        END;
+        $function$
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER trg_gap_analysis_runs_append_only
+        BEFORE UPDATE OR DELETE ON public.gap_analysis_runs
+        FOR EACH ROW EXECUTE FUNCTION public.reject_gap_analysis_run_change()
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER trg_gap_analysis_runs_no_truncate
+        BEFORE TRUNCATE ON public.gap_analysis_runs
+        FOR EACH STATEMENT EXECUTE FUNCTION public.reject_gap_analysis_run_change()
+        """
+    )
+    # Supabase exposes the public schema, so this table must not be readable through PostgREST
+    # without an explicit policy. The backend continues to use its direct database connection.
+    op.execute('ALTER TABLE public."gap_analysis_runs" ENABLE ROW LEVEL SECURITY')
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS trg_gap_analysis_runs_no_truncate ON public.gap_analysis_runs")
+    op.execute("DROP TRIGGER IF EXISTS trg_gap_analysis_runs_append_only ON public.gap_analysis_runs")
+    op.execute("DROP FUNCTION IF EXISTS public.reject_gap_analysis_run_change()")
     op.drop_index("ix_gap_analysis_runs_assessment_created", table_name="gap_analysis_runs")
     op.drop_table("gap_analysis_runs")
