@@ -7,6 +7,8 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  getAssessmentComparison,
+  getComparisonCandidates,
   getReportPreview,
 } from "./api.js";
 import ReportWorkspace from "./ReportWorkspace.jsx";
@@ -14,6 +16,8 @@ import ReportWorkspace from "./ReportWorkspace.jsx";
 vi.mock("./api.js", async (importOriginal) => ({
   ...(await importOriginal()),
   getReportPreview: vi.fn(),
+  getComparisonCandidates: vi.fn(),
+  getAssessmentComparison: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
 }));
@@ -149,6 +153,19 @@ const mockReportView = {
     pending: 3,
     coverage_pct: 50.0,
     final_with_evidence_pending: 0,
+    compliance: {
+      available: true,
+      value_pct: 75.0,
+      numerator: 1.5,
+      denominator: 2,
+      implemented: 1,
+      partially_implemented: 1,
+      not_implemented: 0,
+      excluded_not_applicable: 1,
+      not_assessed: 0,
+      pending: 3,
+      definition: "Server-defined compliance calculation over final reviewed results only.",
+    },
     status_counts: {
       implemented: 1,
       partially_implemented: 1,
@@ -220,11 +237,14 @@ describe("ReportWorkspace", () => {
     listOrganizations.mockReset();
     listAssessments.mockReset();
     getReportPreview.mockReset();
+    getComparisonCandidates.mockReset();
+    getAssessmentComparison.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
     listOrganizations.mockResolvedValue(mockOrganizations);
     listAssessments.mockResolvedValue(mockAssessments);
     getReportPreview.mockResolvedValue(mockReportView);
+    getComparisonCandidates.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -261,7 +281,35 @@ describe("ReportWorkspace", () => {
       .closest("section");
     expect(compliance).toHaveTextContent("Implemented1");
     expect(compliance).toHaveTextContent("Partially implemented1");
+    expect(compliance).toHaveTextContent("75.0%compliance figure");
+    expect(compliance).toHaveTextContent("Review coverage: 50.0%");
+    expect(compliance).toHaveTextContent("Assessment: Identity and access — demo assessment");
+    expect(compliance).toHaveTextContent("Based on 2 of 6 controls · 1 not applicable");
     expect(compliance).toHaveTextContent("3 awaiting a final result · 1 approved exclusions");
+  });
+
+  it("shows the server's unavailable compliance state instead of treating zero coverage as the figure", async () => {
+    getReportPreview.mockResolvedValueOnce({
+      ...mockReportView,
+      summary: {
+        ...mockReportView.summary,
+        coverage_pct: 0,
+        compliance: {
+          ...mockReportView.summary.compliance,
+          available: false,
+          value_pct: null,
+          denominator: 0,
+        },
+      },
+    });
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const summary = (await screen.findByRole("heading", { name: "Compliance summary" })).closest(
+      "section",
+    );
+    expect(summary).toHaveTextContent("Unavailable");
+    expect(summary).toHaveTextContent("Review coverage: 0.0%");
+    expect(summary).not.toHaveTextContent("0.0%compliance figure");
   });
 
   it("shows the gap list that comes with the preview, without a separate request", async () => {
@@ -1007,6 +1055,47 @@ describe("ReportWorkspace", () => {
     expect(listOrganizations).toHaveBeenCalledWith("test-token");
     expect(listAssessments).toHaveBeenCalledWith("org-1", "test-token");
     expect(getReportPreview).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
+  });
+
+  it("loads the server comparison only after an earlier completed assessment is selected", async () => {
+    getComparisonCandidates.mockResolvedValueOnce([{ id: "assess-2", title: "Earlier" }]);
+    getAssessmentComparison.mockResolvedValueOnce({
+      current: { id: "assess-1", compliance: { available: true, value_pct: 75 } },
+      previous: { id: "assess-2", compliance: { available: true, value_pct: 50 } },
+      compliance_change_pct: 25,
+      warnings: [],
+      scope: { common: 1, added: [], removed: [] },
+      controls: [
+        {
+          code: "PR.AA-01",
+          title: "Identity management",
+          previous_status: "partially_implemented",
+          current_status: "implemented",
+          change: "improved",
+        },
+      ],
+    });
+    listAssessments.mockResolvedValueOnce([
+      { id: "assess-1", title: "Current", status: "completed", created_at: "2026-11-01T12:00:00Z" },
+      { id: "assess-2", title: "Earlier", status: "completed", created_at: "2026-10-01T12:00:00Z" },
+    ]);
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("combobox", { name: "Previous assessment" });
+    expect(getReportPreview).toHaveBeenCalledTimes(1);
+    expect(getComparisonCandidates).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
+    expect(getAssessmentComparison).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Previous assessment" }), {
+      target: { value: "assess-2" },
+    });
+    await screen.findByRole("table", { name: "Control status comparison" });
+    expect(getAssessmentComparison).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      "assess-2",
+      "test-token",
+    );
+    expect(getReportPreview).toHaveBeenCalledTimes(1);
   });
 
   it("with 2 assessments: the picker shows both labels (title · status · date); choosing the second requests its preview", async () => {
