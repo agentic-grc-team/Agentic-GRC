@@ -57,6 +57,7 @@ Recorded runs:
 | Date | Where | Result |
 | --- | --- | --- |
 | 2026-11-19 | Local, PostgreSQL 16, all migrations | 5 passed |
+| 2026-11-19 | CI (Backend tests job), PostgreSQL 16, all migrations (main after #72) | 5 passed |
 
 Checks on the deployed Beta (https://gita.udea.edu.co/agentic-grc/), done in the browser with a consultant and a representative of one organization and a user of a second organization:
 
@@ -94,6 +95,38 @@ Recorded runs:
 | 2026-10-24 | Local, PostgreSQL 16, all migrations | 4 passed |
 | 2026-11-01 | Local, PostgreSQL 16, all migrations | 4 passed |
 | 2026-11-09 | CI (Backend tests job), PostgreSQL 16, all migrations (Sprint 5 main) | 4 passed |
+
+## HU-12 — Identify document passages relevant to controls
+
+Story: as an Aligo consultant, I want the agent to identify which parts of an uploaded document relate to which controls, so that I can review the supporting passages without reading the entire document.
+
+Jira: AGRC-122 · Task: AGRC-128 · Implementation: passage matching (#81, `backend/app/services/passage_matching.py`, `GET .../assessments/{id}/passage-matches`) · Test file: `backend/tests/acceptance/test_hu12_passage_matching.py` · Unit and API tests: `backend/tests/test_passage_matching.py`, `backend/tests/test_passage_matching_api.py`
+
+In every test a consultant creates the assessment through the API, so its controls (PR.AA-01, PR.AA-03, PR.AA-05) come from the knowledge base, and the documents are uploaded through the evidence endpoint. The policy is a real two-page PDF: a cover page, then a "3. PRIVILEGED ACCESS" section that requires multi-factor authentication and a "4. FACILITIES" section about the cafeteria and the visitor log. A plain-text note about the cafeteria is uploaded next to it. Matches are computed when they are read; nothing is stored.
+
+| AC | Given / When / Then | Test | Result |
+| --- | --- | --- | --- |
+| 1 | **Given** an uploaded PDF whose second page has a section on multi-factor authentication, **when** the consultant asks for the assessment's passage matches, **then** that passage is matched to PR.AA-03 with the file, the page and the section, and the location points at exactly that passage in the extracted text. | `test_hu12_ac1_relevant_passage_matched_to_control_with_file_and_page` | Pass |
+| 2 | **Given** the same PDF with a facilities section, and an uploaded note about the cafeteria, **when** the consultant asks for the passage matches, **then** no passage of the facilities section and nothing from the note is proposed for any control, even though the facilities section uses the word "administrator". | `test_hu12_ac2_unrelated_passage_is_not_supporting_evidence` | Pass |
+| 3 | **Given** organization A with the policy in one assessment and a copy shared by the whole organization, a second assessment of A, and an organization B, **when** a member of B, or the second assessment of A, asks for matches of A's documents, **then** B gets nothing, and A's second assessment does not reuse the first assessment's file; it only gets the shared copy. | `test_hu12_ac3_matches_stay_in_their_organization_and_assessment` | Pass |
+| 4 | **Given** the uploaded documents, **when** the matches are requested again, for the whole assessment and for the policy file alone, **then** every request returns the same single match, with no duplicate passage, and nothing is written. | `test_hu12_ac4_reprocessing_creates_no_duplicates` | Pass |
+| 5 | **Given** a proposed match of the policy to PR.AA-03, **when** it is read, and again after the consultant links the file to PR.AA-03, **then** the match is marked not verified both times, only `linked` changes, and the control still has no result. | `test_hu12_ac5_proposed_matches_remain_unverified` | Pass |
+
+What each test checks:
+
+1. The single match of the PDF is PR.AA-03 on `access-policy.pdf`, page 2, section "3. PRIVILEGED ACCESS", reference `document_span:<file id>#page=2`, with the MFA sentence as the excerpt and "multi factor authentication" among the matched terms. The character range of the locator, cut from the stored extracted text, is that sentence.
+2. Two files are checked, and the only match is the MFA passage: nothing from the note, nothing from the "4. FACILITIES" section, and no excerpt with "cafeteria" or "visitor log". The facilities sentence has "administrator", a supporting term of PR.AA-03, but a supporting term alone never makes a match.
+3. A member of B gets 404 for A's matches through A's path and through B's path with A's assessment id. B's own assessment checks no file, also when A's assessment file or A's shared file is asked for by id. A's second assessment gets no match for the first assessment's file, and gets the shared copy with its own file id. A's representative reads both matches of the first assessment.
+4. Two reads of the whole assessment and one read for the policy file alone return the same list, with one match and no repeated (file, control, passage) entry. The organization still has no evidence link and no control result.
+5. The match is `not_verified` and not linked. After the consultant links the file to PR.AA-03 (201), it is still `not_verified`, `linked` is true, every other field is the same, and PR.AA-03 still has no control result.
+
+Each test was also checked against a deliberately broken implementation (files read without the organization filter, files read without the assessment filter, a supporting term alone making a match, the page dropped from the reference, the endpoint without the membership check, a match listed twice); the matching test failed every time.
+
+Recorded runs:
+
+| Date | Where | Result |
+| --- | --- | --- |
+| 2026-11-28 | Local, PostgreSQL 16, all migrations | 5 passed |
 
 ## HU-17 — See the gaps ordered by criticality
 
@@ -138,6 +171,47 @@ Recorded runs:
 | Date | Where | Result |
 | --- | --- | --- |
 | 2026-11-15 | CI (Backend tests job), PostgreSQL 16, all migrations | 5 passed |
+
+## HU-18 — Recommend remediation with justification
+
+Story: as a security officer at the assessed organization, I want a remediation recommendation for each gap, with the reason behind it, so that I know what to do about the gap and why.
+
+Jira: AGRC-96 · Task: AGRC-143 · Implementation: remediation rules (#56, `backend/app/services/remediation.py`) and the recommendation on each gap of the HU-17 gap list (`backend/app/services/gaps.py`) · Test file: `backend/tests/acceptance/test_hu18_remediation_recommendations.py` · Unit tests: `backend/tests/test_remediation.py`, `backend/tests/test_gaps.py`
+
+Each classified gap gets one recommendation, shaped like a finding in Aligo's finding data model: the issue and the target state as a matched pair, a task with ordered steps, the kind of change it needs (People, Process or Technology), a time horizon (Short, Mid or Long term), the evidence that will show the gap is closed, and a justification. The recommendation is a deterministic template per control, so the same gap always gets the same recommendation and no model call is made. The templates for PR.AA-01, PR.AA-03 and PR.AA-05 are provisional: the PO set them for the Beta, and they stay marked as provisional until Aligo confirms them. Access is the same as for the gap list.
+
+The acceptance criteria were written by the PO from the story, Aligo's finding data model and Risk Remediation Plan, and the review of #56. They also cover the backlog requirement that the justification cites the control and the input that showed the gap, and that a gap without a recommendation is flagged for human review.
+
+| AC | Given / When / Then | Test | Result |
+| --- | --- | --- | --- |
+| 1 | **Given** a classified gap, **when** the security officer views the gaps, **then** the gap shows a recommended task with ordered steps, the kind of change it needs (People, Process or Technology), when to do it (Short, Mid or Long term) and the evidence that will show the gap is closed. | `test_hu18_ac1_each_gap_gets_a_task_with_steps_kind_of_change_horizon_and_closing_evidence` | Pass |
+| 2 | **Given** a gap that a consultant has confirmed, **when** the security officer views its recommendation, **then** it states the consequence of the gap and the target state, and a justification that cites the control, its assessed status and question, the reason for the priority, and the input that showed the gap (the reviewed result and its evidence). | `test_hu18_ac2_the_recommendation_explains_why` | Pass |
+| 3 | **Given** one control that is partially implemented and one that is not implemented, **when** the security officer views their recommendations, **then** the partially implemented control gets steps that start from what is already in place, and the other gets the full steps. | `test_hu18_ac3_a_partially_implemented_control_starts_from_what_is_in_place` | Pass |
+| 4 | **Given** a gap whose control has no remediation template, **when** the gaps are listed, **then** that gap is flagged for human review and shown without a recommendation, rather than an invented one, and the other gaps keep their recommendations and their order. | `test_hu18_ac4_a_gap_without_a_template_gets_no_invented_recommendation` | Pass |
+| 5 | **Given** the gaps with their recommendations, **when** they are listed, **then** the recommendations are marked as provisional while the templates are provisional, and the status, priority, risks and order of the gaps are the same as without them (HU-17). | `test_hu18_ac5_recommendations_are_provisional_and_change_nothing_else` | Pass |
+| 6 | **Given** a user without access to the organization or assessment, **when** they request the gaps, **then** access is denied and no recommendation is disclosed. | `test_hu18_ac6_users_without_access_get_no_recommendations` | Pass |
+
+What each test checks:
+
+1. With all three demo controls not implemented, every gap carries its template's task, full steps, dependency, time horizon and the KB evidence examples as the evidence that closes it; PR.AA-03 is Technology and PR.AA-05 is Mid term.
+2. Through the whole flow (interview answer, agent draft, consultant acceptance), the gap's recommendation carries the template's issue and requirement, and the justification starts with the assessed status and the KB question, names the recommended task and the HU-17 priority with its reason, and ends with the input that showed the gap: result version 1 as the consultant accepted it, its explanation (a summary of the answer), and that there was no evidence at the time of the review. Files linked after the review are never cited as input (unit test).
+3. PR.AA-03 partially implemented gets the shorter steps that start from what exists and a description that says so; PR.AA-05 not implemented gets the full steps.
+4. With the template for PR.AA-01 removed, its gap is still classified and listed in its HU-17 place, with `remediation: null` and `remediation_needs_review: true`; the other two keep theirs and are not flagged. The Report page shows "Needs human review" on such a gap.
+5. The response names `rule:remediation` and marks it provisional, and the order, statuses, priorities and risks are those of the HU-17 rules.
+6. A consultant of another organization and a suspended consultant get 404, and the response contains no recommendation text.
+
+Not covered yet:
+
+- The gap list is computed live from the final results, so no recommendation is written to the decision trace. `build_remediation_trace` records one as `finding_generated` with `rule:remediation` once the HU-16 findings are stored.
+- `estimated_effort_hours` and `improvement_score` are not given, because Aligo's materials have no values for these controls.
+- The recommendations are shown on the Report page under "Remediation recommendations" (`GapList.jsx`, tests in `GapList.test.jsx`). The PDF and JSON exports do not include them, like the gap list.
+
+Recorded runs:
+
+| Date | Where | Result |
+| --- | --- | --- |
+| 2026-11-26 | Local, PostgreSQL 16, all migrations | 6 passed |
+| 2026-11-29 | Local, PostgreSQL 16, all migrations, merged with main | 6 passed |
 
 ## HU-25 — Inspect reasoning traces and source references
 
