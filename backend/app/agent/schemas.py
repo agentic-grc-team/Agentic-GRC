@@ -34,6 +34,19 @@ class Question(BaseModel):
     mappings: list[ControlMapping]
 
 
+class DocumentAnswer(BaseModel):
+    """An answer the organization accepted from one of its documents (HU-13, decision D2).
+
+    The representative confirmed or corrected it, so it is their statement, but it only
+    describes what a document says: the interview still interprets it with the same rules.
+    """
+
+    control_code: str
+    file_name: str
+    reference: str  # document_span:<file id>[#page=<n>]
+    text: str
+
+
 class KnowledgeBase(BaseModel):
     kb_version: str
     is_provisional: bool = True
