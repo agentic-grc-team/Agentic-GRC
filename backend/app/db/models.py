@@ -1028,3 +1028,89 @@ class EvidenceControlLink(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
+
+ANSWER_PROPOSAL_STATES = ("proposed", "confirmed", "corrected", "rejected", "superseded")
+ANSWER_PROPOSAL_DECIDED = ("confirmed", "corrected", "rejected")
+ANSWER_PROPOSAL_ACCEPTED = ("confirmed", "corrected")
+ANSWER_MAX_CHARS = 2000
+
+
+# The evidence file's own assessment (when it has one) must match the control's; checked in the service.
+class EvidenceAnswerProposal(Base):
+    """An answer proposed from a document passage (HU-13). Not an answer until a representative accepts it.
+
+    A database trigger refuses any change to, or deletion of, a decided row (0013).
+    """
+
+    __tablename__ = "evidence_answer_proposals"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "assessment_id", "assessment_control_id"],
+            ["assessment_controls.organization_id", "assessment_controls.assessment_id", "assessment_controls.id"],
+            name="fk_evidence_answer_proposals_control_same_assessment",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "evidence_file_id"],
+            ["evidence_files.organization_id", "evidence_files.id"],
+            name="fk_evidence_answer_proposals_evidence_same_org",
+        ),
+        CheckConstraint(_in_list("state", ANSWER_PROPOSAL_STATES), name="state"),
+        CheckConstraint(
+            f"({_in_list('state', ANSWER_PROPOSAL_DECIDED)}) = (decided_by_user_id IS NOT NULL)",
+            name="decided_by",
+        ),
+        CheckConstraint(
+            "(decided_by_user_id IS NULL) = (decided_at IS NULL)",
+            name="decided_at",
+        ),
+        CheckConstraint(
+            f"({_in_list('state', ANSWER_PROPOSAL_ACCEPTED)}) = (final_text IS NOT NULL)",
+            name="final_text",
+        ),
+        CheckConstraint(
+            f"final_text IS NULL OR (length(btrim(final_text)) > 0 AND length(final_text) <= {ANSWER_MAX_CHARS})",
+            name="final_text_length",
+        ),
+        CheckConstraint("length(btrim(excerpt)) > 0 AND length(excerpt) <= 300", name="excerpt_length"),
+        CheckConstraint("length(btrim(proposed_text)) > 0", name="proposed_text_not_blank"),
+        CheckConstraint("jsonb_typeof(locator) = 'object'", name="locator_object"),
+        CheckConstraint("passage_key ~ '^[0-9a-f]{64}$'", name="passage_key_format"),
+        CheckConstraint("match_confidence BETWEEN 0 AND 1", name="match_confidence_range"),
+        UniqueConstraint(
+            "assessment_control_id", "passage_key", name="uq_evidence_answer_proposals_control_passage"
+        ),
+        Index("ix_evidence_answer_proposals_org_assessment", "organization_id", "assessment_id"),
+        # A control never gets two document-based answers.
+        Index(
+            "uq_evidence_answer_proposals_one_accepted",
+            "assessment_control_id",
+            unique=True,
+            postgresql_where=text(_in_list("state", ANSWER_PROPOSAL_ACCEPTED)),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    assessment_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    assessment_control_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    evidence_file_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    # Where the passage is and what it says, copied from the HU-12 match.
+    locator: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    excerpt: Mapped[str] = mapped_column(Text, nullable=False)
+    passage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposed_text: Mapped[str] = mapped_column(Text, nullable=False)
+    match_confidence: Mapped[float] = mapped_column(Numeric(3, 2), nullable=False)
+    matcher_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    prompt_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False, server_default="proposed")
+    final_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
