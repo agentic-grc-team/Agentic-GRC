@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../api/client.js";
+import { getReportPreview } from "../reports/api.js";
 import { listOrganizations } from "../organizations/api.js";
 import { createAssessment, getAssessmentScope, listAssessments } from "./api.js";
 import AssessmentWorkspace from "./AssessmentWorkspace.jsx";
@@ -9,6 +10,8 @@ import AssessmentWorkspace from "./AssessmentWorkspace.jsx";
 vi.mock("../organizations/api.js", () => ({
   listOrganizations: vi.fn(),
 }));
+
+vi.mock("../reports/api.js", () => ({ getReportPreview: vi.fn() }));
 
 vi.mock("./AssessmentEvidence.jsx", () => ({
   default: ({ organizationId, assessmentId }) => (
@@ -66,7 +69,9 @@ function scopeFor(item, organizationName = "Halverston Community Bank") {
           {
             code: "PR.AA",
             name: "Identity Management, Authentication, and Access Control",
-            controls: [{ code: "PR.AA-03", title: "Users, services, and hardware are authenticated" }],
+            controls: [
+              { code: "PR.AA-03", title: "Users, services, and hardware are authenticated" },
+            ],
           },
         ],
       },
@@ -80,6 +85,33 @@ function renderWorkspace(props = {}) {
 
 describe("AssessmentWorkspace", () => {
   beforeEach(() => {
+    getReportPreview.mockReset();
+    getReportPreview.mockResolvedValue({
+      summary: {
+        controls_in_scope: 2,
+        coverage_pct: 50,
+        pending: 1,
+        compliance: {
+          available: true,
+          value_pct: 100,
+          denominator: 1,
+          implemented: 1,
+          partially_implemented: 0,
+          not_implemented: 0,
+          excluded_not_applicable: 0,
+          not_assessed: 0,
+          pending: 1,
+          definition: "Server-defined compliance calculation over final reviewed results only.",
+        },
+        status_counts: {
+          implemented: 1,
+          partially_implemented: 0,
+          not_implemented: 0,
+          not_assessed: 0,
+        },
+      },
+      exclusions: [],
+    });
     listOrganizations.mockResolvedValue(organizations);
     listAssessments.mockImplementation((organizationId) =>
       Promise.resolve(organizationId === "org-1" ? [assessment("assess-1", "Q3 baseline")] : []),
@@ -106,23 +138,181 @@ describe("AssessmentWorkspace", () => {
     expect(screen.getByText("demo-0.2")).toBeInTheDocument();
   });
 
+  it("shows the selected assessment's compliance summary from the report preview", async () => {
+    renderWorkspace();
+
+    const summary = await screen.findByRole("heading", { name: "Compliance summary" });
+    expect(summary.closest("section")).toHaveTextContent("Assessment: Q3 baseline");
+    expect(summary.closest("section")).toHaveTextContent("100.0%compliance figure");
+    expect(summary.closest("section")).toHaveTextContent("Review coverage: 50.0%");
+    expect(summary.closest("section")).toHaveTextContent("Based on 1 of 2 controls");
+    expect(summary.closest("section")).toHaveTextContent("Server-defined compliance calculation");
+    expect(summary.closest("section")).toHaveTextContent("1 awaiting a final result");
+    expect(summary.closest("section")).toHaveTextContent("not a compliance score");
+    expect(getReportPreview).toHaveBeenCalledWith("org-1", "assess-1", "token-a");
+  });
+
+  it("shows an unavailable compliance figure when the server has no eligible final results", async () => {
+    getReportPreview.mockResolvedValueOnce({
+      summary: {
+        controls_in_scope: 1,
+        coverage_pct: 0,
+        pending: 1,
+        status_counts: {},
+        compliance: {
+          available: false,
+          value_pct: null,
+          denominator: 0,
+          excluded_not_applicable: 0,
+          not_assessed: 0,
+          pending: 1,
+          definition: "Server-defined compliance calculation over final reviewed results only.",
+        },
+      },
+      exclusions: [],
+    });
+    renderWorkspace();
+
+    const summary = (await screen.findByRole("heading", { name: "Compliance summary" })).closest(
+      "section",
+    );
+    expect(summary).toHaveTextContent("Unavailable");
+    expect(summary).toHaveTextContent("Based on 0 of 1 controls");
+    expect(summary).not.toHaveTextContent("0.0%compliance figure");
+  });
+
+  it("shows a genuine zero compliance figure when reviewed controls are not implemented", async () => {
+    getReportPreview.mockResolvedValueOnce({
+      summary: {
+        controls_in_scope: 1,
+        coverage_pct: 100,
+        pending: 0,
+        status_counts: { not_implemented: 1 },
+        compliance: {
+          available: true,
+          value_pct: 0,
+          denominator: 1,
+          excluded_not_applicable: 0,
+          not_assessed: 0,
+          pending: 0,
+          definition: "Server-defined compliance calculation over final reviewed results only.",
+        },
+      },
+      exclusions: [],
+    });
+    renderWorkspace();
+
+    const summary = (await screen.findByRole("heading", { name: "Compliance summary" })).closest(
+      "section",
+    );
+    expect(summary).toHaveTextContent("0.0%compliance figure");
+    expect(summary).toHaveTextContent("Review coverage: 100.0%");
+  });
+
+  it("loads the updated backend figure when returning after a consultant changes a final result", async () => {
+    const firstVisit = renderWorkspace();
+    expect(
+      await screen.findByText("100.0%", { selector: ".compliance-summary-figure strong" }),
+    ).toBeInTheDocument();
+    firstVisit.unmount();
+
+    getReportPreview.mockResolvedValueOnce({
+      summary: {
+        controls_in_scope: 2,
+        coverage_pct: 50,
+        pending: 1,
+        status_counts: { partially_implemented: 1 },
+        compliance: {
+          available: true,
+          value_pct: 50,
+          denominator: 1,
+          excluded_not_applicable: 0,
+          not_assessed: 0,
+          pending: 1,
+          definition: "Server-defined compliance calculation over final reviewed results only.",
+        },
+      },
+      exclusions: [],
+    });
+    renderWorkspace();
+
+    expect(
+      await screen.findByText("50.0%", { selector: ".compliance-summary-figure strong" }),
+    ).toBeInTheDocument();
+    expect(getReportPreview).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the report preview error instead of a compliance figure", async () => {
+    getReportPreview.mockRejectedValueOnce(new Error("Report preview unavailable"));
+    renderWorkspace();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load compliance summary: Report preview unavailable",
+    );
+    expect(screen.queryByRole("heading", { name: "Compliance summary" })).not.toBeInTheDocument();
+  });
+
+  it("does not show a late compliance summary from another assessment", async () => {
+    const oldPreview = deferred();
+    getReportPreview.mockReturnValueOnce(oldPreview.promise);
+    renderWorkspace();
+    await screen.findByRole("heading", { name: "Q3 baseline" });
+
+    // Changing organizations loads a fresh list and selects its assessment.
+    listAssessments.mockImplementation((orgId) =>
+      Promise.resolve(
+        orgId === "org-2"
+          ? [assessment("assess-2", "Q4 review", "org-2")]
+          : [assessment("assess-1", "Q3 baseline")],
+      ),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), {
+      target: { value: "org-2" },
+    });
+    await waitFor(() =>
+      expect(getReportPreview).toHaveBeenCalledWith("org-2", "assess-2", "token-a"),
+    );
+    await screen.findByRole("heading", { name: "Compliance summary" });
+    await act(async () => {
+      oldPreview.resolve({ summary: { coverage_pct: 99, status_counts: {} }, exclusions: [] });
+    });
+    expect(screen.queryByText("99.0%")).not.toBeInTheDocument();
+  });
+
   it("starts with the organization chosen in another screen", async () => {
     renderWorkspace({ initialOrganizationId: "org-2" });
 
-    expect(await screen.findByText("This organization has no assessments yet.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("This organization has no assessments yet."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Organization" })).toHaveValue("org-2");
     expect(listAssessments).toHaveBeenCalledWith("org-2", "token-a");
+  });
+
+  it("shows the empty state when no returned assessment belongs to the selected organization", async () => {
+    listAssessments.mockResolvedValue([assessment("assess-1", "Q3 baseline", "org-1")]);
+
+    renderWorkspace({ initialOrganizationId: "org-2" });
+
+    expect(
+      await screen.findByText("This organization has no assessments yet."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Assessment" })).not.toBeInTheDocument();
   });
 
   it("starts loading the remembered organization immediately but waits for membership before showing results", async () => {
     const membership = deferred();
     listOrganizations.mockReturnValue(membership.promise);
     listAssessments.mockResolvedValue([assessment("assess-2", "Private", "org-2")]);
-    getAssessmentScope.mockResolvedValue(scopeFor(assessment("assess-2", "Private", "org-2"), "Beta Industries"));
+    getAssessmentScope.mockResolvedValue(
+      scopeFor(assessment("assess-2", "Private", "org-2"), "Beta Industries"),
+    );
     renderWorkspace({ initialOrganizationId: "org-2" });
 
     expect(listAssessments).toHaveBeenCalledWith("org-2", "token-a");
-    await waitFor(() => expect(getAssessmentScope).toHaveBeenCalledWith("org-2", "assess-2", "token-a"));
+    await waitFor(() =>
+      expect(getAssessmentScope).toHaveBeenCalledWith("org-2", "assess-2", "token-a"),
+    );
     expect(screen.queryByRole("heading", { name: "Private" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Assessment" })).not.toBeInTheDocument();
 
@@ -133,14 +323,24 @@ describe("AssessmentWorkspace", () => {
   it("never displays a remembered organization's data if membership is no longer present", async () => {
     const membership = deferred();
     listOrganizations.mockReturnValue(membership.promise);
-    listAssessments.mockImplementation((organizationId) => Promise.resolve(
-      organizationId === "org-2"
-        ? [assessment("assess-2", "Private", "org-2")]
-        : [assessment("assess-1", "Q3 baseline")],
-    ));
-    getAssessmentScope.mockImplementation((organizationId, assessmentId) => Promise.resolve(
-      scopeFor(assessment(assessmentId, organizationId === "org-2" ? "Private" : "Q3 baseline", organizationId)),
-    ));
+    listAssessments.mockImplementation((organizationId) =>
+      Promise.resolve(
+        organizationId === "org-2"
+          ? [assessment("assess-2", "Private", "org-2")]
+          : [assessment("assess-1", "Q3 baseline")],
+      ),
+    );
+    getAssessmentScope.mockImplementation((organizationId, assessmentId) =>
+      Promise.resolve(
+        scopeFor(
+          assessment(
+            assessmentId,
+            organizationId === "org-2" ? "Private" : "Q3 baseline",
+            organizationId,
+          ),
+        ),
+      ),
+    );
     renderWorkspace({ initialOrganizationId: "org-2" });
     await waitFor(() => expect(getAssessmentScope).toHaveBeenCalled());
 
@@ -149,12 +349,33 @@ describe("AssessmentWorkspace", () => {
     expect(screen.queryByRole("heading", { name: "Private" })).not.toBeInTheDocument();
   });
 
+  it("does not flash an access error from a remembered organization before membership is confirmed", async () => {
+    const membership = deferred();
+    listOrganizations.mockReturnValue(membership.promise);
+    listAssessments.mockImplementation((organizationId) =>
+      organizationId === "org-2"
+        ? Promise.reject(new ApiError(404, { detail: "Not found" }))
+        : Promise.resolve([assessment("assess-1", "Q3 baseline")]),
+    );
+
+    renderWorkspace({ initialOrganizationId: "org-2" });
+    await waitFor(() => expect(listAssessments).toHaveBeenCalledWith("org-2", "token-a"));
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => membership.resolve([organizations[0]]));
+    expect(await screen.findByRole("heading", { name: "Q3 baseline" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("reports the selected organization to the app", async () => {
     const onOrganizationChange = vi.fn();
     renderWorkspace({ onOrganizationChange });
 
     await screen.findByRole("heading", { name: "Q3 baseline" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), { target: { value: "org-2" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), {
+      target: { value: "org-2" },
+    });
 
     await waitFor(() => expect(onOrganizationChange).toHaveBeenLastCalledWith("org-2"));
   });
@@ -180,7 +401,9 @@ describe("AssessmentWorkspace", () => {
     expect(screen.getByRole("textbox", { name: "New assessment title" })).toHaveValue("");
 
     getAssessmentScope.mockResolvedValue(scopeFor(assessment("assess-1", "Q3 baseline")));
-    fireEvent.change(screen.getByRole("combobox", { name: "Assessment" }), { target: { value: "assess-1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Assessment" }), {
+      target: { value: "assess-1" },
+    });
 
     expect(await screen.findByRole("heading", { name: "Q3 baseline" })).toBeInTheDocument();
     expect(screen.queryByText(/was created/)).not.toBeInTheDocument();
@@ -190,7 +413,9 @@ describe("AssessmentWorkspace", () => {
     renderWorkspace();
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
-    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), { target: { value: "   " } });
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "   " },
+    });
 
     expect(screen.getByRole("button", { name: "Create assessment" })).toBeDisabled();
     fireEvent.submit(screen.getByRole("button", { name: "Create assessment" }).closest("form"));
@@ -204,7 +429,9 @@ describe("AssessmentWorkspace", () => {
     renderWorkspace();
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
-    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), { target: { value: "Q4" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "Q4" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -219,7 +446,9 @@ describe("AssessmentWorkspace", () => {
     renderWorkspace();
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
-    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), { target: { value: "Q4" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "Q4" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This field cannot be blank.");
@@ -227,12 +456,16 @@ describe("AssessmentWorkspace", () => {
 
   it("lets a representative see the scope but not create an assessment", async () => {
     listAssessments.mockResolvedValue([assessment("assess-9", "Existing", "org-2")]);
-    getAssessmentScope.mockResolvedValue(scopeFor(assessment("assess-9", "Existing", "org-2"), "Beta Industries"));
+    getAssessmentScope.mockResolvedValue(
+      scopeFor(assessment("assess-9", "Existing", "org-2"), "Beta Industries"),
+    );
     renderWorkspace({ initialOrganizationId: "org-2" });
 
     expect(await screen.findByRole("heading", { name: "Existing" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "New assessment title" })).not.toBeInTheDocument();
-    expect(screen.getByText(/An administrator or consultant creates assessments/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/An administrator or consultant creates assessments/),
+    ).toBeInTheDocument();
   });
 
   it("lets a platform administrator create in any listed organization", async () => {
@@ -256,22 +489,30 @@ describe("AssessmentWorkspace", () => {
     listOrganizations.mockResolvedValue([]);
     renderWorkspace();
 
-    expect(await screen.findByText(/You are not a member of any organization yet/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/You are not a member of any organization yet/),
+    ).toBeInTheDocument();
     expect(listAssessments).not.toHaveBeenCalled();
   });
 
   it("ignores a late assessment list from the previously selected organization", async () => {
     const slowFirstList = deferred();
     listAssessments.mockImplementation((organizationId) =>
-      organizationId === "org-1" ? slowFirstList.promise : Promise.resolve([assessment("assess-b", "Beta review", "org-2")]),
+      organizationId === "org-1"
+        ? slowFirstList.promise
+        : Promise.resolve([assessment("assess-b", "Beta review", "org-2")]),
     );
     getAssessmentScope.mockImplementation((organizationId, assessmentId) =>
-      Promise.resolve(scopeFor(assessment(assessmentId, "Beta review", organizationId), "Beta Industries")),
+      Promise.resolve(
+        scopeFor(assessment(assessmentId, "Beta review", organizationId), "Beta Industries"),
+      ),
     );
     renderWorkspace();
     await waitFor(() => expect(listAssessments).toHaveBeenCalledWith("org-1", "token-a"));
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), { target: { value: "org-2" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), {
+      target: { value: "org-2" },
+    });
     expect(await screen.findByRole("heading", { name: "Beta review" })).toBeInTheDocument();
 
     await act(async () => {
@@ -289,10 +530,16 @@ describe("AssessmentWorkspace", () => {
     renderWorkspace();
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
-    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), { target: { value: "Q4" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "Q4" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), { target: { value: "org-2" } });
-    expect(await screen.findByText("This organization has no assessments yet.")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), {
+      target: { value: "org-2" },
+    });
+    expect(
+      await screen.findByText("This organization has no assessments yet."),
+    ).toBeInTheDocument();
     const listCalls = listAssessments.mock.calls.length;
 
     await act(async () => {
@@ -310,13 +557,21 @@ describe("AssessmentWorkspace", () => {
     renderWorkspace();
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
-    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), { target: { value: "Q4" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "Q4" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), { target: { value: "org-2" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Organization" }), {
+      target: { value: "org-2" },
+    });
     await screen.findByText("This organization has no assessments yet.");
 
     await act(async () => {
-      slowCreate.reject(new ApiError(403, { detail: "Only administrators and consultants can start an assessment." }));
+      slowCreate.reject(
+        new ApiError(403, {
+          detail: "Only administrators and consultants can start an assessment.",
+        }),
+      );
     });
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -329,10 +584,14 @@ describe("AssessmentWorkspace", () => {
 
     rerender(<AssessmentWorkspace accessToken="token-b" sessionId="user-a" />);
     createAssessment.mockResolvedValue(assessment("assess-2", "After refresh"));
-    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), { target: { value: "After refresh" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "After refresh" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
 
-    await waitFor(() => expect(createAssessment).toHaveBeenCalledWith("org-1", "After refresh", "token-b"));
+    await waitFor(() =>
+      expect(createAssessment).toHaveBeenCalledWith("org-1", "After refresh", "token-b"),
+    );
     await waitFor(() => expect(listAssessments.mock.calls.length).toBe(callsBefore + 1));
     expect(listAssessments).toHaveBeenLastCalledWith("org-1", "token-b");
     expect(listOrganizations).toHaveBeenCalledTimes(1);
@@ -349,7 +608,13 @@ describe("AssessmentWorkspace", () => {
   });
 
   it("still offers the interview while results await review", async () => {
-    listAssessments.mockResolvedValue([{ ...assessment("assess-1", "Q3 baseline"), status: "awaiting_review", accepts_interviews: true }]);
+    listAssessments.mockResolvedValue([
+      {
+        ...assessment("assess-1", "Q3 baseline"),
+        status: "awaiting_review",
+        accepts_interviews: true,
+      },
+    ]);
     renderWorkspace({ onStartInterview: vi.fn() });
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
@@ -357,7 +622,9 @@ describe("AssessmentWorkspace", () => {
   });
 
   it("offers no interview for a completed assessment", async () => {
-    listAssessments.mockResolvedValue([{ ...assessment("assess-1", "Q3 baseline"), status: "completed", accepts_interviews: false }]);
+    listAssessments.mockResolvedValue([
+      { ...assessment("assess-1", "Q3 baseline"), status: "completed", accepts_interviews: false },
+    ]);
     renderWorkspace({ onStartInterview: vi.fn() });
     await screen.findByRole("heading", { name: "Q3 baseline" });
 
