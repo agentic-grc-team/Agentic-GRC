@@ -51,6 +51,14 @@ Checkpoint threads use the assessment session UUID. Graph state must be JSON-com
 
 The backend defaults `INTERVIEW_DATA_MODE` to `synthetic`. `approved_anonymized` requires `INTERVIEW_ANONYMIZED_DATA_APPROVED=true`. `real` fails settings validation unless transfer, retention, deletion, redaction, storage, and topology gates are each explicitly enabled. These switches record deployment approvals; they do not replace the required written approval in [ADR 0003](../docs/decisions/0003-interview-data-governance.md).
 
+## Microsoft 365 configuration snapshots
+
+`20261130_0014_tenant_configuration_snapshots` adds `public.tenant_configuration_snapshots` (AGRC-161). Each row is one dated read of an organization's Microsoft 365 tenant for one assessment: the composite foreign key keeps the assessment in the same organization, `collected_by_user_id` records the consultant, and `data` (JSONB) holds every collected section with its status (`collected`, or `not_available` when the tenant licence lacks the feature). Rows are only added after the whole read succeeds and are never edited; a new collection adds a new row. Decision traces cite them as `tenant_configuration:<snapshot_id>/<path>`.
+
+The snapshot lists the tenant's users and administrators, so the API only shows it to administrators and consultants of the organization. `MS365_DATA_MODE` is `disabled` by default; `sample` reads bundled synthetic data, and `graph` reads the tenant of `MS365_ORGANIZATION_ID` with read-only application permissions.
+
+`20261130_0015_tenant_check_results` adds `public.tenant_check_results` (AGRC-162): one row per identity check and snapshot, written in the same transaction as the snapshot. The checks are MFA required for all users (PR.AA-03), the number of Global Administrators (PR.AA-05) and accounts inactive for 90+ days (PR.AA-01). Each row stores the outcome (`pass`, `fail` or `not_available`), what was observed and its `tenant_configuration:` sources, and links to the assessment's control with that code when there is one. These rows are evidence only: they never write `control_results`.
+
 ## Self-hosted PostgreSQL (Beta VM)
 
 On a plain PostgreSQL, `auth.users` is only the stub from `tests/sql/supabase_auth_stub.sql`; it keeps

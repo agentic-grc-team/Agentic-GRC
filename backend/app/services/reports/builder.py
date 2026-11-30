@@ -225,4 +225,5 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
         pending=pending,
         exclusions=exclusions,
         summary=summary,
+        tenant_evidence=data.tenant_evidence,
     )
