@@ -317,6 +317,34 @@ def test_the_interpreter_reads_exactly_what_it_reads_without_a_document():
     assert "IAM-01" not in s.get("results", {})
 
 
+def test_every_model_prompt_is_the_same_with_and_without_a_document():
+    """Follow-ups written by the model must not see the document either (#99 review): otherwise a
+    follow-up can repeat document details and the next interpretation reads them as said."""
+
+    def scripted():
+        interpretations = [
+            I(intent="off_topic", category="unsure", specificity="vague"),
+            I(category="yes", specificity="vague"),
+            I(category="partial", specificity="detailed"),
+        ]
+        return FakeLLM({
+            "interpret_answer": lambda _u: interpretations.pop(0),
+            "generate_follow_up": lambda _u: FollowUpQuestion(question="Which accounts does it cover?"),
+        })
+
+    replies = ["Can we schedule the next meeting for Friday?", "Yes.", "Only the cloud admins."]
+    with_document, without_document = scripted(), scripted()
+    nodes, _ = make_with_documents(with_document, document_answer())
+    plain, _ = make(without_document)
+    run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), replies)
+    run_scripted(plain, initial_state("org", "a1", ["IAM-01"]), replies)
+
+    prompt_ids = [prompt_id for prompt_id, _ in with_document.calls]
+    assert prompt_ids.count("generate_follow_up") >= 2  # at least one model-written follow-up
+    assert with_document.calls == without_document.calls
+    assert not any(PASSAGE in user for _, user in with_document.calls)
+
+
 def test_the_interpretation_trace_cites_the_passage_and_the_decision_separately():
     llm = FakeLLM({
         "interpret_answer": lambda _u: I(category="yes", specificity="vague"),

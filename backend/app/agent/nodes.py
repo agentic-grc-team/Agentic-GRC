@@ -185,11 +185,12 @@ class InterviewNodes:
             return f'- Your organization\'s own words, correcting {where}: "{answer.text}"'
         return f'- {where} says: "{answer.excerpt}"'
 
-    def _for_interpretation(self, q: Question, turns: list[dict]) -> list[dict]:
-        """The dialogue the interpreter reads: the plain question, never the accepted document answers.
+    def _model_dialogue(self, q: Question, turns: list[dict]) -> list[dict]:
+        """The dialogue every model prompt reads: the plain question, never the accepted answers.
 
-        Only what the participant typed is interpreted, exactly as in an interview without
-        documents, so "I don't know", "no" or an off-topic reply keep their meaning (#99 review).
+        The interpreter and the follow-up writer get the same input as in an interview without
+        documents. Otherwise a follow-up could repeat details from the document as if the
+        participant had said them, and the next interpretation would read them (#99 review).
         """
         return [
             {**turn, "content": q.text} if turn["turn_type"] == "question" else turn
@@ -227,7 +228,7 @@ class InterviewNodes:
     def interpret(self, s: InterviewState) -> dict:
         q = self._question(s)
         turns = self._turns_for(s, q.code)
-        system, user = prompts.interpret(q, self._for_interpretation(q, turns))
+        system, user = prompts.interpret(q, self._model_dialogue(q, turns))
         meta, fallback = None, False
         try:
             interp, meta = self.d.llm.structured(
@@ -338,7 +339,7 @@ class InterviewNodes:
         if missing is Missing.evidence:
             text = prompts.evidence_request(q, quote)
         else:
-            system, user = prompts.follow_up(q, self._turns_for(s, q.code), quote, missing)
+            system, user = prompts.follow_up(q, self._model_dialogue(q, self._turns_for(s, q.code)), quote, missing)
             try:
                 out, _ = self.d.llm.structured(
                     prompt_id=prompts.FOLLOW_UP_ID,
