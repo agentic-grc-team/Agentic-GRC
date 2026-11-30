@@ -1,8 +1,8 @@
 """Add tenant_check_results: evidence from the Microsoft 365 identity checks of a snapshot.
 
-Revision ID: 20261129_0013
-Revises: 20261128_0012
-Create Date: 2026-11-29
+Revision ID: 20261130_0015
+Revises: 20261130_0014
+Create Date: 2026-11-30
 """
 from typing import Sequence, Union
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-revision: str = '20261129_0013'
-down_revision: Union[str, None] = '20261128_0012'
+revision: str = '20261130_0015'
+down_revision: Union[str, None] = '20261130_0014'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

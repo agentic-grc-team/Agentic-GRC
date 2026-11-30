@@ -1,8 +1,8 @@
 """Add tenant_configuration_snapshots: dated reads of a Microsoft 365 tenant for an assessment.
 
-Revision ID: 20261128_0012
-Revises: 20261116_0011
-Create Date: 2026-11-28
+Revision ID: 20261130_0014
+Revises: 20261129_0013
+Create Date: 2026-11-30
 """
 from typing import Sequence, Union
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-revision: str = '20261128_0012'
-down_revision: Union[str, None] = '20261116_0011'
+revision: str = '20261130_0014'
+down_revision: Union[str, None] = '20261129_0013'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

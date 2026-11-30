@@ -107,6 +107,9 @@ The benchmark also outputs a Markdown row that can be pasted directly into the t
 | Date | Machine | Model | Prompt version | p50/p95 per call | p50/p95 per turn | Turns over 10 s | Cold load | Evaluation / Notes |
 |---|---|---|---|---|---|---|---|---|
 | 2026-10-22 | HP laptop (CPU only) | llama3.1:8b | 0.3.0 (df6285e) | 22042 / 36075 ms | 34017 / 47654 ms | 24 (100%) | 24436 ms | not suitable |
+| 2026-11-15 | UdeA VM, Tesla M10 (Vulkan) | llama3.1:8b | 0.3.0 | 13961 / 34327 ms | 19154 / 36932 ms | 24 (100%) | 4 ms | |
+| 2026-11-26 | UdeA VM, Tesla M10 (Vulkan), `OLLAMA_NUM_PARALLEL=1` | llama3.1:8b | 0.3.2 | 14221 / 34653 ms | 16384 / 36605 ms | 26 (100%) | 12 ms | |
+| 2026-11-26 | UdeA VM, Tesla M10 (Vulkan), `OLLAMA_NUM_PARALLEL=2` | llama3.1:8b | 0.3.2 | 14289 / 34908 ms | 16969 / 60063 ms | 26 (100%) | 4951 ms | first 2 cases cold after an Ollama restart (one timeout, the 60 s turn) |
 | | MacBook Air M4 16GB | llama3.1:8b | 0.3.0 | | | | | (to be filled after demo Mac run) |
 
 A shorter-output interpret prompt (0.4.0: word limits on `summary`, `key_quote` and `rationale`) was tried on 2026-10-24 and reverted, because action accuracy fell to 22/24. Both misses were MFA cases (`mfa-partial-detailed`, `mfa-followup-resolves-to-detailed`), and MFA is the first question of the demo. The alpha keeps the 0.3.0 prompt.
@@ -114,6 +117,8 @@ A shorter-output interpret prompt (0.4.0: word limits on `summary`, `key_quote` 
 A narrower variant (0.3.1: a 12-word limit on `rationale` only, the one free-text field with no guidance) was tried on 2026-11-13 on the M4 Mac, 3 runs, and reverted. Action accuracy fell to 23/24 in every run (`offboarding-no-process` became `partial` → follow-up instead of `no` → close) and category accuracy fell from 86% to 76%. It only cut `interpret_answer` output from 115 to 99 tokens (p50), and the turn time varied more between runs of the same prompt than between prompts. Conclusion: with llama3.1:8b, changing the free-text field guidance changes how it classifies, so output length is not a safe latency lever.
 
 The benchmark prints where the time goes ("Where the time goes" section, also in the results JSON): on the M4 Mac, generation is 88–89% of call time and prompt reading 11%, so shorter prompts would barely help there. On slower hardware (e.g. the Tesla M10), run the benchmark before choosing a lever.
+
+On the UdeA VM (Tesla M10, Vulkan) the picture is different: prompt reading takes about 38% of call time and varies a lot between calls; `generate_follow_up` reads about 186 input tokens but takes 10 s at p50 (19.5 s at p95). `OLLAMA_NUM_PARALLEL=2` (2026-11-26) gives the same latency and accuracy as 1 for a single interview once the model is warm, and leaves room for two interviews at once, so the VM keeps 2. The KV cache grows from 512 MB to 1 GB (GPU memory 5.7 of 8 GB, all 33 layers still on the GPU). The benchmark runs cases one at a time, so it cannot show the gain for parallel interviews. Why prompt reading is slow on the M10 is still open: the prompt cache not being reused is one hypothesis, but 186 tokens should not take 10 s even without a cache.
 
 ## 6. Troubleshooting
 
