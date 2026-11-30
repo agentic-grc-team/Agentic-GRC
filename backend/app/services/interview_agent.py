@@ -16,11 +16,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.models import (
+    ANSWER_PROPOSAL_ACCEPTED,
     Assessment,
     AssessmentControl,
     AssessmentModule,
     AssessmentSession,
     ControlResult,
+    EvidenceAnswerProposal,
+    EvidenceFile,
     InterviewTurn,
     KBVersion,
     Question as DBQuestion,
@@ -35,7 +38,7 @@ from app.services.langgraph_checkpointer import (
     interview_thread_config,
     open_interview_checkpointer,
 )
-from app.services.evidence_links import resolve_requested_evidence_control
+from app.services.evidence_links import document_reference, resolve_requested_evidence_control
 
 _TURN_REF = re.compile(r"^turn:(\d+)$")
 _DEFAULT_KB_PATH = Path(__file__).resolve().parents[1] / "agent" / "data" / "kb_demo.yaml"
@@ -49,6 +52,7 @@ class _AgentContext:
     question_codes: list[str]
     control_codes: list[str]
     question_ids: dict[str, UUID]
+    document_answers: dict[str, list[Any]]
 
 
 def start_interview_agent(db: Session, session_id: UUID) -> list[InterviewTurnRead]:
@@ -345,7 +349,53 @@ def _load_agent_context(db: Session, interview_session: AssessmentSession) -> _A
         question_codes=selected_codes,
         control_codes=control_codes,
         question_ids=question_ids,
+        document_answers=_accepted_document_answers(db, assessment),
     )
+
+
+def _accepted_document_answers(db: Session, assessment: Assessment) -> dict[str, list[Any]]:
+    """Answers the representative accepted from documents, by control code (HU-13, decision D2).
+
+    The interview shows them when it reaches the control's question and cites the document in its
+    traces. Only what the participant types is interpreted, so a document never decides the
+    answer, and a result reached with one goes to human review.
+    """
+    from app.agent.schemas import DocumentAnswer
+
+    rows = db.execute(
+        select(EvidenceAnswerProposal, AssessmentControl.control_code, EvidenceFile.original_filename)
+        .join(
+            AssessmentControl,
+            (AssessmentControl.id == EvidenceAnswerProposal.assessment_control_id)
+            & (AssessmentControl.organization_id == EvidenceAnswerProposal.organization_id),
+        )
+        .join(
+            EvidenceFile,
+            (EvidenceFile.id == EvidenceAnswerProposal.evidence_file_id)
+            & (EvidenceFile.organization_id == EvidenceAnswerProposal.organization_id),
+        )
+        .where(
+            EvidenceAnswerProposal.organization_id == assessment.organization_id,
+            EvidenceAnswerProposal.assessment_id == assessment.id,
+            EvidenceAnswerProposal.state.in_(ANSWER_PROPOSAL_ACCEPTED),
+            AssessmentControl.in_scope.is_(True),
+        )
+        .order_by(AssessmentControl.control_code, EvidenceAnswerProposal.decided_at)
+    ).all()
+    answers: dict[str, list[Any]] = {}
+    for proposal, control_code, file_name in rows:
+        answers.setdefault(control_code, []).append(
+            DocumentAnswer(
+                proposal_id=str(proposal.id),
+                state=proposal.state,
+                control_code=control_code,
+                file_name=file_name,
+                reference=document_reference(proposal.evidence_file_id, proposal.locator.get("page")),
+                excerpt=proposal.excerpt,
+                text=proposal.final_text,
+            )
+        )
+    return answers
 
 
 def _build_graph(context: _AgentContext, checkpointer=None, tracer=None):
@@ -378,6 +428,7 @@ def _build_graph(context: _AgentContext, checkpointer=None, tracer=None):
         kb=context.knowledge_base,
         tracer=tracer,
         max_follow_ups=settings.agrc_max_follow_ups,
+        document_answers=context.document_answers,
     )
     return build_graph(deps, checkpointer=checkpointer), tracer
 
@@ -505,6 +556,10 @@ def _persist_graph_traces(
         source_ids: list[UUID] = []
         sources = []
         for raw_source in raw_trace.get("sources", []):
+            if raw_source.get("type") == "document_span":
+                # An answer accepted from a document (HU-13 D2): kept as cited, never as a turn.
+                sources.append(TraceSource.model_validate(raw_source))
+                continue
             if raw_source.get("type") != "interview_turn":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
