@@ -4,6 +4,7 @@ import { listAssessments } from "../assessments/api.js";
 import { acceptsInterviews, assessmentStatusLabel } from "../assessments/statusLabels.js";
 import { listOrganizations } from "../organizations/api.js";
 import { getInterview, getKickoffStatus, openInterview } from "./api.js";
+import AnswerProposalReview from "./AnswerProposalReview.jsx";
 import InterviewConversation from "./InterviewConversation.jsx";
 import { preloadInterviewAvatar } from "./InterviewAvatar.jsx";
 import { describeInterviewError } from "./errors.js";
@@ -16,6 +17,8 @@ export default function InterviewWorkspace({
   initialAssessmentId = "",
   onOrganizationChange,
   participantName,
+  canReviewAnswerProposals = false,
+  answerProposalRoleLoading = false,
 }) {
   const accessTokenRef = useRef(accessToken);
   const startSeqRef = useRef(0);
@@ -29,6 +32,7 @@ export default function InterviewWorkspace({
   const [kickoffStatus, setKickoffStatus] = useState(null);
   const [showSetup, setShowSetup] = useState(true);
   const [isStarting, setIsStarting] = useState(false);
+  const [proposalReviewState, setProposalReviewState] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -49,9 +53,13 @@ export default function InterviewWorkspace({
           return;
         }
         setOrganizations(items);
-        setOrganizationId((current) => (
-          items.some((item) => item.id === current) ? current : items.length === 1 ? items[0].id : ""
-        ));
+        setOrganizationId((current) =>
+          items.some((item) => item.id === current)
+            ? current
+            : items.length === 1
+              ? items[0].id
+              : "",
+        );
       })
       .catch((caught) => {
         if (active) {
@@ -87,9 +95,13 @@ export default function InterviewWorkspace({
           return;
         }
         setAssessments(items);
-        setAssessmentId((current) => (
-          items.some((item) => item.id === current) ? current : items.length === 1 ? items[0].id : ""
-        ));
+        setAssessmentId((current) =>
+          items.some((item) => item.id === current)
+            ? current
+            : items.length === 1
+              ? items[0].id
+              : "",
+        );
       })
       .catch((caught) => {
         if (active) {
@@ -112,15 +124,30 @@ export default function InterviewWorkspace({
     startSeqRef.current += 1;
     setInterview(null);
     setIsStarting(false);
+    setProposalReviewState(null);
   }, [organizationId, assessmentId]);
 
   const selectedAssessment = assessments.find((item) => item.id === assessmentId);
   const selectionKey = JSON.stringify([sessionId, organizationId, assessmentId]);
   const selectedSession = kickoffStatus?.key === selectionKey ? kickoffStatus : null;
-  const canOpen = !isStarting && Boolean(
-    selectedAssessment && selectedSession &&
-    (selectedSession.session?.closed || acceptsInterviews(selectedAssessment))
+  const proposalReviewRequired = Boolean(
+    canReviewAnswerProposals &&
+    selectedAssessment &&
+    acceptsInterviews(selectedAssessment) &&
+    !interview,
   );
+  const proposalReviewReady =
+    !answerProposalRoleLoading &&
+    (!proposalReviewRequired ||
+      Boolean(proposalReviewState?.key === selectionKey && !proposalReviewState.blocking));
+  const canOpen =
+    !isStarting &&
+    Boolean(
+      selectedAssessment &&
+      selectedSession &&
+      (selectedSession.session?.closed || acceptsInterviews(selectedAssessment)) &&
+      proposalReviewReady,
+    );
 
   useEffect(() => {
     if (!organizationId || !assessmentId) return undefined;
@@ -143,7 +170,7 @@ export default function InterviewWorkspace({
     setKickoffStatus((current) =>
       current?.key === selectionKey && current.session?.id === sessionId
         ? { ...current, session: { ...current.session, closed: true } }
-        : current
+        : current,
     );
   }
 
@@ -169,7 +196,12 @@ export default function InterviewWorkspace({
     setError("");
     try {
       const data = selectedSession.session?.closed
-        ? await getInterview(organizationId, assessmentId, selectedSession.session.id, accessTokenRef.current)
+        ? await getInterview(
+            organizationId,
+            assessmentId,
+            selectedSession.session.id,
+            accessTokenRef.current,
+          )
         : await openInterview(organizationId, assessmentId, accessTokenRef.current);
       if (seq !== startSeqRef.current) {
         return;
@@ -207,8 +239,12 @@ export default function InterviewWorkspace({
   let openLabel = "Start interview";
   if (isStarting) {
     openLabel = "Opening…";
+  } else if (answerProposalRoleLoading) {
+    openLabel = "Checking organization role…";
   } else if (selectedAssessment && !selectedSession) {
     openLabel = "Checking interview…";
+  } else if (proposalReviewRequired && !proposalReviewReady) {
+    openLabel = "Review document suggestions";
   } else if (selectedSession?.session?.closed) {
     openLabel = "View interview";
   } else if (selectedSession?.session) {
@@ -222,29 +258,47 @@ export default function InterviewWorkspace({
       <p className="eyebrow">ASSESSMENT INTERVIEW</p>
       <h1>Interview</h1>
       <p className="interview-intro">
-        Answer the assistant’s questions about your organization’s security practices. Your answers are saved
-        as you go, and you can come back to continue where you left off.
+        Answer the assistant’s questions about your organization’s security practices. Your answers
+        are saved as you go, and you can come back to continue where you left off.
       </p>
 
-      {error && <p className="inline-error" role="alert">{error}</p>}
+      {error && (
+        <p className="inline-error" role="alert">
+          {error}
+        </p>
+      )}
 
       {interview && (
         <div className="interview-context">
           <span>{organizations.find((item) => item.id === organizationId)?.name}</span>
-          <button type="button" aria-expanded={showSetup} aria-controls="interview-pickers"
-            onClick={() => setShowSetup((current) => !current)}>
+          <button
+            type="button"
+            aria-expanded={showSetup}
+            aria-controls="interview-pickers"
+            onClick={() => setShowSetup((current) => !current)}
+          >
             {showSetup ? "Hide selection" : "Change assessment"}
           </button>
         </div>
       )}
 
-      <div id="interview-pickers" className="interview-pickers" hidden={Boolean(interview) && !showSetup}>
+      <div
+        id="interview-pickers"
+        className="interview-pickers"
+        hidden={Boolean(interview) && !showSetup}
+      >
         <label>
           Organization
-          <select value={organizationId} onChange={changeOrganization} disabled={!organizationsLoaded}>
+          <select
+            value={organizationId}
+            onChange={changeOrganization}
+            disabled={!organizationsLoaded}
+          >
             <option value="">Select an organization</option>
             {organizations.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
             ))}
           </select>
         </label>
@@ -257,14 +311,32 @@ export default function InterviewWorkspace({
           >
             <option value="">Select an assessment</option>
             {assessments.map((item) => (
-              <option key={item.id} value={item.id}>{item.title} · {assessmentStatusLabel(item.status)}</option>
+              <option key={item.id} value={item.id}>
+                {item.title} · {assessmentStatusLabel(item.status)}
+              </option>
             ))}
           </select>
         </label>
-        <button className="primary-button" type="button" onClick={startInterview} disabled={!canOpen}>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={startInterview}
+          disabled={!canOpen}
+        >
           {openLabel}
         </button>
       </div>
+
+      {proposalReviewRequired && (
+        <AnswerProposalReview
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          accessToken={accessToken}
+          onBlockingChange={(blocking) => {
+            setProposalReviewState({ key: selectionKey, blocking });
+          }}
+        />
+      )}
 
       {selectedAssessment && interviewStatus && (
         <p className="interview-hint">Interview status: {interviewStatus}</p>

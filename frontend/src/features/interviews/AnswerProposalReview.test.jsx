@@ -1,0 +1,173 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "../../api/client.js";
+import { decideAnswerProposal, generateAnswerProposals, listAnswerProposals } from "./api.js";
+import AnswerProposalReview from "./AnswerProposalReview.jsx";
+
+vi.mock("./api.js", () => ({
+  generateAnswerProposals: vi.fn(),
+  listAnswerProposals: vi.fn(),
+  decideAnswerProposal: vi.fn(),
+}));
+
+function proposal(overrides = {}) {
+  return {
+    id: "proposal-1",
+    assessment_control_id: "control-1",
+    control_code: "PR.AA-03",
+    control_title: "Authentication",
+    file_name: "access-policy.pdf",
+    locator: { page: 4, section: "Access control" },
+    excerpt: "All administrator accounts must use multi-factor authentication.",
+    proposed_text: "The policy requires MFA for administrator accounts.",
+    evidence_nature: "intent",
+    verification: "not_verified",
+    state: "proposed",
+    final_text: null,
+    ...overrides,
+  };
+}
+
+function renderReview(onBlockingChange = vi.fn()) {
+  render(
+    <AnswerProposalReview
+      organizationId="org-1"
+      assessmentId="assessment-1"
+      accessToken="token-a"
+      onBlockingChange={onBlockingChange}
+    />,
+  );
+  return onBlockingChange;
+}
+
+describe("AnswerProposalReview", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    generateAnswerProposals.mockResolvedValue([proposal()]);
+  });
+
+  it("shows the proposed answer, target control and unverified source before allowing progress", async () => {
+    const blocking = renderReview();
+
+    expect(
+      await screen.findByText("The policy requires MFA for administrator accounts."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/PR.AA-03/)).toHaveTextContent("Authentication");
+    expect(screen.getByText("Document-derived proposal")).toBeInTheDocument();
+    expect(screen.getByText("Unverified")).toBeInTheDocument();
+    expect(screen.getByText(/access-policy.pdf · page 4/)).toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(true);
+  });
+
+  it("confirms only the selected proposal and unblocks the interview", async () => {
+    decideAnswerProposal.mockResolvedValue(
+      proposal({
+        state: "confirmed",
+        final_text: "The policy requires MFA for administrator accounts.",
+      }),
+    );
+    const blocking = renderReview();
+    await screen.findByRole("button", { name: "Confirm suggestion" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm suggestion" }));
+
+    expect(await screen.findByText(/Approved answer:/)).toHaveTextContent(
+      "The policy requires MFA for administrator accounts.",
+    );
+    expect(decideAnswerProposal).toHaveBeenCalledWith(
+      "org-1",
+      "assessment-1",
+      "proposal-1",
+      { action: "confirm" },
+      "token-a",
+    );
+    expect(blocking).toHaveBeenLastCalledWith(false);
+  });
+
+  it("submits the representative's corrected text instead of the proposal", async () => {
+    decideAnswerProposal.mockResolvedValue(
+      proposal({ state: "corrected", final_text: "Only cloud administrators use MFA." }),
+    );
+    renderReview();
+    await screen.findByRole("button", { name: "Edit and confirm" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit and confirm" }));
+    const correction = screen.getByLabelText("Corrected answer");
+    fireEvent.change(correction, { target: { value: "  Only cloud administrators use MFA.  " } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save corrected answer" }));
+
+    await screen.findByText(/Approved answer:/);
+    expect(decideAnswerProposal).toHaveBeenCalledWith(
+      "org-1",
+      "assessment-1",
+      "proposal-1",
+      { action: "correct", text: "Only cloud administrators use MFA." },
+      "token-a",
+    );
+  });
+
+  it("rejects a suggestion without attributing an answer", async () => {
+    decideAnswerProposal.mockResolvedValue(proposal({ state: "rejected" }));
+    const blocking = renderReview();
+    await screen.findByRole("button", { name: "Reject suggestion" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reject suggestion" }));
+
+    expect(await screen.findByText("Rejected")).toBeInTheDocument();
+    expect(screen.queryByText(/Approved answer:/)).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(false);
+  });
+
+  it("refreshes sibling proposals that the backend supersedes after confirmation", async () => {
+    const sibling = proposal({ id: "proposal-2", file_name: "second-policy.pdf" });
+    generateAnswerProposals.mockResolvedValue([proposal(), sibling]);
+    const confirmed = proposal({ state: "confirmed", final_text: proposal().proposed_text });
+    decideAnswerProposal.mockResolvedValue(confirmed);
+    listAnswerProposals.mockResolvedValue([
+      confirmed,
+      proposal({ id: "proposal-2", file_name: "second-policy.pdf", state: "superseded" }),
+    ]);
+    const blocking = renderReview();
+    const confirmButtons = await screen.findAllByRole("button", { name: "Confirm suggestion" });
+
+    fireEvent.click(confirmButtons[0]);
+
+    await waitFor(() => expect(blocking).toHaveBeenLastCalledWith(false));
+    expect(listAnswerProposals).toHaveBeenCalledWith("org-1", "assessment-1", "token-a");
+    expect(screen.queryByText("second-policy.pdf", { exact: false })).not.toBeInTheDocument();
+  });
+
+  it("shows a 409 detail and keeps an open proposal undecided", async () => {
+    decideAnswerProposal.mockRejectedValue(
+      new ApiError(409, {
+        detail: "The interview has already reached this control, or it already has an answer.",
+      }),
+    );
+    const blocking = renderReview();
+    await screen.findByRole("button", { name: "Confirm suggestion" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm suggestion" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The interview has already reached this control",
+    );
+    expect(screen.getByText("Awaiting your decision")).toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(true);
+  });
+
+  it("keeps the interview blocked when proposal state cannot be loaded", async () => {
+    generateAnswerProposals.mockRejectedValue(
+      new ApiError(503, { detail: "The assessment knowledge base is unavailable." }),
+    );
+    const blocking = renderReview();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The assessment knowledge base is unavailable.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Try loading suggestions again" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(blocking).toHaveBeenLastCalledWith(true));
+  });
+});
