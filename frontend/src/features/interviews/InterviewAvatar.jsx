@@ -3,11 +3,10 @@ import "./InterviewAvatar.css";
 import { assetUrl } from "../../basePath.js";
 
 const avatarImages = [
-  "interview-guide.webp",
-  "interview-guide-smile.webp",
-  "interview-guide-attentive.webp",
-  "interview-guide-blink.webp",
-  "interview-guide-thinking.webp",
+  "interview-robot.webp",
+  "interview-robot-blink.webp",
+  "interview-robot-thinking.webp",
+  "interview-robot-completed.webp",
   "interview-office.webp",
 ];
 const preloadedImages = new Map();
@@ -27,95 +26,76 @@ export default function InterviewAvatar({ state }) {
   const [imageFailed, setImageFailed] = useState(false);
   const [blinking, setBlinking] = useState(false);
   const [blinkReady, setBlinkReady] = useState(false);
-  const [mouthReady, setMouthReady] = useState(false);
-  const [smileReady, setSmileReady] = useState(false);
   const [thinkingReady, setThinkingReady] = useState(false);
+  const [completedReady, setCompletedReady] = useState(false);
 
   useEffect(() => {
     if (!blinkReady || imageFailed) return;
-
     const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)") || { matches: false };
     let timer;
     let disposed = false;
 
     function scheduleBlink() {
-      timer = window.setTimeout(() => {
-        if (disposed) return;
-
-        if (document.hidden || motion.matches) {
-          scheduleBlink();
-          return;
-        }
-
-        setBlinking(true);
-
-        timer = window.setTimeout(() => {
+      timer = window.setTimeout(
+        () => {
           if (disposed) return;
-          setBlinking(false);
-          scheduleBlink();
-        }, 140);
-      }, 3500 + Math.random() * 2500);
+          if (document.hidden || motion.matches) {
+            scheduleBlink();
+            return;
+          }
+          setBlinking(true);
+          timer = window.setTimeout(() => {
+            if (disposed) return;
+            setBlinking(false);
+            scheduleBlink();
+          }, 140);
+        },
+        3500 + Math.random() * 2500,
+      );
     }
 
     scheduleBlink();
-
     return () => {
       disposed = true;
       window.clearTimeout(timer);
     };
   }, [blinkReady, imageFailed]);
 
-  const thinking = state === "processing";
-  const showThinkingPose = thinking && thinkingReady;
-  const attentive = state === "typing" || thinking;
+  const showThinkingPose = state === "processing" && thinkingReady;
+  const showCompletedPose = (state === "success" || state === "completed") && completedReady;
   if (imageFailed) return null;
 
   return (
     <div className={`interview-avatar-figure interview-avatar-${state}`} aria-hidden="true">
       <div className="interview-avatar-backdrop">
-        <img src={assetUrl("avatars/interview-office.webp")} alt="" draggable="false" decoding="async" />
+        <img
+          src={assetUrl("avatars/interview-office.webp")}
+          alt=""
+          draggable="false"
+          decoding="async"
+        />
       </div>
 
-      <div className={`interview-avatar-portrait ${showThinkingPose ? "has-thinking-pose" : ""}`}>
+      <div
+        className={`interview-avatar-portrait ${showThinkingPose ? "has-thinking-pose" : ""} ${showCompletedPose ? "has-completed-pose" : ""}`}
+      >
         <img
           className="interview-avatar-base interview-avatar-body"
           onError={() => setImageFailed(true)}
-          src={assetUrl("avatars/interview-guide.webp")}
+          src={assetUrl("avatars/interview-robot.webp")}
           alt=""
           draggable="false"
         />
-
         <div className="interview-avatar-head-motion">
           <img
             className="interview-avatar-base"
-            src={assetUrl("avatars/interview-guide.webp")}
+            src={assetUrl("avatars/interview-robot.webp")}
             alt=""
             draggable="false"
           />
           <img
-            className={`interview-avatar-face-layer interview-avatar-mouth ${smileReady ? "is-visible" : ""}`}
-            src={assetUrl("avatars/interview-guide-smile.webp")}
-            alt=""
-            draggable="false"
-            onLoad={() => setSmileReady(true)}
-            onError={() => setSmileReady(false)}
-          />
-          <img
-            className={`interview-avatar-face-layer interview-avatar-mouth ${
-              attentive && mouthReady ? "is-visible" : ""
-            }`}
-            src={assetUrl("avatars/interview-guide-attentive.webp")}
-            alt=""
-            draggable="false"
-            onLoad={() => setMouthReady(true)}
-            onError={() => setMouthReady(false)}
-          />
-
-          <img
-            className={`interview-avatar-face-layer interview-avatar-blink ${
-              blinking && blinkReady ? "is-visible" : ""
-            }`}
-            src={assetUrl("avatars/interview-guide-blink.webp")}
+            className={`interview-avatar-face-layer interview-avatar-blink ${blinking && blinkReady ? "is-visible" : ""}`}
+            src={assetUrl("avatars/interview-robot-blink.webp")}
             alt=""
             draggable="false"
             onLoad={() => setBlinkReady(true)}
@@ -124,15 +104,23 @@ export default function InterviewAvatar({ state }) {
         </div>
         <img
           className={`interview-avatar-thinking-pose ${showThinkingPose ? "is-visible" : ""}`}
-          src={assetUrl("avatars/interview-guide-thinking.webp")}
+          src={assetUrl("avatars/interview-robot-thinking.webp")}
           alt=""
           draggable="false"
           decoding="async"
           onLoad={() => setThinkingReady(true)}
           onError={() => setThinkingReady(false)}
         />
+        <img
+          className={`interview-avatar-completed-pose ${showCompletedPose ? "is-visible" : ""}`}
+          src={assetUrl("avatars/interview-robot-completed.webp")}
+          alt=""
+          draggable="false"
+          decoding="async"
+          onLoad={() => setCompletedReady(true)}
+          onError={() => setCompletedReady(false)}
+        />
       </div>
     </div>
   );
 }
-

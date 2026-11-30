@@ -60,6 +60,7 @@ export default function InterviewConversation({
   const [closed, setClosed] = useState(Boolean(session?.closed));
   const [answer, setAnswer] = useState(savedDraft?.content ?? "");
   const [isTyping, setIsTyping] = useState(false);
+  const [hasProcessedEvidence, setHasProcessedEvidence] = useState(false);
   const typingTimerRef = useRef(null);
   const [isSending, setIsSending] = useState(false);
   const [waitSeconds, setWaitSeconds] = useState(0);
@@ -126,6 +127,7 @@ export default function InterviewConversation({
     setAnswer(value);
     storeDraft(value);
     setIsTyping(Boolean(value.trim()));
+    setHasProcessedEvidence(false);
     clearTimeout(typingTimerRef.current);
     typingTimerRef.current = setTimeout(() => setIsTyping(false), 1800);
   }
@@ -218,6 +220,15 @@ export default function InterviewConversation({
   }
 
   const scopeCount = interview.in_scope_controls?.length;
+  const avatarState = closed
+    ? "completed"
+    : isSending
+      ? "processing"
+      : isTyping && awaitingAnswer
+        ? "typing"
+        : hasProcessedEvidence
+          ? "success"
+          : "idle";
 
   return (
     <section className="interview-conversation" aria-label="Interview">
@@ -238,9 +249,7 @@ export default function InterviewConversation({
 
       <div className="interview-layout">
         <div className="interview-avatar-panel">
-          <InterviewAvatar
-            state={isSending ? "processing" : isTyping && awaitingAnswer ? "typing" : "idle"}
-          />
+          <InterviewAvatar state={avatarState} />
         </div>
         <div className="interview-chat-panel">
           <ol
@@ -281,6 +290,7 @@ export default function InterviewConversation({
                 sessionId: session.id,
                 requestTurnId: latestTurn.id,
               }}
+              onUploaded={() => setHasProcessedEvidence(true)}
               example={
                 EVIDENCE_EXAMPLES[latestTurn.evidence_control_code] ?? GENERAL_EVIDENCE_EXAMPLE
               }
