@@ -19,6 +19,12 @@ vi.mock("./AssessmentEvidence.jsx", () => ({
   ),
 }));
 
+vi.mock("./AssessmentTenantEvidence.jsx", () => ({
+  default: ({ organizationId, assessmentId }) => (
+    <div data-testid="assessment-tenant">{`${organizationId}:${assessmentId}`}</div>
+  ),
+}));
+
 vi.mock("./api.js", () => ({
   listAssessments: vi.fn(),
   createAssessment: vi.fn(),
@@ -125,6 +131,20 @@ describe("AssessmentWorkspace", () => {
     renderWorkspace();
 
     expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-1:assess-1");
+  });
+
+  it("offers Microsoft 365 collection to a consultant", async () => {
+    renderWorkspace();
+
+    expect(await screen.findByTestId("assessment-tenant")).toHaveTextContent("org-1:assess-1");
+  });
+
+  it("does not offer Microsoft 365 collection to a representative", async () => {
+    listAssessments.mockResolvedValue([assessment("assess-2", "Q4 review", "org-2")]);
+    renderWorkspace({ initialOrganizationId: "org-2" });
+
+    expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-2:assess-2");
+    expect(screen.queryByTestId("assessment-tenant")).not.toBeInTheDocument();
   });
 
   it("shows the scope of the first assessment of the selected organization", async () => {

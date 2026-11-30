@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "../../api/client.js";
+import { ApiError, setAccessTokenRefresher } from "../../api/client.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
@@ -172,5 +172,38 @@ describe("reports api", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error.status).toBe(404);
     expect(error.message).toBe("Assessment not found.");
+  });
+
+  it("retries a download once with a renewed token after a 401", async () => {
+    const refresher = vi.fn().mockResolvedValue("fresh-token");
+    const unregister = setAccessTokenRefresher(refresher);
+    const mockBlob = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    fetch
+      .mockResolvedValueOnce({
+        status: 401,
+        ok: false,
+        json: async () => ({ detail: "A valid Supabase session is required." }),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        headers: new Headers({}),
+        blob: async () => mockBlob,
+      });
+
+    try {
+      const result = await downloadReportPdf("org-1", "assess-1", "stale-token");
+      expect(result.blob).toBe(mockBlob);
+    } finally {
+      unregister();
+    }
+
+    expect(refresher).toHaveBeenCalledWith("stale-token");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report.pdf",
+    );
+    expect(fetch.mock.calls[1][1].headers.get("Authorization")).toBe("Bearer fresh-token");
+    expect(fetch.mock.calls[1][1].headers.get("Accept")).toBe("application/pdf");
   });
 });

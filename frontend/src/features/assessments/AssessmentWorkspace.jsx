@@ -6,6 +6,7 @@ import ComplianceSummary from "../reports/ComplianceSummary.jsx";
 import { createAssessment, getAssessmentScope, listAssessments } from "./api.js";
 import AssessmentEvidence from "./AssessmentEvidence.jsx";
 import AssessmentScope from "./AssessmentScope.jsx";
+import AssessmentTenantEvidence from "./AssessmentTenantEvidence.jsx";
 import { acceptsInterviews, assessmentStatusLabel } from "./statusLabels.js";
 import "./AssessmentWorkspace.css";
 
@@ -353,6 +354,15 @@ export default function AssessmentWorkspace({
       {selectedOrganization && visibleScope && selectedAssessmentId && (
         <AssessmentEvidence
           key={`${selectedOrganizationId}:${selectedAssessmentId}`}
+          organizationId={selectedOrganizationId}
+          assessmentId={selectedAssessmentId}
+          accessToken={accessToken}
+          sessionId={sessionKey}
+        />
+      )}
+      {selectedOrganization && visibleScope && selectedAssessmentId && canCreate && (
+        <AssessmentTenantEvidence
+          key={`tenant:${selectedOrganizationId}:${selectedAssessmentId}`}
           organizationId={selectedOrganizationId}
           assessmentId={selectedAssessmentId}
           accessToken={accessToken}
