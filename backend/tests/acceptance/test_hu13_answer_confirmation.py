@@ -176,50 +176,56 @@ def interview_result(case, accepted_text=None):
     return trace
 
 
-@pytest.mark.parametrize(
-    "action,state",
-    [("confirm", "confirmed"), ("correct", "corrected"), ("reject", "rejected")],
-)
-def test_decision_reaches_interview_without_creating_a_synthetic_typed_turn(
-    case,
-    action,
-    state,
-):
+def test_hu13_ac1_confirmed_answer_keeps_source_reference(case):
+    """Given a proposal, when confirmed, then its answer and source are retained."""
     proposal = generate(case)
-    decision = decide(case, proposal, action)
-    assert decision["state"] == state
-    expected = (
-        None
-        if action == "reject"
-        else CORRECTION
-        if action == "correct"
-        else proposal["proposed_text"]
-    )
-    assert decision["final_text"] == expected
-    trace = interview_result(case, expected)
+    decision = decide(case, proposal, "confirm")
+    assert decision["state"] == "confirmed"
+    assert decision["final_text"] == proposal["proposed_text"]
+    trace = interview_result(case, decision["final_text"])
     sources = [source for source in trace.sources if source["type"] == "document_span"]
-    if action == "reject":
-        assert sources == []
-    else:
-        assert len(sources) == 1
-        assert sources[0]["ref"] == proposal["reference"]
-        assert sources[0]["excerpt"] == proposal["excerpt"]
+    assert len(sources) == 1
+    assert sources[0]["ref"] == proposal["reference"]
+    assert sources[0]["excerpt"] == proposal["excerpt"]
 
 
-def test_corrected_answer_keeps_original_document_excerpt_in_result_trace(case):
+def test_hu13_ac2_corrected_answer_keeps_original_document_source(case):
+    """Given a proposal, when corrected, then the edited answer and source persist."""
     proposal = generate(case)
-    decide(case, proposal, "correct")
+    decision = decide(case, proposal, "correct")
+    assert decision["state"] == "corrected"
+    assert decision["final_text"] == CORRECTION
     trace = interview_result(case, CORRECTION)
     sources = [source for source in trace.sources if source["type"] == "document_span"]
     assert len(sources) == 1
     assert sources[0]["ref"] == proposal["reference"]
-    assert sources[0]["excerpt"] == proposal["excerpt"], (
-        "A document_span must quote the original document passage, "
-        "not the representative's corrected statement."
-    )
+    assert sources[0]["excerpt"] == proposal["excerpt"]
 
 
-def test_unconfirmed_proposal_is_not_a_final_review_or_report_answer(case):
+def test_hu13_ac3_rejected_proposal_leaves_control_unanswered(case):
+    """Given a proposal, when rejected, then no answer is saved and interview continues."""
+    proposal = generate(case)
+    decision = decide(case, proposal, "reject")
+    assert decision["state"] == "rejected"
+    assert decision["final_text"] is None
+    trace = interview_result(case)
+    assert [
+        source for source in trace.sources if source["type"] == "document_span"
+    ] == []
+
+
+def test_hu13_ac7_undecided_proposal_is_not_used_in_interview(case):
+    """Given an undecided proposal, when interviewed, then it is not used as evidence."""
+    proposal = generate(case)
+    assert proposal["state"] == "proposed"
+    trace = interview_result(case)
+    assert [
+        source for source in trace.sources if source["type"] == "document_span"
+    ] == []
+
+
+def test_hu13_ac7_unconfirmed_proposal_is_not_a_final_review_or_report_answer(case):
+    """Given an undecided proposal, when review and report load, then no final answer appears."""
     from datetime import datetime, timezone
 
     from app.services.expert_reviews import list_pending_reviews
@@ -277,4 +283,4 @@ def test_unconfirmed_proposal_is_not_a_final_review_or_report_answer(case):
         "PR.AA-05": "no_result",
     }
 
-    assert proposal["proposed_text"] not in report.model_dump_json()
+    assert proposal["excerpt"] not in report.model_dump_json()
