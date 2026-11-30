@@ -8,18 +8,21 @@ describe("Interview avatar assets", () => {
     const OriginalImage = globalThis.Image;
     const requested = [];
     globalThis.Image = class {
-      set src(value) { requested.push(value); }
-      decode() { return Promise.resolve(); }
+      set src(value) {
+        requested.push(value);
+      }
+      decode() {
+        return Promise.resolve();
+      }
     };
     try {
       preloadInterviewAvatar();
       preloadInterviewAvatar();
       expect(requested).toEqual([
-        "/avatars/interview-guide.webp",
-        "/avatars/interview-guide-smile.webp",
-        "/avatars/interview-guide-attentive.webp",
-        "/avatars/interview-guide-blink.webp",
-        "/avatars/interview-guide-thinking.webp",
+        "/avatars/interview-robot.webp",
+        "/avatars/interview-robot-blink.webp",
+        "/avatars/interview-robot-thinking.webp",
+        "/avatars/interview-robot-completed.webp",
         "/avatars/interview-office.webp",
       ]);
     } finally {
@@ -32,9 +35,27 @@ describe("Interview avatar assets", () => {
     const thinking = container.querySelector(".interview-avatar-thinking-pose");
     expect(thinking).toBeInTheDocument();
     rerender(<InterviewAvatar state="processing" />);
-    expect(container.querySelector(".interview-avatar-portrait")).not.toHaveClass("has-thinking-pose");
+    expect(container.querySelector(".interview-avatar-portrait")).not.toHaveClass(
+      "has-thinking-pose",
+    );
     fireEvent.load(thinking);
     expect(container.querySelector(".interview-avatar-portrait")).toHaveClass("has-thinking-pose");
     expect(thinking).toHaveClass("is-visible");
+  });
+
+  it("shows the completed pose after it loads for success and completed states", () => {
+    const { container, rerender } = render(<InterviewAvatar state="success" />);
+    const completed = container.querySelector(".interview-avatar-completed-pose");
+    expect(container.querySelector(".interview-avatar-portrait")).not.toHaveClass(
+      "has-completed-pose",
+    );
+    fireEvent.load(completed);
+    expect(container.querySelector(".interview-avatar-portrait")).toHaveClass("has-completed-pose");
+    rerender(<InterviewAvatar state="typing" />);
+    expect(container.querySelector(".interview-avatar-portrait")).not.toHaveClass(
+      "has-completed-pose",
+    );
+    rerender(<InterviewAvatar state="completed" />);
+    expect(completed).toHaveClass("is-visible");
   });
 });
