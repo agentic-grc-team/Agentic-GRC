@@ -1,10 +1,6 @@
-import { ApiError, apiRequest } from "../../api/client.js";
-import { DEFAULT_API_BASE_URL } from "../../basePath.js";
+import { ApiError, apiRequest, apiUrl, withAccessTokenRetry } from "../../api/client.js";
 
 export const DEMO_ASSESSMENT_ID = "00000000-0000-4000-8000-000000000014";
-
-// Duplicated from client.js so client.js is not modified
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, "");
 
 function reportPath(organizationId, assessmentId) {
   return `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/report`;
@@ -28,19 +24,22 @@ export function getAssessmentComparison(organizationId, assessmentId, previousId
   );
 }
 
-async function downloadReportFile(
-  organizationId,
-  assessmentId,
-  accessToken,
-  { extension, accept },
-) {
+function downloadReportFile(organizationId, assessmentId, accessToken, { extension, accept }) {
+  // Goes through the same 401 retry as apiRequest, so a download after the tab was in the
+  // background does not fail on a token that expired meanwhile.
+  return withAccessTokenRetry(accessToken, (token) =>
+    fetchReportFile(organizationId, assessmentId, token, { extension, accept }),
+  );
+}
+
+async function fetchReportFile(organizationId, assessmentId, accessToken, { extension, accept }) {
   const headers = new Headers();
   headers.set("Accept", accept);
   if (accessToken) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  const url = `${apiBaseUrl}${reportPath(organizationId, assessmentId)}.${extension}`;
+  const url = apiUrl(`${reportPath(organizationId, assessmentId)}.${extension}`);
 
   let response;
   try {
