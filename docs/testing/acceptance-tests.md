@@ -58,15 +58,16 @@ Recorded runs:
 | --- | --- | --- |
 | 2026-11-19 | Local, PostgreSQL 16, all migrations | 5 passed |
 | 2026-11-19 | CI (Backend tests job), PostgreSQL 16, all migrations (main after #72) | 5 passed |
+| 2026-11-29 | Deployed Beta, three invited accounts (checks below) | Deployed subset checked: AC1 to AC4 pass. Full criteria covered by the automated tests (#72) |
 
-Checks on the deployed Beta (https://gita.udea.edu.co/agentic-grc/), done in the browser with a consultant and a representative of one organization and a user of a second organization:
+Checks on the deployed Beta (https://gita.udea.edu.co/agentic-grc/), 2026-11-29. These are a subset of the criteria above, checked by hand on the deployment; the full criteria, with every role and membership case, are covered by the automated tests (#72). Three new accounts were invited: a consultant and a representative of QA Test Org, and a consultant of another organization (Aligo Demo). Each one signed in in the browser, and the checks were API requests sent from that signed-in session, plus the navigation menu of each role. The consultant created the assessment "AGRC-138 deployed access check"; the representative answered its interview until the agent saved a draft result for PR.AA-03.
 
 | AC | Check | Result |
 | --- | --- | --- |
-| 1 | As the consultant, open Expert Review, open the draft's trace and evidence, and accept it. | Not run yet |
-| 2 | As the representative, answer the interview and upload the requested file. The representative cannot review the draft or open its trace. | Not run yet |
-| 3 | As the user of the second organization, open the first organization's assessment, interview, report and gap list by URL. Nothing is shown. | Not run yet |
-| 4 | As the consultant and as the representative, open the report and the gaps by criticality section. Both are shown. | Not run yet |
+| 1 | As the consultant: the representative's draft is in the review queue, its trace and review evidence open (200), and Expert reviews is in the menu. The QA Test Org consultant accepts it in Expert reviews; it leaves the queue and the report shows PR.AA-03 as Implemented, "accepted_agent_result". (The report shows every consultant reviewer as "Aligo consultant", a fixed label in `services/reports/source.py`, not an organization.) | Pass |
+| 2 | As the representative: open the interview and answer (201) until the agent saves a draft. When the agent asks for evidence on the access review question, upload a .txt file in the Interview screen and answer again: the file is stored for QA Test Org, linked to PR.AA-05, and the agent saves a draft for PR.AA-05. Creating an assessment returns 403; the decision, the result trace and the review evidence of that draft return 403; the draft is not in the representative's queue, and Expert reviews is not in the menu. | Pass |
+| 3 | As the consultant of the other organization: QA Test Org is not in the organization list. Its organization, assessment list, assessment, interview, report, PDF, JSON export and gap list, creating an assessment there, and the draft's trace and decision all return 404. The review queue has only that user's own organization's items. Not checked on the Beta: the representative of another organization, a suspended member and a user with no membership. | Pass |
+| 4 | As the consultant and as the representative of QA Test Org: the report and the gap list of the assessment return 200. The no-access cases for the report and gap list were checked with the other organization's consultant (AC3); a suspended member and a user with no membership were not checked on the Beta. | Pass |
 
 ## HU-04 — Create and scope a security assessment
 
