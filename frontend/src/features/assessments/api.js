@@ -68,3 +68,22 @@ export function unlinkEvidence(organizationId, evidenceId, assessmentControlId, 
     { method: "DELETE", accessToken },
   );
 }
+
+function tenantPath(organizationId, assessmentId, resource) {
+  return `${assessmentsPath(organizationId)}/${encodeURIComponent(assessmentId)}/${resource}`;
+}
+
+export function listTenantSnapshots(organizationId, assessmentId, accessToken) {
+  return apiRequest(tenantPath(organizationId, assessmentId, "tenant-snapshots"), { accessToken });
+}
+
+export function collectTenantSnapshot(organizationId, assessmentId, accessToken) {
+  return apiRequest(tenantPath(organizationId, assessmentId, "tenant-snapshots"), {
+    method: "POST",
+    accessToken,
+  });
+}
+
+export function getLatestTenantChecks(organizationId, assessmentId, accessToken) {
+  return apiRequest(tenantPath(organizationId, assessmentId, "tenant-checks"), { accessToken });
+}

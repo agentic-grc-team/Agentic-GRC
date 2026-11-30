@@ -5,7 +5,7 @@ unit-tested without LangGraph."""
 from __future__ import annotations
 
 import operator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, TypedDict
 
 from . import prompts
@@ -17,6 +17,7 @@ from .schemas import (
     AnswerInterpretation,
     Clarification,
     ControlResult,
+    DocumentAnswer,
     FollowUpQuestion,
     KnowledgeBase,
     Missing,
@@ -41,6 +42,8 @@ class InterviewState(TypedDict, total=False):
     ambiguity_clarifications_used: int
     clarifications_used: int  # explanations given because the participant asked what the question means
     evidence_asked: bool  # an evidence request was already made for the current question
+    # Answers accepted from documents for the current question (HU-13 D2), fixed when it is asked.
+    document_answers: list[dict]
     pending_message: str  # what the agent says next to the participant
     turns: Annotated[list[dict], operator.add]  # full transcript, append-only
     traces: Annotated[list[dict], operator.add]  # checkpointed so DB persistence can be retried idempotently
@@ -86,6 +89,8 @@ class Deps:
     kb: KnowledgeBase
     tracer: TraceRecorder
     max_follow_ups: int = 3
+    # Answers the organization accepted from its documents, by control code (HU-13 D2).
+    document_answers: dict[str, list[DocumentAnswer]] = field(default_factory=dict)
 
 
 class InterviewNodes:
@@ -150,10 +155,61 @@ class InterviewNodes:
             if t["speaker"] == "participant"
         ]
 
+    @staticmethod
+    def _document_sources(s: InterviewState) -> list[TraceSource]:
+        return [
+            # The passage as it is in the document. A corrected answer is the representative's own
+            # words, so it is never presented as a quote from the file.
+            TraceSource(type="document_span", ref=answer["reference"], excerpt=answer["excerpt"])
+            for answer in s.get("document_answers", [])
+        ]
+
+    def _document_answers_for(self, q: Question) -> list[DocumentAnswer]:
+        answers = []
+        for mapping in q.mappings:
+            answers.extend(self.d.document_answers.get(mapping.node_code, []))
+        return answers
+
+    @staticmethod
+    def _document_decisions(s: InterviewState) -> list[dict]:
+        """Which accepted proposals were shown, and what the representative accepted, for the trace."""
+        return [
+            {"proposal_id": answer["proposal_id"], "state": answer["state"], "text": answer["text"]}
+            for answer in s.get("document_answers", [])
+        ]
+
+    @staticmethod
+    def _shown_answer(answer: DocumentAnswer) -> str:
+        where = answer.file_name
+        if answer.state == "corrected":
+            return f'- Your organization\'s own words, correcting {where}: "{answer.text}"'
+        return f'- {where} says: "{answer.excerpt}"'
+
+    def _model_dialogue(self, q: Question, turns: list[dict]) -> list[dict]:
+        """The dialogue every model prompt reads: the plain question, never the accepted answers.
+
+        The interpreter and the follow-up writer get the same input as in an interview without
+        documents. Otherwise a follow-up could repeat details from the document as if the
+        participant had said them, and the next interpretation would read them (#99 review).
+        """
+        return [
+            {**turn, "content": q.text} if turn["turn_type"] == "question" else turn
+            for turn in turns
+        ]
+
     # --------------------------------------------------------------- nodes
     def ask_question(self, s: InterviewState) -> dict:
         q = self._question(s)
         prefix = "Thank you. Let's move on to the next question.\n\n" if s["current_index"] > 0 else ""
+        answers = self._document_answers_for(q)
+        if answers:
+            # The question text stays last, so the turn is still recognised as this question.
+            confirmed = "\n".join(self._shown_answer(answer) for answer in answers)
+            prefix += (
+                "Your organization already confirmed this from its documents:\n"
+                f"{confirmed}\n\n"
+                "Please tell me whether it still holds in practice and add anything it leaves out.\n\n"
+            )
         text = prefix + q.text
         return {
             "pending_message": text,
@@ -161,6 +217,7 @@ class InterviewNodes:
             "ambiguity_clarifications_used": 0,
             "clarifications_used": 0,
             "evidence_asked": False,
+            "document_answers": [answer.model_dump() for answer in answers],
             "turns": [self._turn(s, q.code, "agent", "question", text)],
         }
 
@@ -171,7 +228,7 @@ class InterviewNodes:
     def interpret(self, s: InterviewState) -> dict:
         q = self._question(s)
         turns = self._turns_for(s, q.code)
-        system, user = prompts.interpret(q, turns)
+        system, user = prompts.interpret(q, self._model_dialogue(q, turns))
         meta, fallback = None, False
         try:
             interp, meta = self.d.llm.structured(
@@ -195,12 +252,16 @@ class InterviewNodes:
         trace = self._trace(
             s, q,
             decision_type="answer_interpreted",
-            sources=self._sources(s, q.code),
+            sources=self._sources(s, q.code) + self._document_sources(s),
             evidence_nature="attestation",
             model_name=meta.model_name if meta else None,
             prompt_id=meta.prompt_id if meta else "rule:keyword_fallback",
             prompt_version=meta.prompt_version if meta else "0.1.0",
-            output={"interpretation": interp.model_dump(mode="json"), "next_step": step.model_dump(mode="json")},
+            output={
+                "interpretation": interp.model_dump(mode="json"),
+                "next_step": step.model_dump(mode="json"),
+                **({"document_answers": self._document_decisions(s)} if s.get("document_answers") else {}),
+            },
             rationale=f"{interp.rationale} → {step.reason} [{step.rule_id}]",
             confidence=interp.confidence,
             requires_human_review=step.requires_human_review,
@@ -278,7 +339,7 @@ class InterviewNodes:
         if missing is Missing.evidence:
             text = prompts.evidence_request(q, quote)
         else:
-            system, user = prompts.follow_up(q, self._turns_for(s, q.code), quote, missing)
+            system, user = prompts.follow_up(q, self._model_dialogue(q, self._turns_for(s, q.code)), quote, missing)
             try:
                 out, _ = self.d.llm.structured(
                     prompt_id=prompts.FOLLOW_UP_ID,
@@ -324,6 +385,9 @@ class InterviewNodes:
         step = NextStep.model_validate(s["last_step"])
         interp = AnswerInterpretation.model_validate(s["last_interpretation"])
         sources = self._sources(s, q.code)
+        # HU-13 design, section 5: a result reached with an answer accepted from a document goes to
+        # human review, whatever its status. A "no" that contradicts the document is reviewed too.
+        review = step.requires_human_review or bool(s.get("document_answers"))
         result = ControlResult(
             question_code=q.code,
             control_ids=[m.node_code for m in q.mappings],
@@ -332,15 +396,16 @@ class InterviewNodes:
             reason=step.reason,
             summary=interp.summary,
             follow_ups_used=s.get("follow_ups_used", 0),
-            requires_human_review=step.requires_human_review,
+            requires_human_review=review,
             evidence_pending=step.status.value in ("implemented", "partially_implemented"),
             supporting_turns=[int(src.ref.split(":")[1]) for src in sources],
         )
         trace = self._trace(
-            s, q, decision_type="status_assessed", sources=sources, evidence_nature="attestation",
+            s, q, decision_type="status_assessed", sources=sources + self._document_sources(s),
+            evidence_nature="attestation",
             prompt_id=step.rule_id, prompt_version="0.1.0",
             output=result.model_dump(mode="json"), rationale=step.reason,
-            confidence=interp.confidence, requires_human_review=step.requires_human_review,
+            confidence=interp.confidence, requires_human_review=review,
             fallback_used=s.get("last_fallback", False),
         )
         return {

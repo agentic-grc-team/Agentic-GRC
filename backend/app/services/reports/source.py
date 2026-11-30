@@ -16,6 +16,8 @@ from app.db.models import (
     EvidenceControlLink,
     EvidenceFile,
     Organization,
+    TenantCheckResult,
+    TenantConfigurationSnapshot,
 )
 from app.schemas.report import (
     AssessmentInfo,
@@ -26,6 +28,12 @@ from app.schemas.report import (
     ReportInput,
     ResultReview,
     ResultVersion,
+    TENANT_CHECK_OUTCOME_LABELS,
+    TENANT_CHECK_TITLES,
+    TENANT_SOURCE_LABELS,
+    TenantCheckEvidence,
+    TenantEvidence,
+    TenantSettingReference,
 )
 
 logger = logging.getLogger(__name__)
@@ -392,7 +400,57 @@ class DbReportSource:
             assessment=assessment_info,
             controls=controls_in_scope,
             is_demo_data=False,
+            tenant_evidence=_tenant_evidence(db, organization_id, assessment_id),
         )
+
+
+def _tenant_evidence(db: Session, organization_id: UUID, assessment_id: UUID) -> TenantEvidence | None:
+    """Identity check results of the assessment's newest Microsoft 365 snapshot, if there is one.
+
+    Only the outcome, summary and setting references go to the report: the snapshot's user lists stay
+    in the database, where only administrators and consultants can read them.
+    """
+    snapshot = db.scalars(
+        select(TenantConfigurationSnapshot)
+        .where(
+            TenantConfigurationSnapshot.organization_id == organization_id,
+            TenantConfigurationSnapshot.assessment_id == assessment_id,
+        )
+        .order_by(TenantConfigurationSnapshot.collected_at.desc(), TenantConfigurationSnapshot.id)
+        .limit(1)
+    ).first()
+    if snapshot is None:
+        return None
+    results = db.scalars(
+        select(TenantCheckResult)
+        .where(
+            TenantCheckResult.organization_id == organization_id,
+            TenantCheckResult.snapshot_id == snapshot.id,
+        )
+        .order_by(TenantCheckResult.control_code, TenantCheckResult.check_id)
+    ).all()
+    return TenantEvidence(
+        snapshot_id=snapshot.id,
+        collected_at=snapshot.collected_at,
+        source=snapshot.source,
+        source_label=TENANT_SOURCE_LABELS.get(snapshot.source, snapshot.source),
+        tenant_name=((snapshot.data or {}).get("tenant") or {}).get("display_name"),
+        checks=[
+            TenantCheckEvidence(
+                check_id=result.check_id,
+                title=TENANT_CHECK_TITLES.get(result.check_id, result.check_id),
+                control_code=result.control_code,
+                outcome=result.outcome,
+                outcome_label=TENANT_CHECK_OUTCOME_LABELS[result.outcome],
+                summary=result.summary,
+                settings=[
+                    TenantSettingReference(reference=item["ref"], excerpt=item.get("excerpt"))
+                    for item in result.sources or []
+                ],
+            )
+            for result in results
+        ],
+    )
 
 
 def _linked_evidence_by_control(

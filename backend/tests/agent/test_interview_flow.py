@@ -241,3 +241,163 @@ def test_heuristic_examples():
     assert heuristic_interpret("Yes, of course").category.value == "yes"
     assert heuristic_interpret("Not all of them").category.value == "partial"
     assert heuristic_interpret("I'm not sure").category.value == "unsure"
+
+
+# --- HU-13 D2: answers accepted from documents ---------------------------------------------
+
+PASSAGE = "All administrator accounts must use MFA."
+CONFIRMED = f'Our mfa-policy.pdf (p. 2) states: "{PASSAGE}"'
+CORRECTED = "We use MFA for admins, but only on the cloud console."
+
+
+def document_answer(code="PR.AA-03", state="confirmed", text=CONFIRMED):
+    from app.agent.schemas import DocumentAnswer
+
+    return DocumentAnswer(
+        proposal_id="11111111-0000-0000-0000-000000000001",
+        state=state,
+        control_code=code,
+        file_name="mfa-policy.pdf",
+        reference="document_span:11111111-1111-1111-1111-111111111111#page=2",
+        excerpt=PASSAGE,
+        text=text,
+    )
+
+
+def make_with_documents(llm, *answers):
+    tracer = TraceRecorder()
+    by_code = {}
+    for answer in answers:
+        by_code.setdefault(answer.control_code, []).append(answer)
+    deps = Deps(llm=llm, kb=pytest_kb(), tracer=tracer, document_answers=by_code)
+    return InterviewNodes(deps), tracer
+
+
+def test_a_confirmed_answer_is_shown_as_the_document_passage_before_its_question():
+    nodes, _ = make_with_documents(FakeLLM({}), document_answer())
+    update = nodes.ask_question(initial_state("org", "a1", ["IAM-01"]))
+
+    assert f'mfa-policy.pdf says: "{PASSAGE}"' in update["pending_message"]
+    # The question text stays last, so the turn is still recognised as this question.
+    assert update["pending_message"].endswith(pytest_kb().get("IAM-01").text)
+    assert update["document_answers"][0]["proposal_id"] == "11111111-0000-0000-0000-000000000001"
+
+
+def test_a_corrected_answer_is_shown_as_the_representatives_words_not_as_a_quote():
+    nodes, _ = make_with_documents(FakeLLM({}), document_answer(state="corrected", text=CORRECTED))
+    message = nodes.ask_question(initial_state("org", "a1", ["IAM-01"]))["pending_message"]
+
+    assert f'Your organization\'s own words, correcting mfa-policy.pdf: "{CORRECTED}"' in message
+    assert "says:" not in message
+
+
+def test_a_question_without_accepted_answers_is_asked_as_before():
+    nodes, _ = make_with_documents(FakeLLM({}), document_answer(code="PR.AA-05"))
+    update = nodes.ask_question(initial_state("org", "a1", ["IAM-01"]))
+    assert update["pending_message"] == pytest_kb().get("IAM-01").text
+    assert update["document_answers"] == []
+
+
+def test_the_interpreter_reads_exactly_what_it_reads_without_a_document():
+    """A document must not change how the reply is read: "I don't know" stays unsure (#99 review)."""
+    unsure = I(category="unsure", specificity="vague")
+    follow_up = lambda _u: FollowUpQuestion(question="Who in the organization would know?")  # noqa: E731
+    with_document = FakeLLM({"interpret_answer": lambda _u: unsure, "generate_follow_up": follow_up})
+    without_document = FakeLLM({"interpret_answer": lambda _u: unsure, "generate_follow_up": follow_up})
+    nodes, _ = make_with_documents(with_document, document_answer())
+    plain, _ = make(without_document)
+
+    s = run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["I don't know."])
+    run_scripted(plain, initial_state("org", "a1", ["IAM-01"]), ["I don't know."])
+
+    assert with_document.calls[0] == without_document.calls[0]
+    assert PASSAGE not in with_document.calls[0][1]
+    # The usual rule applies: ask who would know, nothing is closed.
+    assert s["last_step"]["rule_id"] == "rule:unsure_ask_owner"
+    assert "IAM-01" not in s.get("results", {})
+
+
+def test_every_model_prompt_is_the_same_with_and_without_a_document():
+    """Follow-ups written by the model must not see the document either (#99 review): otherwise a
+    follow-up can repeat document details and the next interpretation reads them as said."""
+
+    def scripted():
+        interpretations = [
+            I(intent="off_topic", category="unsure", specificity="vague"),
+            I(category="yes", specificity="vague"),
+            I(category="partial", specificity="detailed"),
+        ]
+        return FakeLLM({
+            "interpret_answer": lambda _u: interpretations.pop(0),
+            "generate_follow_up": lambda _u: FollowUpQuestion(question="Which accounts does it cover?"),
+        })
+
+    replies = ["Can we schedule the next meeting for Friday?", "Yes.", "Only the cloud admins."]
+    with_document, without_document = scripted(), scripted()
+    nodes, _ = make_with_documents(with_document, document_answer())
+    plain, _ = make(without_document)
+    run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), replies)
+    run_scripted(plain, initial_state("org", "a1", ["IAM-01"]), replies)
+
+    prompt_ids = [prompt_id for prompt_id, _ in with_document.calls]
+    assert prompt_ids.count("generate_follow_up") >= 2  # at least one model-written follow-up
+    assert with_document.calls == without_document.calls
+    assert not any(PASSAGE in user for _, user in with_document.calls)
+
+
+def test_the_interpretation_trace_cites_the_passage_and_the_decision_separately():
+    llm = FakeLLM({
+        "interpret_answer": lambda _u: I(category="yes", specificity="vague"),
+        "generate_follow_up": lambda _u: FollowUpQuestion(question="Which accounts does it cover?"),
+    })
+    nodes, tracer = make_with_documents(llm, document_answer(state="corrected", text=CORRECTED))
+    run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["Yes, that still holds"])
+
+    interpreted = tracer.records[0]
+    assert interpreted.decision_type == "answer_interpreted"
+    document = interpreted.sources[1]
+    assert document.type == "document_span" and document.ref.startswith("document_span:")
+    # The excerpt is the passage from the file, never the representative's correction.
+    assert document.excerpt == PASSAGE
+    assert interpreted.output["document_answers"] == [
+        {"proposal_id": "11111111-0000-0000-0000-000000000001", "state": "corrected", "text": CORRECTED}
+    ]
+
+
+def test_a_result_reached_with_a_document_answer_goes_to_human_review():
+    llm = FakeLLM({"interpret_answer": lambda _u: I(category="partial", specificity="detailed")})
+    nodes, tracer = make_with_documents(llm, document_answer())
+    s = run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["Only the cloud admins use it"])
+
+    r = s["results"]["IAM-01"]
+    assert r["status"] == "partially_implemented"
+    assert r["requires_human_review"] is True and r["evidence_pending"] is True
+    assert r["supporting_turns"] == [2]  # only what the participant typed supports the result
+    assessed = tracer.records[-1]
+    assert assessed.decision_type == "status_assessed" and assessed.requires_human_review is True
+    assert [source.type for source in assessed.sources] == ["interview_turn", "document_span"]
+
+
+def test_a_no_that_contradicts_the_document_is_reviewed_too():
+    llm = FakeLLM({"interpret_answer": lambda _u: I(category="no", specificity="detailed")})
+    nodes, _ = make_with_documents(llm, document_answer())
+    r = run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["No, we never enforced it"])["results"]["IAM-01"]
+    assert r["status"] == "not_implemented" and r["requires_human_review"] is True
+
+
+def test_without_a_document_the_review_flag_is_unchanged():
+    llm = FakeLLM({"interpret_answer": lambda _u: I(category="no", specificity="detailed")})
+    nodes, _ = make(llm)
+    r = run_scripted(nodes, initial_state("org", "a1", ["IAM-01"]), ["No"])["results"]["IAM-01"]
+    assert r["requires_human_review"] is False
+
+
+def test_document_answers_do_not_carry_over_to_the_next_question():
+    llm = FakeLLM({"interpret_answer": lambda _u: I(category="no", specificity="detailed")})
+    nodes, _ = make_with_documents(llm, document_answer())
+    codes = [q.code for q in pytest_kb().questions][:2]
+    s = run_scripted(nodes, initial_state("org", "a1", codes), ["No"])
+
+    assert s["current_index"] == 1
+    assert s["document_answers"] == []
+    assert "already confirmed" not in s["pending_message"]

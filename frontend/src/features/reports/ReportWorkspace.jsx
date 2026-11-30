@@ -11,6 +11,7 @@ import {
 import GapList from "./GapList.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
+import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
 import "./ReportWorkspace.css";
 
 const ASSESSMENT_STATUS_LABELS = {
@@ -672,6 +673,8 @@ export default function ReportWorkspace({
               </div>
             )}
           </div>
+
+          <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
         </>
       )}
     </section>

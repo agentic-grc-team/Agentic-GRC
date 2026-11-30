@@ -26,21 +26,41 @@ export function setAccessTokenRefresher(refresher) {
   };
 }
 
-async function renewedAccessToken(staleToken) {
+// Requests fired together after the tab wakes up all get a 401 for the same stale token. They
+// share one renewal, so one rejected refresh cannot sign the user out while another succeeds.
+let renewalInFlight = null;
+
+function renewedAccessToken(staleToken) {
   if (!accessTokenRefresher) {
-    return null;
+    return Promise.resolve(null);
   }
-  try {
-    const token = await accessTokenRefresher(staleToken);
-    return token && token !== staleToken ? token : null;
-  } catch {
-    return null;
+  if (renewalInFlight?.staleToken === staleToken) {
+    return renewalInFlight.promise;
   }
+  const refresher = accessTokenRefresher;
+  const promise = (async () => {
+    try {
+      const token = await refresher(staleToken);
+      return token && token !== staleToken ? token : null;
+    } catch {
+      return null;
+    }
+  })();
+  const renewal = { staleToken, promise };
+  renewalInFlight = renewal;
+  void promise.finally(() => {
+    if (renewalInFlight === renewal) {
+      renewalInFlight = null;
+    }
+  });
+  return promise;
 }
 
-export async function apiRequest(path, { accessToken, ...options } = {}) {
+// Runs send(token) and, if it fails with a 401, retries it once with a renewed token. Use it for
+// any authenticated request that does not go through apiRequest, such as file downloads.
+export async function withAccessTokenRetry(accessToken, send) {
   try {
-    return await sendRequest(path, accessToken, options);
+    return await send(accessToken);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401 || !accessToken) {
       throw error;
@@ -49,8 +69,16 @@ export async function apiRequest(path, { accessToken, ...options } = {}) {
     if (!renewed) {
       throw error;
     }
-    return sendRequest(path, renewed, options);
+    return send(renewed);
   }
+}
+
+export function apiUrl(path) {
+  return `${apiBaseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+export function apiRequest(path, { accessToken, ...options } = {}) {
+  return withAccessTokenRetry(accessToken, (token) => sendRequest(path, token, options));
 }
 
 async function sendRequest(path, accessToken, options) {
@@ -69,7 +97,7 @@ async function sendRequest(path, accessToken, options) {
 
   let response;
   try {
-    response = await fetch(`${apiBaseUrl}${path.startsWith("/") ? path : `/${path}`}`, {
+    response = await fetch(apiUrl(path), {
       ...options,
       headers,
       credentials: "omit",
