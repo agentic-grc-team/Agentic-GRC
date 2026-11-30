@@ -158,7 +158,9 @@ class InterviewNodes:
     @staticmethod
     def _document_sources(s: InterviewState) -> list[TraceSource]:
         return [
-            TraceSource(type="document_span", ref=answer["reference"], excerpt=answer["text"][:300])
+            # The passage as it is in the document. A corrected answer is the representative's own
+            # words, so it is never presented as a quote from the file.
+            TraceSource(type="document_span", ref=answer["reference"], excerpt=answer["excerpt"])
             for answer in s.get("document_answers", [])
         ]
 
@@ -169,19 +171,30 @@ class InterviewNodes:
         return answers
 
     @staticmethod
-    def _with_document_answers(turns: list[dict], answers: list[dict]) -> list[dict]:
-        """The dialogue the interpreter reads: accepted document answers count as the participant's.
-
-        They go right after the question, before anything the participant typed, so the
-        participant's own words are still the most recent answer.
-        """
-        if not answers:
-            return turns
-        statements = [
-            {"speaker": "participant", "content": f"(Confirmed from our documents) {answer['text']}"}
-            for answer in answers
+    def _document_decisions(s: InterviewState) -> list[dict]:
+        """Which accepted proposals were shown, and what the representative accepted, for the trace."""
+        return [
+            {"proposal_id": answer["proposal_id"], "state": answer["state"], "text": answer["text"]}
+            for answer in s.get("document_answers", [])
         ]
-        return turns[:1] + statements + turns[1:]
+
+    @staticmethod
+    def _shown_answer(answer: DocumentAnswer) -> str:
+        where = answer.file_name
+        if answer.state == "corrected":
+            return f'- Your organization\'s own words, correcting {where}: "{answer.text}"'
+        return f'- {where} says: "{answer.excerpt}"'
+
+    def _for_interpretation(self, q: Question, turns: list[dict]) -> list[dict]:
+        """The dialogue the interpreter reads: the plain question, never the accepted document answers.
+
+        Only what the participant typed is interpreted, exactly as in an interview without
+        documents, so "I don't know", "no" or an off-topic reply keep their meaning (#99 review).
+        """
+        return [
+            {**turn, "content": q.text} if turn["turn_type"] == "question" else turn
+            for turn in turns
+        ]
 
     # --------------------------------------------------------------- nodes
     def ask_question(self, s: InterviewState) -> dict:
@@ -190,7 +203,7 @@ class InterviewNodes:
         answers = self._document_answers_for(q)
         if answers:
             # The question text stays last, so the turn is still recognised as this question.
-            confirmed = "\n".join(f'- "{answer.text}" ({answer.file_name})' for answer in answers)
+            confirmed = "\n".join(self._shown_answer(answer) for answer in answers)
             prefix += (
                 "Your organization already confirmed this from its documents:\n"
                 f"{confirmed}\n\n"
@@ -214,7 +227,7 @@ class InterviewNodes:
     def interpret(self, s: InterviewState) -> dict:
         q = self._question(s)
         turns = self._turns_for(s, q.code)
-        system, user = prompts.interpret(q, self._with_document_answers(turns, s.get("document_answers", [])))
+        system, user = prompts.interpret(q, self._for_interpretation(q, turns))
         meta, fallback = None, False
         try:
             interp, meta = self.d.llm.structured(
@@ -243,7 +256,11 @@ class InterviewNodes:
             model_name=meta.model_name if meta else None,
             prompt_id=meta.prompt_id if meta else "rule:keyword_fallback",
             prompt_version=meta.prompt_version if meta else "0.1.0",
-            output={"interpretation": interp.model_dump(mode="json"), "next_step": step.model_dump(mode="json")},
+            output={
+                "interpretation": interp.model_dump(mode="json"),
+                "next_step": step.model_dump(mode="json"),
+                **({"document_answers": self._document_decisions(s)} if s.get("document_answers") else {}),
+            },
             rationale=f"{interp.rationale} → {step.reason} [{step.rule_id}]",
             confidence=interp.confidence,
             requires_human_review=step.requires_human_review,
@@ -367,6 +384,9 @@ class InterviewNodes:
         step = NextStep.model_validate(s["last_step"])
         interp = AnswerInterpretation.model_validate(s["last_interpretation"])
         sources = self._sources(s, q.code)
+        # HU-13 design, section 5: a result reached with an answer accepted from a document goes to
+        # human review, whatever its status. A "no" that contradicts the document is reviewed too.
+        review = step.requires_human_review or bool(s.get("document_answers"))
         result = ControlResult(
             question_code=q.code,
             control_ids=[m.node_code for m in q.mappings],
@@ -375,7 +395,7 @@ class InterviewNodes:
             reason=step.reason,
             summary=interp.summary,
             follow_ups_used=s.get("follow_ups_used", 0),
-            requires_human_review=step.requires_human_review,
+            requires_human_review=review,
             evidence_pending=step.status.value in ("implemented", "partially_implemented"),
             supporting_turns=[int(src.ref.split(":")[1]) for src in sources],
         )
@@ -384,7 +404,7 @@ class InterviewNodes:
             evidence_nature="attestation",
             prompt_id=step.rule_id, prompt_version="0.1.0",
             output=result.model_dump(mode="json"), rationale=step.reason,
-            confidence=interp.confidence, requires_human_review=step.requires_human_review,
+            confidence=interp.confidence, requires_human_review=review,
             fallback_used=s.get("last_fallback", False),
         )
         return {

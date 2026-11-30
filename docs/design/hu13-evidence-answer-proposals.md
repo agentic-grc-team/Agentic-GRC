@@ -89,23 +89,26 @@ Everything a proposal produces keeps its origin visible:
 
 Only an active **representative** of the organization can decide (`organization_memberships.role = 'representative'`). Consultants and administrators can read proposals but not decide on behalf of the organization.
 
-A confirmed or corrected answer is then interpreted **like an interview answer**: the same `interpret` prompt and the same deterministic rules (`decide_next_step`), with the document reference attached. This reuses the HU-05/06 behaviour: a detailed "yes" still gets an evidence request before it closes, so a policy alone never closes a control as implemented. See decision D2.
+A confirmed or corrected answer reaches the result **through the interview**, never at decision time (decision D2). The document gives the participant context; only what the participant types is interpreted.
 
 How D2 works (part 2):
 
-1. When the interview reaches a question whose in-scope controls have an accepted answer, the agent shows the accepted text and its file before the question, and asks the participant whether it still holds in practice. The question text stays last, so the turn is still recognised as that question (section 3).
-2. The interpreter reads each accepted answer as a participant line, `(Confirmed from our documents) …`, placed right after the question and before what the participant typed. Their own words remain the most recent answer.
-3. From there the normal rules run: follow-ups, the evidence request for a detailed "yes", the limits and human review. No result is created at decision time, and nothing is closed without the interview.
-4. The `answer_interpreted` and `status_assessed` traces add a `document_span` source for each accepted answer. `supporting_turns` still lists only the turns the participant typed.
+1. When the interview reaches a question whose in-scope controls have an accepted answer, the agent shows it before the question and asks whether it still holds in practice. A confirmed answer is shown as the passage the file contains (`mfa-policy.pdf says: "…"`). A corrected answer is shown as the representative's own words (`Your organization's own words, correcting mfa-policy.pdf: "…"`), never as a quote from the file. The question text stays last, so the turn is still recognised as that question (section 3).
+2. The interpreter does **not** read the accepted answers. It receives the plain question and the participant's replies, byte for byte the same input as an interview without documents. So "I don't know", "no", an exception ("yes, but not for contractors") or an off-topic reply keep their meaning, and the benchmark cases cover this path.
+3. The normal rules then run: follow-ups, the evidence request for a "yes", the limits. A "yes, that still holds" is a vague yes, so the agent asks for the scope first.
+4. Any result reached with an accepted answer has `requires_human_review = true` (section 5), whatever its status. That includes a "no" that contradicts the document, because the contradiction is exactly what a consultant should look at.
+5. The `answer_interpreted` and `status_assessed` traces add a `document_span` source per accepted answer. Its excerpt is the passage from the file (`proposal.excerpt`), never the representative's correction. The `answer_interpreted` output lists each proposal shown (`proposal_id`, `state`, accepted `text`). `supporting_turns` lists only the turns the participant typed.
 
-The interpret prompt itself is unchanged (still 0.3.2), so the benchmark is not affected.
+The first version put the accepted answer into the interpreter's input as a participant line. In Mihailo's real-model check on #99 that made a document decide the answer ("I don't know" closed as partially implemented, an off-topic reply read as "yes"), so the interpreter no longer sees it. The interpret prompt is unchanged (still 0.3.2).
+
+Follow-up (not in this change): accepted answers are loaded when a turn starts, so one accepted during a model call can be missed by the next question if that question is asked in the same turn.
 
 ## 7. Traceability
 
 | Moment | Decision trace |
 | --- | --- |
 | Proposal created | `evidence_extracted`: sources = the file and passage; output = proposal id, excerpt, confidence; `evidence_nature = "intent"` |
-| Interview reaches the control | `answer_interpreted` and `status_assessed`: sources = the participant's turns plus a `document_span` per accepted answer |
+| Interview reaches the control | `answer_interpreted` and `status_assessed`: sources = the participant's turns plus a `document_span` per accepted answer (excerpt = the file's passage); `answer_interpreted` output lists the proposals shown |
 
 ## 8. Open decisions
 

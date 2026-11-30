@@ -37,14 +37,18 @@ class Question(BaseModel):
 class DocumentAnswer(BaseModel):
     """An answer the organization accepted from one of its documents (HU-13, decision D2).
 
-    The representative confirmed or corrected it, so it is their statement, but it only
-    describes what a document says: the interview still interprets it with the same rules.
+    The interview shows it to the participant and cites the document, but the interpreter never
+    reads it: only what the participant types decides the next step, so a document cannot turn
+    "I don't know" or "no" into a positive answer. A result reached with one goes to human review.
     """
 
+    proposal_id: str
+    state: Literal["confirmed", "corrected"]
     control_code: str
     file_name: str
     reference: str  # document_span:<file id>[#page=<n>]
-    text: str
+    excerpt: str  # the passage as it is in the document
+    text: str  # what the representative accepted: the proposal, or their own corrected words
 
 
 class KnowledgeBase(BaseModel):

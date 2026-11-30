@@ -356,9 +356,9 @@ def _load_agent_context(db: Session, interview_session: AssessmentSession) -> _A
 def _accepted_document_answers(db: Session, assessment: Assessment) -> dict[str, list[Any]]:
     """Answers the representative accepted from documents, by control code (HU-13, decision D2).
 
-    The interview reads them when it reaches the control's question: it shows them to the
-    participant and interprets them with the same rules as a typed answer, so a document alone
-    never closes a control.
+    The interview shows them when it reaches the control's question and cites the document in its
+    traces. Only what the participant types is interpreted, so a document never decides the
+    answer, and a result reached with one goes to human review.
     """
     from app.agent.schemas import DocumentAnswer
 
@@ -386,9 +386,12 @@ def _accepted_document_answers(db: Session, assessment: Assessment) -> dict[str,
     for proposal, control_code, file_name in rows:
         answers.setdefault(control_code, []).append(
             DocumentAnswer(
+                proposal_id=str(proposal.id),
+                state=proposal.state,
                 control_code=control_code,
                 file_name=file_name,
                 reference=document_reference(proposal.evidence_file_id, proposal.locator.get("page")),
+                excerpt=proposal.excerpt,
                 text=proposal.final_text,
             )
         )
