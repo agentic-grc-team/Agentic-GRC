@@ -4,6 +4,10 @@ function interviewPath(organizationId, assessmentId) {
   return `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/interview`;
 }
 
+function answerProposalsPath(organizationId, assessmentId) {
+  return `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/answer-proposals`;
+}
+
 export function openInterview(organizationId, assessmentId, accessToken) {
   return apiRequest(interviewPath(organizationId, assessmentId), {
     method: "POST",
@@ -27,4 +31,32 @@ export function submitInterviewTurn(organizationId, assessmentId, payload, acces
     accessToken,
     body: JSON.stringify(payload),
   });
+}
+
+export function generateAnswerProposals(organizationId, assessmentId, accessToken) {
+  return apiRequest(`${answerProposalsPath(organizationId, assessmentId)}:generate`, {
+    method: "POST",
+    accessToken,
+  });
+}
+
+export function listAnswerProposals(organizationId, assessmentId, accessToken) {
+  return apiRequest(answerProposalsPath(organizationId, assessmentId), { accessToken });
+}
+
+export function decideAnswerProposal(
+  organizationId,
+  assessmentId,
+  proposalId,
+  decision,
+  accessToken,
+) {
+  return apiRequest(
+    `${answerProposalsPath(organizationId, assessmentId)}/${encodeURIComponent(proposalId)}/decision`,
+    {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(decision),
+    },
+  );
 }

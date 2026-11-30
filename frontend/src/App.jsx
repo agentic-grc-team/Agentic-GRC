@@ -29,11 +29,16 @@ function AccountChip({ user, organizationId, organization, onOpenOrganizations }
       <div className="organization-context">
         {organization?.name && (
           <span className="organization-context-name">
-            <span className="sr-only">Active organization: </span>{organization.name}
+            <span className="sr-only">Active organization: </span>
+            {organization.name}
           </span>
         )}
         {onOpenOrganizations && (
-          <button className="organization-context-button" type="button" onClick={onOpenOrganizations}>
+          <button
+            className="organization-context-button"
+            type="button"
+            onClick={onOpenOrganizations}
+          >
             {organizationId ? "Change organization" : "Choose organization"}
           </button>
         )}
@@ -95,9 +100,19 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
         <span className="orbit-dot dot-two" />
       </div>
       <p className="eyebrow">SECURE CLIENT WORKSPACES</p>
-      <h1>Welcome back<br />to <span>Agentic GRC.</span></h1>
-      <p className="login-description">Sign in with the email address linked to your platform account.</p>
-      {authError && <p className="inline-error" role="alert">{authError}</p>}
+      <h1>
+        Welcome back
+        <br />
+        to <span>Agentic GRC.</span>
+      </h1>
+      <p className="login-description">
+        Sign in with the email address linked to your platform account.
+      </p>
+      {authError && (
+        <p className="inline-error" role="alert">
+          {authError}
+        </p>
+      )}
       <form className="login-form" onSubmit={submit}>
         <label>
           Email address
@@ -159,19 +174,27 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
             </button>
           </div>
         </div>
-        <button className="primary-button sign-in-button" type="submit" disabled={isSubmitting || !isSupabaseConfigured}>
+        <button
+          className="primary-button sign-in-button"
+          type="submit"
+          disabled={isSubmitting || !isSupabaseConfigured}
+        >
           {isSubmitting ? "Signing in…" : "Sign in"}
           {!isSubmitting && <span aria-hidden="true">→</span>}
         </button>
       </form>
-      <div className="login-divider"><span>OR</span></div>
+      <div className="login-divider">
+        <span>OR</span>
+      </div>
       <button
         className="secondary-button google-sign-in-button"
         type="button"
         disabled
         aria-label="Continue with Google, pending configuration"
       >
-        <span className="google-mark" aria-hidden="true">G</span>
+        <span className="google-mark" aria-hidden="true">
+          G
+        </span>
         <span>Continue with Google</span>
         <span className="google-pending-tag">Pending</span>
       </button>
@@ -186,14 +209,7 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
 }
 
 function App() {
-  const {
-    user,
-    isLoading,
-    authError,
-    signIn,
-    signOut,
-    isSupabaseConfigured,
-  } = useAuth();
+  const { user, isLoading, authError, signIn, signOut, isSupabaseConfigured } = useAuth();
   const [apiStatus, setApiStatus] = useState("checking");
   const [currentView, setCurrentView] = useState("organizations");
   const [pathname, setPathname] = useState(currentAppPath);
@@ -204,9 +220,14 @@ function App() {
   const isEvidencePage = pathname === EVIDENCE_PATH;
   const isExpertReview = !isEvidencePage && currentView === "expert-reviews";
   const headerOrganizationId = isExpertReview ? reviewOrganizationId : selectedOrganizationId;
-  const organization = organizationContext?.id === headerOrganizationId ? organizationContext.data : null;
+  const organization =
+    organizationContext?.id === headerOrganizationId ? organizationContext.data : null;
   const isRepresentative = !user?.is_platform_admin && organization?.role === "representative";
-  const isRoleLoading = Boolean(headerOrganizationId && organizationContext?.id !== headerOrganizationId && !user?.is_platform_admin);
+  const isRoleLoading = Boolean(
+    headerOrganizationId &&
+    organizationContext?.id !== headerOrganizationId &&
+    !user?.is_platform_admin,
+  );
 
   useEffect(() => {
     if (!user?.accessToken || !headerOrganizationId) return undefined;
@@ -218,7 +239,9 @@ function App() {
       .catch(() => {
         if (active) setOrganizationContext({ id: headerOrganizationId, data: null });
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [user?.accessToken, headerOrganizationId]);
 
   useEffect(() => {
@@ -285,32 +308,52 @@ function App() {
   }
 
   if (currentAppPath() === "/auth/callback" && isLoading) {
-    return <div className="loading-screen" role="status"><span className="loading-orb" />Completing secure sign-in…</div>;
+    return (
+      <div className="loading-screen" role="status">
+        <span className="loading-orb" />
+        Completing secure sign-in…
+      </div>
+    );
   }
 
   return (
-    <main className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${isRepresentative ? "role-representative" : ""}`}>
+    <main
+      className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${isRepresentative ? "role-representative" : ""}`}
+    >
       <aside className="app-rail">
         <a className="brand-lockup" href={toBrowserPath("/")} aria-label="Agentic GRC home">
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-          <span className="brand-name">AGENTIC<span>GRC</span><small>RISK INTELLIGENCE</small></span>
+          <span className="brand-mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="brand-name">
+            AGENTIC<span>GRC</span>
+            <small>RISK INTELLIGENCE</small>
+          </span>
         </a>
 
         <div className="rail-divider" />
         <p className="rail-label">WORKSPACE</p>
-        {!isRepresentative && !isRoleLoading && <button
-          className={`rail-navigation-item ${!isEvidencePage && currentView === "organizations" ? "is-active" : ""}`}
-          type="button"
-          onClick={() => showView("organizations")}
-          disabled={!user?.accessToken}
-          aria-label="Client onboarding"
-          title="Client onboarding"
-          aria-current={!isEvidencePage && currentView === "organizations" ? "page" : undefined}
-        >
-          <span className="rail-current-icon" aria-hidden="true">⌂</span>
-          <span>Client onboarding</span>
-          {!isEvidencePage && currentView === "organizations" && <span className="rail-active-dot" />}
-        </button>}
+        {!isRepresentative && !isRoleLoading && (
+          <button
+            className={`rail-navigation-item ${!isEvidencePage && currentView === "organizations" ? "is-active" : ""}`}
+            type="button"
+            onClick={() => showView("organizations")}
+            disabled={!user?.accessToken}
+            aria-label="Client onboarding"
+            title="Client onboarding"
+            aria-current={!isEvidencePage && currentView === "organizations" ? "page" : undefined}
+          >
+            <span className="rail-current-icon" aria-hidden="true">
+              ⌂
+            </span>
+            <span>Client onboarding</span>
+            {!isEvidencePage && currentView === "organizations" && (
+              <span className="rail-active-dot" />
+            )}
+          </button>
+        )}
 
         <button
           className={`rail-navigation-item ${!isEvidencePage && currentView === "assessments" ? "is-active" : ""}`}
@@ -321,7 +364,9 @@ function App() {
           title="Assessments"
           aria-current={!isEvidencePage && currentView === "assessments" ? "page" : undefined}
         >
-          <span className="rail-current-icon" aria-hidden="true">◇</span>
+          <span className="rail-current-icon" aria-hidden="true">
+            ◇
+          </span>
           <span>Assessments</span>
           {!isEvidencePage && currentView === "assessments" && <span className="rail-active-dot" />}
         </button>
@@ -335,24 +380,32 @@ function App() {
           title="Interview"
           aria-current={!isEvidencePage && currentView === "interview" ? "page" : undefined}
         >
-          <span className="rail-current-icon" aria-hidden="true">✎</span>
+          <span className="rail-current-icon" aria-hidden="true">
+            ✎
+          </span>
           <span>Interview</span>
           {!isEvidencePage && currentView === "interview" && <span className="rail-active-dot" />}
         </button>
 
-        {!isRepresentative && !isRoleLoading && <button
-          className={`rail-navigation-item ${!isEvidencePage && currentView === "expert-reviews" ? "is-active" : ""}`}
-          type="button"
-          onClick={() => showView("expert-reviews")}
-          disabled={!user?.accessToken}
-          aria-label="Expert reviews"
-          title="Expert reviews"
-          aria-current={!isEvidencePage && currentView === "expert-reviews" ? "page" : undefined}
-        >
-          <span className="rail-current-icon" aria-hidden="true">✓</span>
-          <span>Expert reviews</span>
-          {!isEvidencePage && currentView === "expert-reviews" && <span className="rail-active-dot" />}
-        </button>}
+        {!isRepresentative && !isRoleLoading && (
+          <button
+            className={`rail-navigation-item ${!isEvidencePage && currentView === "expert-reviews" ? "is-active" : ""}`}
+            type="button"
+            onClick={() => showView("expert-reviews")}
+            disabled={!user?.accessToken}
+            aria-label="Expert reviews"
+            title="Expert reviews"
+            aria-current={!isEvidencePage && currentView === "expert-reviews" ? "page" : undefined}
+          >
+            <span className="rail-current-icon" aria-hidden="true">
+              ✓
+            </span>
+            <span>Expert reviews</span>
+            {!isEvidencePage && currentView === "expert-reviews" && (
+              <span className="rail-active-dot" />
+            )}
+          </button>
+        )}
 
         <button
           className={`rail-navigation-item ${!isEvidencePage && currentView === "reports" ? "is-active" : ""}`}
@@ -363,14 +416,21 @@ function App() {
           title="Reports"
           aria-current={!isEvidencePage && currentView === "reports" ? "page" : undefined}
         >
-          <span className="rail-current-icon" aria-hidden="true">▤</span>
+          <span className="rail-current-icon" aria-hidden="true">
+            ▤
+          </span>
           <span>Reports</span>
           {!isEvidencePage && currentView === "reports" && <span className="rail-active-dot" />}
         </button>
 
         <div className="rail-bottom">
-          <div className="rail-help-mark" aria-hidden="true">?</div>
-          <div><strong>Need a hand?</strong><span>Ask your administrator</span></div>
+          <div className="rail-help-mark" aria-hidden="true">
+            ?
+          </div>
+          <div>
+            <strong>Need a hand?</strong>
+            <span>Ask your administrator</span>
+          </div>
         </div>
       </aside>
 
@@ -390,7 +450,9 @@ function App() {
                       ? "Reports"
                       : currentView === "expert-reviews"
                         ? "Expert reviews"
-                        : isRepresentative ? "Organizations" : "Organization setup"}
+                        : isRepresentative
+                          ? "Organizations"
+                          : "Organization setup"}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -402,18 +464,25 @@ function App() {
                   user={user}
                   organizationId={headerOrganizationId}
                   organization={organization}
-                  onOpenOrganizations={isEvidencePage || currentView !== "organizations"
-                    ? () => showView("organizations")
-                    : undefined}
+                  onOpenOrganizations={
+                    isEvidencePage || currentView !== "organizations"
+                      ? () => showView("organizations")
+                      : undefined
+                  }
                 />
-                <button className="sign-out-button" type="button" onClick={handleSignOut}>Sign out</button>
+                <button className="sign-out-button" type="button" onClick={handleSignOut}>
+                  Sign out
+                </button>
               </>
             )}
           </div>
         </header>
 
         {isLoading ? (
-          <div className="loading-screen" role="status"><span className="loading-orb" />Loading secure workspace…</div>
+          <div className="loading-screen" role="status">
+            <span className="loading-orb" />
+            Loading secure workspace…
+          </div>
         ) : user?.accessToken && isEvidencePage ? (
           <EvidencePage
             accessToken={user.accessToken}
@@ -448,6 +517,8 @@ function App() {
               initialAssessmentId={interviewAssessmentId}
               onOrganizationChange={setSelectedOrganizationId}
               participantName={user.displayName}
+              canReviewAnswerProposals={isRepresentative}
+              answerProposalRoleLoading={isRoleLoading}
             />
           ) : currentView === "expert-reviews" ? (
             <ExpertReviewWorkspace

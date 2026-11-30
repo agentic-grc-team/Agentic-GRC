@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client.js";
 import { listAssessments } from "../assessments/api.js";
 import { listOrganizations } from "../organizations/api.js";
-import { getInterview, getKickoffStatus, openInterview, submitInterviewTurn } from "./api.js";
+import {
+  decideAnswerProposal,
+  generateAnswerProposals,
+  getInterview,
+  getKickoffStatus,
+  openInterview,
+  submitInterviewTurn,
+} from "./api.js";
 import InterviewWorkspace from "./InterviewWorkspace.jsx";
 
 vi.mock("./api.js", () => ({
@@ -12,6 +19,9 @@ vi.mock("./api.js", () => ({
   getInterview: vi.fn(),
   getKickoffStatus: vi.fn(),
   submitInterviewTurn: vi.fn(),
+  generateAnswerProposals: vi.fn(),
+  listAnswerProposals: vi.fn(),
+  decideAnswerProposal: vi.fn(),
 }));
 vi.mock("../assessments/api.js", () => ({ listAssessments: vi.fn() }));
 vi.mock("../organizations/api.js", () => ({ listOrganizations: vi.fn() }));
@@ -87,6 +97,36 @@ function receipt(overrides = {}) {
   };
 }
 
+function proposal(overrides = {}) {
+  return {
+    id: "proposal-1",
+    organization_id: "org-1",
+    assessment_id: "assessment-1",
+    assessment_control_id: "control-1",
+    control_code: "PR.AA-03",
+    control_title: "Authentication",
+    evidence_file_id: "file-1",
+    file_name: "access-policy.pdf",
+    reference: "document_span:file-1#page=4",
+    locator: { page: 4, section: "Access control", char_start: 20, char_end: 80 },
+    excerpt: "All administrator accounts must use multi-factor authentication.",
+    proposed_text:
+      'Our access-policy.pdf (p. 4) states: "All administrator accounts must use multi-factor authentication."',
+    match_confidence: 0.75,
+    matcher_version: "passage-matcher-v1",
+    prompt_id: "rule:evidence-answer-proposal",
+    prompt_version: "0.1",
+    evidence_nature: "intent",
+    verification: "not_verified",
+    state: "proposed",
+    final_text: null,
+    decided_by_user_id: null,
+    decided_at: null,
+    created_at: "2026-11-29T20:00:00Z",
+    ...overrides,
+  };
+}
+
 async function openSelectedInterview() {
   const button = await screen.findByRole("button", {
     name: /^(Start|Resume|View|Open) interview$/,
@@ -119,6 +159,48 @@ describe("InterviewWorkspace", () => {
     getInterview.mockResolvedValue(interview());
     getKickoffStatus.mockResolvedValue(null);
     submitInterviewTurn.mockResolvedValue(receipt());
+    generateAnswerProposals.mockResolvedValue([]);
+    decideAnswerProposal.mockImplementation(async (_org, _assessment, _proposalId, decision) =>
+      proposal({
+        state:
+          decision.action === "confirm"
+            ? "confirmed"
+            : decision.action === "correct"
+              ? "corrected"
+              : "rejected",
+        final_text:
+          decision.action === "confirm"
+            ? proposal().proposed_text
+            : decision.action === "correct"
+              ? decision.text
+              : null,
+      }),
+    );
+  });
+
+  it("requires a representative to decide document proposals before starting the interview", async () => {
+    generateAnswerProposals.mockResolvedValue([proposal()]);
+    renderWorkspace({
+      initialAssessmentId: "assessment-1",
+      canReviewAnswerProposals: true,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Review document suggestions" }),
+    ).toBeInTheDocument();
+    const startButton = screen.getByRole("button", { name: "Review document suggestions" });
+    expect(startButton).toBeDisabled();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+
+    await waitFor(() => expect(startButton).toBeEnabled());
+    expect(decideAnswerProposal).toHaveBeenCalledWith(
+      "org-1",
+      "assessment-1",
+      "proposal-1",
+      { action: "confirm" },
+      "token-a",
+    );
   });
 
   it("selects the single organization and assessment and shows the first question", async () => {
@@ -715,5 +797,92 @@ describe("InterviewWorkspace", () => {
 
       expect(submitInterviewTurn.mock.calls[1][2].client_request_id).not.toBe(firstRequestId);
     });
+  });
+
+  it.each(["Start interview", "Resume interview"])(
+    "allows %s after an explicit choice to continue without unavailable suggestions",
+    async (label) => {
+      if (label === "Resume interview") {
+        getKickoffStatus.mockResolvedValue(interview().session);
+      }
+      generateAnswerProposals.mockRejectedValue(
+        new ApiError(409, { detail: "Questions cannot be identified." }),
+      );
+      renderWorkspace({
+        initialAssessmentId: "assessment-1",
+        canReviewAnswerProposals: true,
+      });
+
+      const continueButton = await screen.findByRole("button", {
+        name: "Continue without suggestions",
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("Questions cannot be identified.");
+      expect(openInterview).not.toHaveBeenCalled();
+      expect(screen.getByText(/can no longer be accepted/)).toBeInTheDocument();
+
+      fireEvent.click(continueButton);
+      const openButton = await screen.findByRole("button", { name: label });
+      await waitFor(() => expect(openButton).toBeEnabled());
+      fireEvent.click(openButton);
+
+      expect(await screen.findByRole("log")).toBeInTheDocument();
+      expect(openInterview).toHaveBeenCalledWith("org-1", "assessment-1", "token-a");
+      expect(decideAnswerProposal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows viewing a finished interview in an open assessment despite suggestion failure", async () => {
+    let resolveStatus;
+    getKickoffStatus.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStatus = resolve;
+      }),
+    );
+    generateAnswerProposals.mockRejectedValue(
+      new ApiError(409, { detail: "Questions cannot be identified." }),
+    );
+    const session = { id: "session-1", closed: true, ended_at: "2026-11-30T00:00:00Z" };
+    getInterview.mockResolvedValue(interview({ session, turns: [turn()] }));
+    renderWorkspace({
+      initialAssessmentId: "assessment-1",
+      canReviewAnswerProposals: true,
+    });
+
+    await screen.findByRole("alert");
+    await act(async () => resolveStatus(session));
+
+    const view = await screen.findByRole("button", { name: "View interview" });
+    expect(view).toBeEnabled();
+    fireEvent.click(view);
+
+    expect(await screen.findByText(/The interview is complete/)).toBeInTheDocument();
+    expect(getInterview).toHaveBeenCalledWith("org-1", "assessment-1", "session-1", "token-a");
+    expect(openInterview).not.toHaveBeenCalled();
+  });
+
+  it("does not carry continuation without suggestions into another assessment", async () => {
+    listAssessments.mockResolvedValue([
+      assessments[0],
+      { ...assessments[0], id: "assessment-3", title: "Second assessment" },
+    ]);
+    generateAnswerProposals
+      .mockRejectedValueOnce(new ApiError(503, { detail: "Unavailable." }))
+      .mockResolvedValueOnce([proposal({ assessment_id: "assessment-3" })]);
+    renderWorkspace({
+      initialAssessmentId: "assessment-1",
+      canReviewAnswerProposals: true,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Continue without suggestions" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start interview" })).toBeEnabled(),
+    );
+
+    fireEvent.change(screen.getByLabelText("Assessment"), {
+      target: { value: "assessment-3" },
+    });
+
+    await screen.findByRole("button", { name: "Confirm suggestion" });
+    expect(screen.getByRole("button", { name: "Review document suggestions" })).toBeDisabled();
+    expect(openInterview).not.toHaveBeenCalled();
   });
 });

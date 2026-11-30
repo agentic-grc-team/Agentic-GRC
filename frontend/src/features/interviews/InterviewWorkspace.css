@@ -3,7 +3,6 @@
   margin: 0 auto;
   padding: 48px 0 70px;
 }
-
 .interview-workspace > h1 {
   margin: 12px 0 6px;
   color: var(--mint);
@@ -217,13 +216,25 @@
 }
 
 @media (max-width: 600px) {
-  .interview-workspace { width: calc(100% - 28px); padding-block: 28px 40px; }
-  .interview-conversation { padding: 14px; }
-  .interview-header { flex-wrap: wrap; gap: 8px; }
-  .interview-turn { max-width: 95%; }
+  .interview-workspace {
+    width: calc(100% - 28px);
+    padding-block: 28px 40px;
+  }
+  .interview-conversation {
+    padding: 14px;
+  }
+  .interview-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .interview-turn {
+    max-width: 95%;
+  }
 }
 
-.interview-pickers[hidden] { display: none; }
+.interview-pickers[hidden] {
+  display: none;
+}
 .interview-context {
   display: flex;
   align-items: center;
@@ -364,6 +375,168 @@
 }
 
 .interview-status-hint {
-  opacity: .7;
+  opacity: 0.7;
   font-variant-numeric: tabular-nums;
+}
+.answer-proposal-review {
+  margin: 4px 0 22px;
+  padding: 18px;
+  border: 1px solid #31523f;
+  border-radius: 10px;
+  background: #101a16;
+}
+
+.answer-proposal-review h2 {
+  margin: 4px 0 6px;
+  color: var(--text);
+  font: 600 18px var(--display);
+}
+
+.answer-proposal-review-intro,
+.answer-proposal-empty {
+  margin: 0;
+  color: #c0cbc7;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.answer-proposal-list {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer-proposal-card {
+  padding: 16px;
+  border: 1px solid #34463e;
+  border-radius: 8px;
+  background: #0d1412;
+}
+
+.answer-proposal-card-header,
+.answer-proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.answer-proposal-card-header {
+  justify-content: space-between;
+}
+
+.answer-proposal-card h3 {
+  margin: 0;
+  color: var(--text);
+  font: 600 15px var(--display);
+}
+
+.answer-proposal-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.answer-proposal-tag {
+  padding: 3px 7px;
+  border: 1px solid #416454;
+  border-radius: 999px;
+  color: #bcebd3;
+  font-size: 11px;
+}
+
+.answer-proposal-tag.is-unverified {
+  border-color: #665a37;
+  color: #e5d39b;
+}
+
+.answer-proposal-text {
+  margin: 13px 0 10px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.answer-proposal-source {
+  margin: 0 0 7px;
+  color: #b9c5c0;
+  font-size: 12px;
+}
+
+.answer-proposal-excerpt {
+  margin: 0 0 14px;
+  padding-left: 12px;
+  border-left: 2px solid #416454;
+  color: #cbd4d0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.answer-proposal-actions button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #416454;
+  border-radius: 6px;
+  background: #142219;
+  color: #d8eee3;
+  font: 600 12px var(--display);
+  cursor: pointer;
+}
+
+.answer-proposal-actions button:hover:not(:disabled) {
+  border-color: var(--mint);
+}
+
+.answer-proposal-actions button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.answer-proposal-actions .answer-proposal-reject {
+  border-color: #65444a;
+  background: #211417;
+  color: #efc5cc;
+}
+
+.answer-proposal-edit {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.answer-proposal-edit label {
+  color: #c0cbc7;
+  font-size: 12px;
+}
+
+.answer-proposal-edit textarea {
+  min-height: 96px;
+  padding: 10px;
+  border: 1px solid #416454;
+  border-radius: 6px;
+  background: #090f0d;
+  color: var(--text);
+  font: 14px/1.55 var(--display);
+  resize: vertical;
+}
+
+.answer-proposal-approved {
+  margin: 12px 0 0;
+  color: #bcebd3;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+@media (max-width: 600px) {
+  .answer-proposal-review,
+  .answer-proposal-card {
+    padding: 13px;
+  }
+
+  .answer-proposal-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
