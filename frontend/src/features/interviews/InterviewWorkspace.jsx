@@ -134,12 +134,14 @@ export default function InterviewWorkspace({
     canReviewAnswerProposals &&
     selectedAssessment &&
     acceptsInterviews(selectedAssessment) &&
+    !selectedSession?.session?.closed &&
     !interview,
   );
   const proposalReviewReady =
-    !answerProposalRoleLoading &&
-    (!proposalReviewRequired ||
-      Boolean(proposalReviewState?.key === selectionKey && !proposalReviewState.blocking));
+    selectedSession?.session?.closed ||
+    (!answerProposalRoleLoading &&
+      (!proposalReviewRequired ||
+        Boolean(proposalReviewState?.key === selectionKey && !proposalReviewState.blocking)));
   const canOpen =
     !isStarting &&
     Boolean(
@@ -239,14 +241,14 @@ export default function InterviewWorkspace({
   let openLabel = "Start interview";
   if (isStarting) {
     openLabel = "Opening…";
+  } else if (selectedSession?.session?.closed) {
+    openLabel = "View interview";
   } else if (answerProposalRoleLoading) {
     openLabel = "Checking organization role…";
   } else if (selectedAssessment && !selectedSession) {
     openLabel = "Checking interview…";
   } else if (proposalReviewRequired && !proposalReviewReady) {
     openLabel = "Review document suggestions";
-  } else if (selectedSession?.session?.closed) {
-    openLabel = "View interview";
   } else if (selectedSession?.session) {
     openLabel = "Resume interview";
   } else if (selectedSession?.unavailable) {
@@ -329,6 +331,7 @@ export default function InterviewWorkspace({
 
       {proposalReviewRequired && (
         <AnswerProposalReview
+          key={selectionKey}
           organizationId={organizationId}
           assessmentId={assessmentId}
           accessToken={accessToken}

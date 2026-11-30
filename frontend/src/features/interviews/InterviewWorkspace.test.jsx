@@ -191,7 +191,7 @@ describe("InterviewWorkspace", () => {
     const startButton = screen.getByRole("button", { name: "Review document suggestions" });
     expect(startButton).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirm suggestion" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
 
     await waitFor(() => expect(startButton).toBeEnabled());
     expect(decideAnswerProposal).toHaveBeenCalledWith(
@@ -797,5 +797,92 @@ describe("InterviewWorkspace", () => {
 
       expect(submitInterviewTurn.mock.calls[1][2].client_request_id).not.toBe(firstRequestId);
     });
+  });
+
+  it.each(["Start interview", "Resume interview"])(
+    "allows %s after an explicit choice to continue without unavailable suggestions",
+    async (label) => {
+      if (label === "Resume interview") {
+        getKickoffStatus.mockResolvedValue(interview().session);
+      }
+      generateAnswerProposals.mockRejectedValue(
+        new ApiError(409, { detail: "Questions cannot be identified." }),
+      );
+      renderWorkspace({
+        initialAssessmentId: "assessment-1",
+        canReviewAnswerProposals: true,
+      });
+
+      const continueButton = await screen.findByRole("button", {
+        name: "Continue without suggestions",
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("Questions cannot be identified.");
+      expect(openInterview).not.toHaveBeenCalled();
+      expect(screen.getByText(/can no longer be accepted/)).toBeInTheDocument();
+
+      fireEvent.click(continueButton);
+      const openButton = await screen.findByRole("button", { name: label });
+      await waitFor(() => expect(openButton).toBeEnabled());
+      fireEvent.click(openButton);
+
+      expect(await screen.findByRole("log")).toBeInTheDocument();
+      expect(openInterview).toHaveBeenCalledWith("org-1", "assessment-1", "token-a");
+      expect(decideAnswerProposal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows viewing a finished interview in an open assessment despite suggestion failure", async () => {
+    let resolveStatus;
+    getKickoffStatus.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStatus = resolve;
+      }),
+    );
+    generateAnswerProposals.mockRejectedValue(
+      new ApiError(409, { detail: "Questions cannot be identified." }),
+    );
+    const session = { id: "session-1", closed: true, ended_at: "2026-11-30T00:00:00Z" };
+    getInterview.mockResolvedValue(interview({ session, turns: [turn()] }));
+    renderWorkspace({
+      initialAssessmentId: "assessment-1",
+      canReviewAnswerProposals: true,
+    });
+
+    await screen.findByRole("alert");
+    await act(async () => resolveStatus(session));
+
+    const view = await screen.findByRole("button", { name: "View interview" });
+    expect(view).toBeEnabled();
+    fireEvent.click(view);
+
+    expect(await screen.findByText(/The interview is complete/)).toBeInTheDocument();
+    expect(getInterview).toHaveBeenCalledWith("org-1", "assessment-1", "session-1", "token-a");
+    expect(openInterview).not.toHaveBeenCalled();
+  });
+
+  it("does not carry continuation without suggestions into another assessment", async () => {
+    listAssessments.mockResolvedValue([
+      assessments[0],
+      { ...assessments[0], id: "assessment-3", title: "Second assessment" },
+    ]);
+    generateAnswerProposals
+      .mockRejectedValueOnce(new ApiError(503, { detail: "Unavailable." }))
+      .mockResolvedValueOnce([proposal({ assessment_id: "assessment-3" })]);
+    renderWorkspace({
+      initialAssessmentId: "assessment-1",
+      canReviewAnswerProposals: true,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Continue without suggestions" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start interview" })).toBeEnabled(),
+    );
+
+    fireEvent.change(screen.getByLabelText("Assessment"), {
+      target: { value: "assessment-3" },
+    });
+
+    await screen.findByRole("button", { name: "Confirm suggestion" });
+    expect(screen.getByRole("button", { name: "Review document suggestions" })).toBeDisabled();
+    expect(openInterview).not.toHaveBeenCalled();
   });
 });

@@ -170,4 +170,58 @@ describe("AnswerProposalReview", () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(blocking).toHaveBeenLastCalledWith(true));
   });
+
+  it.each(["Confirm suggestion", "Reject suggestion"])(
+    "regenerates stale suggestions after a 409 from %s and preserves the message",
+    async (buttonName) => {
+      generateAnswerProposals
+        .mockResolvedValueOnce([proposal()])
+        .mockResolvedValueOnce([proposal({ state: "superseded" })]);
+      decideAnswerProposal.mockRejectedValue(
+        new ApiError(409, { detail: "This suggestion is no longer actionable." }),
+      );
+      const blocking = renderReview();
+      fireEvent.click(await screen.findByRole("button", { name: buttonName }));
+
+      await waitFor(() => expect(generateAnswerProposals).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(blocking).toHaveBeenLastCalledWith(false));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "This suggestion is no longer actionable.",
+      );
+      expect(screen.queryByText("Awaiting your decision")).not.toBeInTheDocument();
+      expect(listAnswerProposals).not.toHaveBeenCalled();
+    },
+  );
+
+  it("offers retry and explicit continuation when conflict recovery also fails", async () => {
+    generateAnswerProposals
+      .mockResolvedValueOnce([proposal()])
+      .mockRejectedValueOnce(new ApiError(503, { detail: "Service unavailable." }));
+    decideAnswerProposal.mockRejectedValue(new ApiError(409, { detail: "Already decided." }));
+    const blocking = renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Refresh failed:"));
+    expect(blocking).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole("button", { name: "Try loading suggestions again" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue without suggestions" }));
+
+    expect(blocking).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole("button", { name: "Confirm suggestion" })).not.toBeInTheDocument();
+    expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries generation after a failure without deciding any proposal", async () => {
+    generateAnswerProposals
+      .mockRejectedValueOnce(new ApiError(503, { detail: "Temporarily unavailable." }))
+      .mockResolvedValueOnce([proposal()]);
+    const blocking = renderReview();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Try loading suggestions again" }));
+
+    expect(await screen.findByRole("button", { name: "Confirm suggestion" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(true);
+    expect(decideAnswerProposal).not.toHaveBeenCalled();
+  });
 });

@@ -41,6 +41,7 @@ export default function AnswerProposalReview({
   const [proposals, setProposals] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [skipped, setSkipped] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [correction, setCorrection] = useState("");
   const [pendingId, setPendingId] = useState(null);
@@ -62,6 +63,7 @@ export default function AnswerProposalReview({
     let active = true;
     selectionSequenceRef.current += 1;
     setIsLoading(true);
+    setSkipped(false);
     setError("");
     setProposals([]);
     setEditingId(null);
@@ -89,6 +91,7 @@ export default function AnswerProposalReview({
 
     return () => {
       active = false;
+      selectionSequenceRef.current += 1;
     };
   }, [organizationId, assessmentId, reloadSequence]);
 
@@ -131,8 +134,28 @@ export default function AnswerProposalReview({
       onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
     } catch (caught) {
       if (selectionSequence !== selectionSequenceRef.current) return;
-      setError(proposalError(caught));
+      const message = proposalError(caught);
+      setError(message);
       onBlockingChangeRef.current?.(true);
+      if (caught?.status === 409) {
+        try {
+          // Generate also supersedes proposals for controls already reached.
+          const current = await generateAnswerProposals(
+            organizationId,
+            assessmentId,
+            accessTokenRef.current,
+          );
+          if (selectionSequence !== selectionSequenceRef.current) return;
+          const next = Array.isArray(current) ? current : [];
+          setProposals(next);
+          setEditingId(null);
+          setCorrection("");
+          onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
+        } catch (refreshError) {
+          if (selectionSequence !== selectionSequenceRef.current) return;
+          setError(`${message} Refresh failed: ${proposalError(refreshError)}`);
+        }
+      }
     } finally {
       if (selectionSequence === selectionSequenceRef.current) {
         pendingRef.current = false;
@@ -157,7 +180,7 @@ export default function AnswerProposalReview({
           {error}
         </p>
       )}
-      {error && !isLoading && proposals.length === 0 && (
+      {error && !isLoading && !pendingId && (
         <button
           className="secondary-button"
           type="button"
@@ -165,6 +188,28 @@ export default function AnswerProposalReview({
         >
           Try loading suggestions again
         </button>
+      )}
+      {(error || skipped) && !isLoading && !pendingId && (
+        <div className="answer-proposal-empty">
+          <p>
+            Continuing without suggestions means suggestions for controls the interview reaches can
+            no longer be accepted.
+          </p>
+          {!skipped && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setSkipped(true);
+                setEditingId(null);
+                onBlockingChangeRef.current?.(false);
+              }}
+            >
+              Continue without suggestions
+            </button>
+          )}
+          {skipped && <p role="status">You can now continue with the interview.</p>}
+        </div>
       )}
       {isLoading && (
         <p className="answer-proposal-empty" role="status">
@@ -177,7 +222,7 @@ export default function AnswerProposalReview({
         </p>
       )}
 
-      {visibleProposals.length > 0 && (
+      {!skipped && visibleProposals.length > 0 && (
         <ol className="answer-proposal-list">
           {visibleProposals.map((proposal) => {
             const location = sourceLocation(proposal);
