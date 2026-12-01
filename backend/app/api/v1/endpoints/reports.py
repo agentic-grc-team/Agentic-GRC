@@ -6,13 +6,18 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db_session
 from app.api.v1.report_access import load_report_input
-from app.db.models import User
+from app.api.v1.endpoints.organizations import _active_membership
+from app.core.config import Settings, get_settings
+from app.db.models import SignedReport, User
 from app.schemas.gaps import ReportPreview
 from app.schemas.report import (
     AssessmentComparison,
     ComparisonCandidate,
     ReportExport,
     ReportView,
+    RevokeSignedReportRequest,
+    SignedReportState,
+    SignedReportSummary,
 )
 from app.security.auth import get_current_user
 from app.services.gaps import build_gap_list
@@ -20,6 +25,12 @@ from app.services.reports.builder import build_report_view
 from app.services.reports.comparison import build_comparison, list_comparison_candidates
 from app.services.reports.pdf import render_report_pdf
 from app.services.reports.source import ReportDataSource, get_report_source
+from app.services.report_signing import (
+    finalize_signed_report,
+    latest_signed_report,
+    load_signing_key,
+    signed_report_summary,
+)
 
 router = APIRouter(prefix="/organizations", tags=["reports"])
 
@@ -73,9 +84,7 @@ def get_report_view_endpoint(
     view = build_report_view(data, generated_at)
     # The preview carries the gap list (HU-17) built from this same view, so the page never shows a
     # gap list and a report that disagree.
-    return ReportPreview(
-        **view.model_dump(), gap_list=build_gap_list(data, generated_at, view=view)
-    )
+    return ReportPreview(**view.model_dump(), gap_list=build_gap_list(data, generated_at, view=view))
 
 
 @router.get(
@@ -91,6 +100,19 @@ def get_report_pdf_endpoint(
     compare_with: UUID | None = COMPARE_WITH_QUERY,
 ) -> Response:
     data = load_report_input(organization_id, assessment_id, user, db, source)
+    # Some isolated report-rendering tests provide no database session. Production always
+    # supplies a SQLAlchemy Session, in which case a finalized immutable PDF takes precedence.
+    signed = latest_signed_report(db, organization_id, assessment_id) if hasattr(db, "scalar") else None
+    if signed is not None and compare_with is None:
+        return Response(
+            content=signed.pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="agentic-grc-report-{assessment_id}-v{signed.version_no}-signed.pdf"'
+                )
+            },
+        )
     generated_at = datetime.now(timezone.utc)
     view = build_report_view(data, generated_at)
     comparison = (
@@ -100,9 +122,7 @@ def get_report_pdf_endpoint(
     )
     pdf_bytes = render_report_pdf(view, comparison=comparison)
 
-    headers = {
-        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'
-    }
+    headers = {"Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'}
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -132,9 +152,7 @@ def get_report_json_endpoint(
     )
     export = ReportExport(report=view, comparison=comparison)
 
-    headers = {
-        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.json"'
-    }
+    headers = {"Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.json"'}
     return Response(
         content=export.model_dump_json(indent=2),
         media_type="application/json",
@@ -178,3 +196,116 @@ def get_comparison_endpoint(
     generated_at = datetime.now(timezone.utc)
     view = build_report_view(data, generated_at)
     return _comparison_for(organization_id, view, previous, user, db, source, generated_at)
+
+
+def _can_finalize_report(db: Session, organization_id: UUID, user: User) -> bool:
+    if getattr(user, "is_platform_admin", False):
+        return True
+    membership = _active_membership(db, organization_id, user.id)
+    return membership is not None and membership.role == "consultant"
+
+
+@router.get(
+    "/{organization_id}/assessments/{assessment_id}/report/signature",
+    response_model=SignedReportState,
+)
+def get_report_signature_state_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+    settings: Settings = Depends(get_settings),
+) -> SignedReportState:
+    data = load_report_input(organization_id, assessment_id, user, db, source)
+    latest = latest_signed_report(db, organization_id, assessment_id)
+    try:
+        signing_available = load_signing_key(settings.report_signing_private_key) is not None
+    except ValueError:
+        signing_available = False
+    return SignedReportState(
+        signing_available=signing_available,
+        can_finalize=(
+            signing_available
+            and not data.is_demo_data
+            and data.assessment.status == "completed"
+            and _can_finalize_report(db, organization_id, user)
+        ),
+        latest=signed_report_summary(latest) if latest is not None else None,
+    )
+
+
+@router.post(
+    "/{organization_id}/assessments/{assessment_id}/report/finalize",
+    response_model=SignedReportSummary,
+    status_code=status.HTTP_201_CREATED,
+)
+def finalize_report_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+    settings: Settings = Depends(get_settings),
+) -> SignedReportSummary:
+    data = load_report_input(organization_id, assessment_id, user, db, source)
+    if not _can_finalize_report(db, organization_id, user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An active consultant membership is required to finalize a report.",
+        )
+    if data.is_demo_data:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Demo reports cannot be finalized.",
+        )
+    view = build_report_view(data, datetime.now(timezone.utc))
+    try:
+        signed = finalize_signed_report(db, view, user, settings)
+        db.commit()
+        db.refresh(signed)
+    except LookupError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return signed_report_summary(signed)
+
+
+@router.post(
+    "/{organization_id}/assessments/{assessment_id}/report/signature/{report_id}/revoke",
+    response_model=SignedReportSummary,
+)
+def revoke_report_signature_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    report_id: UUID,
+    request: RevokeSignedReportRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+) -> SignedReportSummary:
+    load_report_input(organization_id, assessment_id, user, db, source)
+    if not _can_finalize_report(db, organization_id, user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An active consultant membership is required to revoke a report signature.",
+        )
+    signed = db.get(SignedReport, report_id)
+    if signed is None or signed.organization_id != organization_id or signed.assessment_id != assessment_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Signed report not found.",
+        )
+    if signed.status == "revoked":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This report signature is already revoked.",
+        )
+    signed.status = "revoked"
+    signed.revoked_at = datetime.now(timezone.utc)
+    signed.revocation_reason = request.reason
+    db.commit()
+    db.refresh(signed)
+    return signed_report_summary(signed)

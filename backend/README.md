@@ -62,6 +62,9 @@ FastAPI validates each bearer token with Supabase Auth's user endpoint and uses 
 - Outbound organization email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_STARTTLS`, and `SMTP_TIMEOUT_SECONDS`.
 - Runtime mode: `APP_ENVIRONMENT`.
 - Demo report: `ALLOW_DEMO_REPORT` (default false; refused in production).
+- Signed reports: `REPORT_SIGNING_PRIVATE_KEY`, generated locally with
+  `python -m app.cli generate-report-signing-key`. See
+  [docs/report-signing.md](../docs/report-signing.md) for the full flow and key-handling rules.
 - Interview data gate: `INTERVIEW_DATA_MODE` defaults to `synthetic`; anonymized testing requires an approval flag, and real mode requires each transfer, retention, deletion, redaction, storage, and topology gate.
 - Interview agent (development): `AGRC_OLLAMA_HOST`, `AGRC_LLM_MODEL`, `AGRC_LLM_TIMEOUT_S`, `AGRC_LLM_RETRIES`, `AGRC_MAX_FOLLOW_UPS`, and optionally `AGRC_KB_PATH`. The current adapter is the local Ollama proof of concept; GCP remains the provisional production inference target and is not configured by this adapter.
 

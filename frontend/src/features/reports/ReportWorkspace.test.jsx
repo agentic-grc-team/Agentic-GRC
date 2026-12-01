@@ -9,7 +9,10 @@ import {
   downloadReportPdf,
   getAssessmentComparison,
   getComparisonCandidates,
+  finalizeReport,
   getReportPreview,
+  getReportSignatureState,
+  revokeReportSignature,
 } from "./api.js";
 import ReportWorkspace from "./ReportWorkspace.jsx";
 
@@ -18,6 +21,9 @@ vi.mock("./api.js", async (importOriginal) => ({
   getReportPreview: vi.fn(),
   getComparisonCandidates: vi.fn(),
   getAssessmentComparison: vi.fn(),
+  getReportSignatureState: vi.fn(),
+  finalizeReport: vi.fn(),
+  revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
 }));
@@ -239,12 +245,20 @@ describe("ReportWorkspace", () => {
     getReportPreview.mockReset();
     getComparisonCandidates.mockReset();
     getAssessmentComparison.mockReset();
+    getReportSignatureState.mockReset();
+    finalizeReport.mockReset();
+    revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
     listOrganizations.mockResolvedValue(mockOrganizations);
     listAssessments.mockResolvedValue(mockAssessments);
     getReportPreview.mockResolvedValue(mockReportView);
     getComparisonCandidates.mockResolvedValue([]);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: false,
+      can_finalize: false,
+      latest: null,
+    });
   });
 
   afterEach(() => {
@@ -310,6 +324,49 @@ describe("ReportWorkspace", () => {
     expect(summary).toHaveTextContent("Unavailable");
     expect(summary).toHaveTextContent("Review coverage: 0.0%");
     expect(summary).not.toHaveTextContent("0.0%compliance figure");
+  });
+
+  it("finalizes an eligible completed report and shows the immutable signed version", async () => {
+    getReportPreview.mockResolvedValue({
+      ...mockReportView,
+      is_demo_data: false,
+      assessment: { ...mockReportView.assessment, status: "completed" },
+    });
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: null,
+    });
+    finalizeReport.mockResolvedValue({
+      report_id: "5b58cfaf-c49e-42ea-99cb-d7cc0f235735",
+      version_no: 1,
+      status: "active",
+      finalized_by: "consultant@example.com",
+      signed_at: "2026-11-27T20:00:00Z",
+      fingerprint: "AA:BB:CC",
+      key_id: "key-1",
+      verification_url: "http://localhost:5173/verify-report/id",
+      revoked_at: null,
+      revoked_reason: null,
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Finalize and sign report" }));
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      "Finalize and digitally sign this report? The signed version will be immutable.",
+    );
+    expect(finalizeReport).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
+    expect(await screen.findByRole("heading", { name: "Report version 1" })).toBeInTheDocument();
+    expect(screen.getByText("SHA-256: AA:BB:CC")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Report version 1 was finalized and signed.",
+    );
+    finalizeReport.mockRejectedValueOnce({ status: 409, message: "The report content already matches the latest signed version." });
+    fireEvent.click(screen.getByRole("button", { name: "Sign new version" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Report version 1 was finalized and signed.")).not.toBeInTheDocument();
   });
 
   it("shows the gap list that comes with the preview, without a separate request", async () => {

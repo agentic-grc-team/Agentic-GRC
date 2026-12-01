@@ -1,0 +1,182 @@
+"""AGRC-223/224/225: real signing, PostgreSQL persistence and HTTP verification."""
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
+
+from app.api.v1.dependencies import get_db_session
+from app.core.config import get_settings
+from app.db.models import OrganizationMembership, SignedReport
+from app.main import app
+from app.security.auth import get_current_user
+from app.services.report_signing import load_signing_key, verify_pdf_signature
+from app.services.reports.source import DbReportSource, get_report_source
+from tests.test_report_db_source import db as db
+from tests.test_report_db_source import make_assessment, make_control, make_organization, make_user
+from tests.test_report_signing import _encoded_private_key
+
+
+@pytest.fixture
+def signing_context(db):
+    org = make_organization(db)
+    user = make_user(db)
+    representative = make_user(db)
+    outsider = make_user(db)
+    assessment = make_assessment(db, org, status="in_progress")
+    assessment.completed_at = datetime.now(timezone.utc)
+    assessment.status = "completed"
+    db.commit()
+    make_control(db, org, assessment)
+    db.add_all([
+        OrganizationMembership(organization_id=org.id, user_id=user.id, role="consultant"),
+        OrganizationMembership(organization_id=org.id, user_id=representative.id, role="representative"),
+    ])
+    db.commit()
+    secret = _encoded_private_key()
+    settings = get_settings().model_copy(update={"report_signing_private_key": SecretStr(secret)})
+    actor = [user]
+    saved = dict(app.dependency_overrides)
+    app.dependency_overrides.update({
+        get_db_session: lambda: db,
+        get_current_user: lambda: actor[0],
+        get_settings: lambda: settings,
+        get_report_source: lambda: DbReportSource(),
+    })
+    base = f"/api/v1/organizations/{org.id}/assessments/{assessment.id}/report"
+    try:
+        yield TestClient(app), base, assessment, actor, representative, outsider, settings, secret
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(saved)
+
+
+def _verify(client, report_id, pdf):
+    return client.post(f"/api/v1/reports/verify/{report_id}", files={"file": ("report.pdf", pdf, "application/pdf")})
+
+
+def _finalize(client, base):
+    response = client.post(base + "/finalize")
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_signing_round_trip_and_regeneration(db, signing_context):
+    client, base, assessment, _, _, _, _, secret = signing_context
+    state = client.get(base + "/signature")
+    assert state.status_code == 200
+    assert state.json()["latest"] is None
+    assert state.json()["can_finalize"] is True
+    assert client.get(base + ".pdf").content.startswith(b"%PDF")
+    first = _finalize(client, base)
+    record = db.get(SignedReport, UUID(first["report_id"]))
+    assert record is not None
+    pdf = client.get(base + ".pdf").content
+    assert pdf == record.pdf_bytes
+    assert first["version_no"] == 1
+    assert client.post(base + "/finalize").status_code == 409
+    valid = _verify(client, first["report_id"], pdf)
+    assert valid.status_code == 200
+    assert valid.json()["result"] == "valid"
+    assert _verify(client, first["report_id"], pdf + b"changed").json()["result"] == "modified"
+    metadata = client.get(f'/api/v1/reports/verify/{first["report_id"]}')
+    assert metadata.status_code == 200
+    assert metadata.json()["result"] is None
+    for response in (state, valid, metadata):
+        assert secret not in response.text
+        assert not {"signature", "public_key", "pdf_bytes", "report_snapshot", "finalized_by_email"} & response.json().keys()
+    settings = signing_context[6]
+    settings.report_signing_private_key = SecretStr(_encoded_private_key())
+    assessment.title = "Updated assessment report"
+    db.commit()
+    second = _finalize(client, base)
+    assert second["version_no"] == 2
+    assert second["key_id"] != first["key_id"]
+    assert second["report_id"] != first["report_id"]
+    new_pdf = client.get(base + ".pdf").content
+    assert new_pdf != pdf
+    assert _verify(client, second["report_id"], new_pdf).json()["result"] == "valid"
+    assert _verify(client, first["report_id"], pdf).json()["result"] == "valid"
+    assert _verify(client, second["report_id"], pdf).json()["result"] == "modified"
+    assert db.get(SignedReport, UUID(first["report_id"])).pdf_bytes == pdf
+
+
+def test_signing_access_and_revocation(db, signing_context):
+    client, base, _, actor, representative, outsider, _, _ = signing_context
+    consultant = actor[0]
+    signed = _finalize(client, base)
+    report_id = signed["report_id"]
+    pdf = client.get(base + ".pdf").content
+    revoke = base + f"/signature/{report_id}/revoke"
+    actor[0] = representative
+    assert client.get(base + "/signature").json()["can_finalize"] is False
+    assert client.post(base + "/finalize").status_code == 403
+    assert client.post(revoke, json={"reason": "Test revocation"}).status_code == 403
+    actor[0] = outsider
+    assert client.get(base + "/signature").status_code == 404
+    assert client.get(base + ".pdf").status_code == 404
+    assert client.post(base + "/finalize").status_code == 404
+    assert client.post(revoke, json={"reason": "Test revocation"}).status_code == 404
+    actor[0] = consultant
+    assert client.post(revoke, json={"reason": "Test revocation"}).status_code == 200
+    public = _verify(client, report_id, pdf)
+    assert public.json()["result"] == "revoked"
+    assert "Test revocation" not in public.text
+    assert "Test revocation" not in client.get(f"/api/v1/reports/verify/{report_id}").text
+    assert client.post(revoke, json={"reason": "Again"}).status_code == 409
+    assert client.get(f"/api/v1/reports/verify/{uuid4()}").status_code == 404
+    assert len(db.scalars(select(SignedReport).where(SignedReport.id == UUID(report_id))).all()) == 1
+
+
+def test_missing_key_and_incomplete_assessment(db, signing_context):
+    client, base, assessment, _, _, _, settings, _ = signing_context
+    original = settings.report_signing_private_key
+    settings.report_signing_private_key = None
+    assert client.get(base + "/signature").json()["signing_available"] is False
+    assert client.post(base + "/finalize").status_code == 409
+    settings.report_signing_private_key = SecretStr("invalid-key")
+    state = client.get(base + "/signature")
+    assert state.status_code == 200
+    assert state.json()["signing_available"] is False
+    assert state.json()["can_finalize"] is False
+    assert client.post(base + "/finalize").status_code == 409
+    settings.report_signing_private_key = original
+    assessment.status = "in_progress"
+    assessment.completed_at = None
+    db.commit()
+    assert client.post(base + "/finalize").status_code == 409
+    assert db.scalar(select(SignedReport).where(SignedReport.assessment_id == assessment.id)) is None
+
+
+def test_wrong_verification_key_and_invalid_signature():
+    from app.services.report_signing import sign_pdf_digest
+
+    key = load_signing_key(_encoded_private_key())
+    other = load_signing_key(_encoded_private_key())
+    pdf = b"%PDF test artifact"
+    digest, signature = sign_pdf_digest(pdf, key)
+    assert verify_pdf_signature(pdf, signature, other.public_key_bytes) == (False, digest)
+    assert verify_pdf_signature(pdf, b"invalid", key.public_key_bytes) == (False, digest)
+    assert verify_pdf_signature(pdf, signature, b"invalid") == (False, digest)
+
+
+def test_public_upload_limit(signing_context, monkeypatch):
+    from app.api.v1.endpoints import report_verification
+
+    client, base, *_ = signing_context
+    signed = _finalize(client, base)
+    monkeypatch.setattr(report_verification, "MAX_REPORT_BYTES", 16)
+    assert _verify(client, signed["report_id"], b"x" * 17).status_code == 413
+
+
+def test_signed_artifact_cannot_be_updated(db, signing_context):
+    client, base, *_ = signing_context
+    signed = _finalize(client, base)
+    report_id = UUID(signed["report_id"])
+    with pytest.raises(DBAPIError, match="Signed report content is immutable"):
+        with db.begin_nested():
+            db.execute(update(SignedReport).where(SignedReport.id == report_id).values(pdf_bytes=b"changed"))
+    assert _verify(client, signed["report_id"], client.get(base + ".pdf").content).json()["result"] == "valid"

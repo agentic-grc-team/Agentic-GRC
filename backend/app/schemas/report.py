@@ -14,9 +14,7 @@ ControlStatus = Literal[
 AuthorActor = Literal["agent", "aligo_consultant"]
 ReviewOutcome = Literal["accepted", "modified", "rejected"]
 AssessmentStatus = Literal["draft", "in_progress", "awaiting_review", "completed"]
-EvidenceSourceType = Literal[
-    "interview_turn", "document_span", "tenant_configuration", "prior_phase_evidence"
-]
+EvidenceSourceType = Literal["interview_turn", "document_span", "tenant_configuration", "prior_phase_evidence"]
 EvidenceNature = Literal["intent", "implementation", "attestation"]
 
 ASSESSMENT_STATUS_LABELS: dict[str, str] = {
@@ -131,11 +129,15 @@ class ResultVersion(BaseModel):
 
         if self.control_status == "not_applicable":
             if not self.justification or not self.justification.strip():
-                raise ValueError("justification is required and must not be blank when control_status is not_applicable")
+                raise ValueError(
+                    "justification is required and must not be blank when control_status is not_applicable"
+                )
 
         if self.control_status == "not_assessed":
             if not self.not_assessed_reason or not self.not_assessed_reason.strip():
-                raise ValueError("not_assessed_reason is required and must not be blank when control_status is not_assessed")
+                raise ValueError(
+                    "not_assessed_reason is required and must not be blank when control_status is not_assessed"
+                )
 
         if self.review is not None and self.author_actor != "agent":
             raise ValueError("review is only allowed when author_actor is agent")
@@ -382,3 +384,62 @@ class ReportExport(BaseModel):
     export_version: Literal["1.3"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given
+
+
+SignedReportStatus = Literal["active", "revoked"]
+ReportVerificationResult = Literal["valid", "modified", "revoked", "invalid_signature"]
+
+
+class SignedReportSummary(BaseModel):
+    report_id: UUID
+    assessment_id: UUID
+    version_no: int = Field(ge=1)
+    status: SignedReportStatus
+    finalized_by: str
+    signed_at: datetime
+    key_id: str
+    pdf_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    fingerprint: str
+    verification_url: str
+    revoked_at: datetime | None = None
+    revocation_reason: str | None = None
+
+
+class RevokeSignedReportRequest(BaseModel):
+    reason: str = Field(max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("Revocation reason must contain at least 3 characters.")
+        return normalized
+
+
+class SignedReportState(BaseModel):
+    signing_available: bool
+    can_finalize: bool
+    latest: SignedReportSummary | None = None
+
+
+class ReportSignatureStamp(BaseModel):
+    report_id: UUID
+    version_no: int = Field(ge=1)
+    finalized_by: str
+    signed_at: datetime
+    key_id: str
+    verification_url: str
+
+
+class ReportVerification(BaseModel):
+    report_id: UUID
+    version_no: int = Field(ge=1)
+    status: SignedReportStatus
+    signed_at: datetime
+    key_id: str
+    expected_fingerprint: str
+    revoked_at: datetime | None = None
+    revocation_reason: str | None = None
+    uploaded_fingerprint: str | None = None
+    result: ReportVerificationResult | None = None

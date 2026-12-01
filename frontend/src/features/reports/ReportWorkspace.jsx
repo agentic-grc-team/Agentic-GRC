@@ -6,7 +6,10 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  finalizeReport,
   getReportPreview,
+  getReportSignatureState,
+  revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
@@ -67,6 +70,9 @@ export default function ReportWorkspace({
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState(null);
   const [retryCounter, setRetryCounter] = useState(0);
+  const [signatureState, setSignatureState] = useState(null);
+  const [signatureError, setSignatureError] = useState("");
+  const [isFinalizing, setIsFinalizing] = useState(false);
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState(null);
@@ -78,6 +84,7 @@ export default function ReportWorkspace({
   const orgsRequestRef = useRef(0);
   const assessmentsRequestRef = useRef(0);
   const downloadRequestRef = useRef(0);
+  const signatureRequestRef = useRef(0);
   const tokenRef = useRef(accessToken);
   const prevTokenRef = useRef(accessToken);
   const prevSessionIdRef = useRef(sessionId);
@@ -295,8 +302,85 @@ export default function ReportWorkspace({
       });
   }, [selectedOrgId, selectedAssessmentId, sessionId, retryCounter]);
 
+  useEffect(() => {
+    if (!selectedOrgId || !selectedAssessmentId || assessmentsOrgIdRef.current !== selectedOrgId) {
+      setSignatureState(null);
+      setSignatureError("");
+      return;
+    }
+    const requestId = ++signatureRequestRef.current;
+    getReportSignatureState(selectedOrgId, selectedAssessmentId, tokenRef.current)
+      .then((data) => {
+        if (!isMountedRef.current || requestId !== signatureRequestRef.current) return;
+        setSignatureState(data);
+        setSignatureError("");
+      })
+      .catch((error) => {
+        if (!isMountedRef.current || requestId !== signatureRequestRef.current) return;
+        setSignatureState(null);
+        setSignatureError(describeReportError(error));
+      });
+  }, [selectedOrgId, selectedAssessmentId, sessionId, retryCounter]);
+
+  async function handleFinalize() {
+    if (!selectedOrgId || !selectedAssessmentId || isFinalizing || isDownloading) return;
+    if (
+      !window.confirm(
+        "Finalize and digitally sign this report? The signed version will be immutable.",
+      )
+    )
+      return;
+    setIsFinalizing(true);
+    setSignatureError("");
+    setDownloadStatus(null);
+    setDownloadError(null);
+    try {
+      const latest = await finalizeReport(selectedOrgId, selectedAssessmentId, tokenRef.current);
+      if (!isMountedRef.current) return;
+      setSignatureState((current) => ({
+        signing_available: true,
+        can_finalize: current?.can_finalize ?? true,
+        latest,
+      }));
+      setDownloadStatus(`Report version ${latest.version_no} was finalized and signed.`);
+    } catch (error) {
+      if (isMountedRef.current) setSignatureError(describeReportError(error));
+    } finally {
+      if (isMountedRef.current) setIsFinalizing(false);
+    }
+  }
+
+  async function handleRevoke() {
+    const latest = signatureState?.latest;
+    if (!selectedOrgId || !selectedAssessmentId || !latest || isFinalizing || isDownloading) return;
+    const reason = window.prompt(
+      "Why should this report signature be revoked? The signed PDF will remain preserved.",
+    );
+    if (!reason?.trim()) return;
+    setIsFinalizing(true);
+    setSignatureError("");
+    setDownloadStatus(null);
+    setDownloadError(null);
+    try {
+      const revoked = await revokeReportSignature(
+        selectedOrgId,
+        selectedAssessmentId,
+        latest.report_id,
+        reason.trim(),
+        tokenRef.current,
+      );
+      if (!isMountedRef.current) return;
+      setSignatureState((current) => ({ ...current, latest: revoked }));
+      setDownloadStatus(`Report version ${revoked.version_no} signature was revoked.`);
+    } catch (error) {
+      if (isMountedRef.current) setSignatureError(describeReportError(error));
+    } finally {
+      if (isMountedRef.current) setIsFinalizing(false);
+    }
+  }
+
   async function handleDownload(format) {
-    if (!selectedOrgId || !selectedAssessmentId || isDownloading) return;
+    if (!selectedOrgId || !selectedAssessmentId || isDownloading || isFinalizing) return;
 
     const orgId = selectedOrgId;
     const assessmentId = selectedAssessmentId;
@@ -304,6 +388,7 @@ export default function ReportWorkspace({
     const downloadId = ++downloadRequestRef.current;
     const download = format === "json" ? downloadReportJson : downloadReportPdf;
 
+    setSignatureError("");
     setIsDownloading(true);
     setDownloadingFormat(format);
     setDownloadStatus(null);
@@ -463,7 +548,7 @@ export default function ReportWorkspace({
               <button
                 className="primary-button"
                 type="button"
-                disabled={isDownloading}
+                disabled={isDownloading || isFinalizing}
                 onClick={() => handleDownload("pdf")}
               >
                 {downloadingFormat === "pdf" ? "Preparing PDF…" : "Download PDF"}
@@ -471,13 +556,91 @@ export default function ReportWorkspace({
               <button
                 className="secondary-button"
                 type="button"
-                disabled={isDownloading}
+                disabled={isDownloading || isFinalizing}
                 onClick={() => handleDownload("json")}
               >
                 {downloadingFormat === "json" ? "Preparing JSON…" : "Download JSON"}
               </button>
             </div>
           </div>
+
+          {signatureState?.latest ? (
+            <section className="report-signature-card" aria-label="Digital signature">
+              <div>
+                <p className="eyebrow">
+                  {signatureState.latest.status === "revoked"
+                    ? "SIGNATURE REVOKED"
+                    : "DIGITALLY SIGNED"}
+                </p>
+                <h3>Report version {signatureState.latest.version_no}</h3>
+                <p>
+                  Finalized by {signatureState.latest.finalized_by} on{" "}
+                  {new Date(signatureState.latest.signed_at).toLocaleString()}.
+                </p>
+                <p className="report-signature-fingerprint">
+                  SHA-256: {signatureState.latest.fingerprint}
+                </p>
+                {signatureState.latest.status === "revoked" && (
+                  <p className="report-signature-revoked">
+                    Revoked: {signatureState.latest.revocation_reason}
+                  </p>
+                )}
+              </div>
+              {signatureState.can_finalize && (
+                <div className="report-signature-actions">
+                  {signatureState.latest.status !== "revoked" && (
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={handleRevoke}
+                      disabled={isFinalizing || isDownloading}
+                    >
+                      Revoke signature
+                    </button>
+                  )}
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={handleFinalize}
+                    disabled={isFinalizing || isDownloading}
+                  >
+                    {isFinalizing ? "Signing…" : "Sign new version"}
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : signatureState?.can_finalize ? (
+            <section className="report-signature-card is-ready" aria-label="Digital signature">
+              <div>
+                <p className="eyebrow">READY TO FINALIZE</p>
+                <h3>Create the first signed report version</h3>
+                <p>
+                  The exact PDF will be stored and any later modification will invalidate its
+                  signature.
+                </p>
+              </div>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={handleFinalize}
+                disabled={isFinalizing || isDownloading}
+              >
+                {isFinalizing ? "Finalizing…" : "Finalize and sign report"}
+              </button>
+            </section>
+          ) : null}
+
+          {signatureState &&
+            !signatureState.signing_available &&
+            preview.assessment.status === "completed" && (
+              <p className="report-notice">Report signing is not configured on this server.</p>
+            )}
+
+          {signatureError && (
+            <p role="alert" className="report-download-error">
+              {signatureError}
+            </p>
+          )}
 
           {downloadStatus && (
             <p role="status" className="report-status-message">

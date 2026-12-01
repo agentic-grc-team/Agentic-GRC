@@ -8,6 +8,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.platypus import (
     KeepTogether,
     Paragraph,
@@ -22,6 +24,7 @@ from app.schemas.report import (
     STATUS_LABELS,
     AssessmentComparison,
     ComplianceSummary,
+    ReportSignatureStamp,
     ReportView,
 )
 
@@ -83,9 +86,7 @@ def _make_page_callback(view: ReportView):
         if view.is_demo_data:
             canvas.setFont("Helvetica-Bold", 8)
             canvas.setFillColor(colors.HexColor("#b91c1c"))
-            canvas.drawCentredString(
-                A4[0] / 2.0, A4[1] - 1.2 * cm, "DEMO DATA — not a real assessment"
-            )
+            canvas.drawCentredString(A4[0] / 2.0, A4[1] - 1.2 * cm, "DEMO DATA — not a real assessment")
 
         # Footer on every page
         canvas.setFont("Helvetica", 8)
@@ -95,16 +96,27 @@ def _make_page_callback(view: ReportView):
         footer_y = 1.0 * cm
         canvas.drawString(2 * cm, footer_y, "Agentic GRC — Confidential")
         canvas.drawCentredString(A4[0] / 2.0, footer_y, timestamp_str)
-        canvas.drawRightString(
-            A4[0] - 2 * cm, footer_y, f"Page {canvas.getPageNumber()}"
-        )
+        canvas.drawRightString(A4[0] - 2 * cm, footer_y, f"Page {canvas.getPageNumber()}")
 
         canvas.restoreState()
 
     return callback
 
 
-def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None = None) -> bytes:
+def _verification_qr(url: str) -> Drawing:
+    widget = QrCodeWidget(url)
+    x1, y1, x2, y2 = widget.getBounds()
+    size = 2.2 * cm
+    drawing = Drawing(size, size, transform=[size / (x2 - x1), 0, 0, size / (y2 - y1), 0, 0])
+    drawing.add(widget)
+    return drawing
+
+
+def render_report_pdf(
+    view: ReportView,
+    comparison: AssessmentComparison | None = None,
+    signature_stamp: ReportSignatureStamp | None = None,
+) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
@@ -228,6 +240,37 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
     story.append(Paragraph(_escape(view.assessment.title), subtitle_style))
     story.append(Paragraph(f"Generated {_fmt_timestamp(view.generated_at)}", timestamp_style))
 
+    if signature_stamp is not None:
+        verification_text = Paragraph(
+            "<b>Digitally signed by Agentic GRC</b><br/>"
+            f"Finalized by: {_escape(signature_stamp.finalized_by)}<br/>"
+            f"Report version: {signature_stamp.version_no}<br/>"
+            f"Signed: {_fmt_timestamp(signature_stamp.signed_at)}<br/>"
+            f"Verification ID: {_escape(str(signature_stamp.report_id))}<br/>"
+            f"Key ID: {_escape(signature_stamp.key_id)}<br/>"
+            "Any modification made after signing invalidates this signature.",
+            body_style,
+        )
+        verification_table = Table(
+            [[verification_text, _verification_qr(signature_stamp.verification_url)]],
+            colWidths=[13.2 * cm, 2.6 * cm],
+        )
+        verification_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ecfdf5")),
+                    ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#10b981")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (-1, -1), 7),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ]
+            )
+        )
+        story.append(verification_table)
+        story.append(Spacer(1, 8))
+
     if view.summary.pending > 0:
         notice_text = (
             f"This report contains {view.summary.pending} control(s) pending expert review. "
@@ -272,15 +315,42 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
     status_label = ASSESSMENT_STATUS_LABELS.get(view.assessment.status, view.assessment.status)
 
     org_assessment_data = [
-        [Paragraph("Organization", table_cell_bold), Paragraph(_escape(view.organization.name), table_cell_style)],
-        [Paragraph("Sector", table_cell_bold), Paragraph(_escape(view.organization.sector), table_cell_style)],
-        [Paragraph("Size", table_cell_bold), Paragraph(_escape(view.organization.size), table_cell_style)],
-        [Paragraph("Assessment", table_cell_bold), Paragraph(_escape(view.assessment.title), table_cell_style)],
-        [Paragraph("Framework", table_cell_bold), Paragraph(_escape(view.assessment.framework), table_cell_style)],
-        [Paragraph("Knowledge base version", table_cell_bold), Paragraph(_escape(view.assessment.kb_version), table_cell_style)],
-        [Paragraph("Assessment status", table_cell_bold), Paragraph(_escape(status_label), table_cell_style)],
-        [Paragraph("Started", table_cell_bold), Paragraph(_escape(started_str), table_cell_style)],
-        [Paragraph("Completed", table_cell_bold), Paragraph(_escape(completed_str), table_cell_style)],
+        [
+            Paragraph("Organization", table_cell_bold),
+            Paragraph(_escape(view.organization.name), table_cell_style),
+        ],
+        [
+            Paragraph("Sector", table_cell_bold),
+            Paragraph(_escape(view.organization.sector), table_cell_style),
+        ],
+        [
+            Paragraph("Size", table_cell_bold),
+            Paragraph(_escape(view.organization.size), table_cell_style),
+        ],
+        [
+            Paragraph("Assessment", table_cell_bold),
+            Paragraph(_escape(view.assessment.title), table_cell_style),
+        ],
+        [
+            Paragraph("Framework", table_cell_bold),
+            Paragraph(_escape(view.assessment.framework), table_cell_style),
+        ],
+        [
+            Paragraph("Knowledge base version", table_cell_bold),
+            Paragraph(_escape(view.assessment.kb_version), table_cell_style),
+        ],
+        [
+            Paragraph("Assessment status", table_cell_bold),
+            Paragraph(_escape(status_label), table_cell_style),
+        ],
+        [
+            Paragraph("Started", table_cell_bold),
+            Paragraph(_escape(started_str), table_cell_style),
+        ],
+        [
+            Paragraph("Completed", table_cell_bold),
+            Paragraph(_escape(completed_str), table_cell_style),
+        ],
     ]
     org_table = Table(org_assessment_data, colWidths=[5.0 * cm, 12.0 * cm])
     org_table.setStyle(kv_table_style)
@@ -296,7 +366,10 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
     story.append(Paragraph(scope_intro, body_style))
 
     scope_data = [
-        [Paragraph("Control", table_header_style), Paragraph("Name", table_header_style)]
+        [
+            Paragraph("Control", table_header_style),
+            Paragraph("Name", table_header_style),
+        ]
     ]
     for item in view.scope:
         scope_data.append(
@@ -366,11 +439,7 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
             basis_text = "accepted" if res.basis == "accepted_agent_result" else "consultant version"
             rev_date = _fmt_date(res.reviewed_at)
             reviewed_by_str = f"{res.reviewed_by} ({basis_text}), {rev_date}"
-            status_text = (
-                f"{res.status_label} (evidence\u00A0pending)"
-                if res.evidence_pending
-                else res.status_label
-            )
+            status_text = f"{res.status_label} (evidence\u00a0pending)" if res.evidence_pending else res.status_label
 
             results_data.append(
                 [
@@ -381,7 +450,11 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
                 ]
             )
         # Status column must be at least 4.2 cm wide
-        results_table = Table(results_data, colWidths=[2.4 * cm, 5.2 * cm, 4.4 * cm, 5.0 * cm], repeatRows=1)
+        results_table = Table(
+            results_data,
+            colWidths=[2.4 * cm, 5.2 * cm, 4.4 * cm, 5.0 * cm],
+            repeatRows=1,
+        )
         results_table.setStyle(grid_table_style)
         story.append(results_table)
         story.append(Spacer(1, 10))
@@ -395,7 +468,10 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
 
             if res.control_status == "not_assessed" and res.not_assessed_reason:
                 story.append(
-                    Paragraph(f"Reason not assessed: {_escape(res.not_assessed_reason)}", body_style)
+                    Paragraph(
+                        f"Reason not assessed: {_escape(res.not_assessed_reason)}",
+                        body_style,
+                    )
                 )
 
             if res.evidence_pending:
@@ -480,7 +556,11 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
                     Paragraph(_escape(approved_by_str), table_cell_style),
                 ]
             )
-        exclusions_table = Table(exclusions_data, colWidths=[2.5 * cm, 5.0 * cm, 5.5 * cm, 4.0 * cm], repeatRows=1)
+        exclusions_table = Table(
+            exclusions_data,
+            colWidths=[2.5 * cm, 5.0 * cm, 5.5 * cm, 4.0 * cm],
+            repeatRows=1,
+        )
         exclusions_table.setStyle(grid_table_style)
         story.append(exclusions_table)
 

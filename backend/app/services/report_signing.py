@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
+from pydantic import SecretStr
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.db.models import Assessment, SignedReport, User
+from app.schemas.report import (
+    ReportExport,
+    ReportSignatureStamp,
+    ReportView,
+    SignedReportSummary,
+)
+from app.services.reports.pdf import render_report_pdf
+
+
+@dataclass(frozen=True)
+class SigningKey:
+    private_key: Ed25519PrivateKey
+    public_key_bytes: bytes
+    key_id: str
+
+
+def load_signing_key(value: SecretStr | str | None) -> SigningKey | None:
+    if value is None:
+        return None
+    encoded = value.get_secret_value() if isinstance(value, SecretStr) else value
+    try:
+        raw = base64.b64decode(encoded.strip(), validate=True)
+        private_key = Ed25519PrivateKey.from_private_bytes(raw)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("REPORT_SIGNING_PRIVATE_KEY must be a base64-encoded raw Ed25519 key.") from exc
+    public_bytes = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    return SigningKey(
+        private_key=private_key,
+        public_key_bytes=public_bytes,
+        key_id=hashlib.sha256(public_bytes).hexdigest()[:16],
+    )
+
+
+def canonical_snapshot(view: ReportView) -> tuple[dict, bytes, str]:
+    snapshot = ReportExport(report=view).model_dump(mode="json")
+    content_snapshot = json.loads(json.dumps(snapshot))
+    content_snapshot["report"].pop("generated_at", None)
+    canonical = json.dumps(content_snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return snapshot, canonical, hashlib.sha256(canonical).hexdigest()
+
+
+def pdf_sha256(pdf_bytes: bytes) -> str:
+    return hashlib.sha256(pdf_bytes).hexdigest()
+
+
+def sign_pdf_digest(pdf_bytes: bytes, key: SigningKey) -> tuple[str, bytes]:
+    digest = pdf_sha256(pdf_bytes)
+    return digest, key.private_key.sign(bytes.fromhex(digest))
+
+
+def verify_pdf_signature(pdf_bytes: bytes, signature: bytes, public_key_bytes: bytes) -> tuple[bool, str]:
+    digest = pdf_sha256(pdf_bytes)
+    try:
+        Ed25519PublicKey.from_public_bytes(public_key_bytes).verify(signature, bytes.fromhex(digest))
+    except (InvalidSignature, ValueError):
+        return False, digest
+    return True, digest
+
+
+def format_fingerprint(value: str) -> str:
+    return " ".join(value[index : index + 4].upper() for index in range(0, len(value), 4))
+
+
+def signed_report_summary(report: SignedReport) -> SignedReportSummary:
+    return SignedReportSummary(
+        report_id=report.id,
+        assessment_id=report.assessment_id,
+        version_no=report.version_no,
+        status=report.status,
+        finalized_by=report.finalized_by_email,
+        signed_at=report.signed_at,
+        key_id=report.key_id,
+        pdf_sha256=report.pdf_sha256,
+        fingerprint=format_fingerprint(report.pdf_sha256),
+        verification_url=report.verification_url,
+        revoked_at=report.revoked_at,
+        revocation_reason=report.revocation_reason,
+    )
+
+
+def latest_signed_report(db: Session, organization_id: UUID, assessment_id: UUID) -> SignedReport | None:
+    return db.scalar(
+        select(SignedReport)
+        .where(
+            SignedReport.organization_id == organization_id,
+            SignedReport.assessment_id == assessment_id,
+        )
+        .order_by(SignedReport.version_no.desc())
+        .limit(1)
+    )
+
+
+def finalize_signed_report(
+    db: Session,
+    view: ReportView,
+    user: User,
+    settings: Settings,
+) -> SignedReport:
+    key = load_signing_key(settings.report_signing_private_key)
+    if key is None:
+        raise ValueError("Report signing is not configured.")
+    assessment = db.scalar(
+        select(Assessment)
+        .where(
+            Assessment.id == view.assessment.id,
+            Assessment.organization_id == view.organization.id,
+        )
+        .with_for_update()
+    )
+    if assessment is None:
+        raise LookupError("Assessment not found.")
+    if assessment.status != "completed":
+        raise ValueError("Only completed assessments can be finalized and signed.")
+
+    version_no = (
+        db.scalar(select(func.max(SignedReport.version_no)).where(SignedReport.assessment_id == assessment.id)) or 0
+    ) + 1
+    report_id = uuid4()
+    signed_at = datetime.now(timezone.utc)
+    verification_url = f"{settings.app_base_url.rstrip('/')}/verify-report/{report_id}"
+    stamp = ReportSignatureStamp(
+        report_id=report_id,
+        version_no=version_no,
+        finalized_by=user.email,
+        signed_at=signed_at,
+        key_id=key.key_id,
+        verification_url=verification_url,
+    )
+    snapshot, _, snapshot_digest = canonical_snapshot(view)
+    previous = latest_signed_report(db, view.organization.id, view.assessment.id)
+    if previous is not None and previous.snapshot_sha256 == snapshot_digest:
+        raise ValueError("The report content already matches the latest signed version.")
+    pdf_bytes = render_report_pdf(view, signature_stamp=stamp)
+    pdf_digest, signature = sign_pdf_digest(pdf_bytes, key)
+    record = SignedReport(
+        id=report_id,
+        organization_id=view.organization.id,
+        assessment_id=view.assessment.id,
+        version_no=version_no,
+        status="active",
+        finalized_by_user_id=user.id,
+        finalized_by_email=user.email,
+        report_snapshot=snapshot,
+        snapshot_sha256=snapshot_digest,
+        pdf_bytes=pdf_bytes,
+        pdf_sha256=pdf_digest,
+        signature=signature,
+        public_key=key.public_key_bytes,
+        key_id=key.key_id,
+        verification_url=verification_url,
+        signed_at=signed_at,
+    )
+    db.add(record)
+    db.flush()
+    return record
