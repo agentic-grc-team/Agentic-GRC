@@ -129,6 +129,35 @@ Recorded runs:
 | --- | --- | --- |
 | 2026-11-28 | Local, PostgreSQL 16, all migrations | 5 passed |
 
+## HU-13 — Confirm or correct document-derived answers
+
+Jira: AGRC-123 · Task: AGRC-131 · Implementation: #99 and #100 · Acceptance tests: `backend/tests/acceptance/test_hu13_answer_confirmation.py` · Existing API and database tests: `backend/tests/test_answer_proposals.py`.
+
+The acceptance tests exercise proposal generation, representative decisions and interview continuation through the API with PostgreSQL and a deterministic language model. The negative review/report check uses the database-backed services directly.
+
+| AC | Given / When / Then | Test | Result |
+| --- | --- | --- | --- |
+| 1 | **Given** a document proposal, **when** the representative confirms it, **then** the approved answer and original source are retained. | `test_hu13_ac1_confirmed_answer_keeps_source_reference` | Pass |
+| 2 | **Given** a proposal, **when** the representative corrects it, **then** their edited answer is saved and the original document source remains intact. | `test_hu13_ac2_corrected_answer_keeps_original_document_source` | Pass |
+| 3 | **Given** a proposal, **when** rejected, **then** the control remains unanswered until the interview continues with a real participant answer. | `test_hu13_ac3_rejected_proposal_leaves_control_unanswered` | Pass |
+| 4 | **Given** a document without a relevant passage, **when** proposals are generated, **then** the control remains unanswered. | `test_a_weak_or_missing_passage_leaves_the_control_unanswered` | Pass |
+| 5 | **Given** evidence belonging to another organization or assessment, **when** proposals are generated or accessed, **then** that evidence is not offered or disclosed. | `test_other_organizations_and_assessments_are_never_used`, `test_a_proposal_is_not_found_through_another_organization_or_assessment` | Pass |
+| 6 | **Given** a repeated generation or decision, **when** retried, **then** no duplicate proposal, answer or trace is created. | `test_generating_again_adds_no_proposal_and_no_trace`, `test_the_same_decision_can_be_retried_but_not_changed`, `test_the_database_refuses_duplicates_a_second_answer_and_other_tenants` | Pass |
+| 7 | **Given** an undecided proposal, **when** the interview, review queue or report is opened, **then** it is not treated as an accepted or final answer. | `test_hu13_ac7_undecided_proposal_is_not_used_in_interview`, `test_hu13_ac7_unconfirmed_proposal_is_not_a_final_review_or_report_answer` | Pass |
+| 8 | **Given** the implemented HU-13 flow, **when** automated and deployed checks run, **then** the relevant tests pass and the deployed flow is verified. | Automated suite and deployed manual validation | Deployment pending (Sprint 7) |
+
+The confirm and correct cases also check that accepted document content is not injected into the interpretation prompt, no synthetic participant turn is created, and the resulting draft requires human review. The rejection and undecided cases check that no document source enters the result trace. Role restrictions are covered by `test_only_a_representative_can_decide` and `test_users_without_an_active_membership_get_404_and_no_content` in the existing API suite.
+
+Recorded runs:
+
+| Date | Where | Result |
+| --- | --- | --- |
+| 2026-11-30 | Original PR #101, local PostgreSQL | 5 passed; combined regression suite 125 passed |
+| 2026-11-30 | Revised local tests, Python 3.13.17 | 37 passed (5 acceptance + 32 regression), 22.56 s; Ruff clean |
+| 2026-12-01 | Reviewer re-validation (1fb9013, including current main) | 906 backend tests passed, none skipped; 34 acceptance tests passed; 91.95% coverage; all six deliberate mutations detected; Ruff and Alembic clean |
+
+The reviewer identified a missing undecided-interview regression and an ineffective report assertion in the original tests. The revised tests address both; all five revised acceptance tests and 32 regression tests passed locally. The positive flow from an accepted proposal through consultant expert review to the final report, and deployed HU-13 validation, remain Sprint 7 work. The Sprint 5 Beta end-to-end test did not cover HU-13.
+
 ## HU-17 — See the gaps ordered by criticality
 
 Story: as a security officer at the assessed organization, I want to see the gaps ordered by criticality, so that I know where to start when I cannot tackle them all.
