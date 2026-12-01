@@ -7,6 +7,10 @@ import uuid
 import pdfplumber
 import pandas as pd
 from docx import Document
+from docx.oxml.table import CT_Tbl
+from docx.oxml.text.paragraph import CT_P
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 
 from app.api.v1.dependencies import get_db_session
 from app.db.models import EVIDENCE_MAX_BYTES, User
@@ -48,14 +52,30 @@ def extract_text(file_path: str, extension: str) -> str:
                 text = "\f".join(page.extract_text() or "" for page in pdf.pages)
         elif extension == ".docx":
             doc = Document(file_path)
-            for para in doc.paragraphs:
-                text += para.text + "\n"
+            # Walk the document body in order so checklist and policy tables are
+            # searchable alongside ordinary paragraphs. DOCX tables are common in
+            # the Spanish-language source material.
+            parts = []
+            for element in doc.element.body.iterchildren():
+                if isinstance(element, CT_P):
+                    part = Paragraph(element, doc).text
+                elif isinstance(element, CT_Tbl):
+                    table = Table(element, doc)
+                    part = "\n".join(
+                        " | ".join(cell.text for cell in row.cells)
+                        for row in table.rows
+                    )
+                else:
+                    continue
+                if part.strip():
+                    parts.append(part)
+            text = "\n".join(parts)
         elif extension == ".csv":
             df = pd.read_csv(file_path)
-            text = df.to_string()
+            text = df.to_string(index=False)
         elif extension == ".xlsx":
             df = pd.read_excel(file_path, engine="openpyxl")
-            text = df.to_string()
+            text = df.to_string(index=False)
     except Exception as e:
         raise ValueError(f"Extraction failed: {str(e)}")
     

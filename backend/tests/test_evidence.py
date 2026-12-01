@@ -202,3 +202,47 @@ def test_list_returns_only_requested_organization(monkeypatch):
     assert items[0]["original_filename"] == "policy.txt"
     assert items[0]["organization_id"] == TEST_ORG_ID
     assert "extracted_text" not in items[0]
+
+def test_spanish_upload_preserves_text_and_provenance(
+    stored, known_assessment, tmp_path
+):
+    original = (
+        "La autenticaci\u00f3n multifactor protege las cuentas "
+        "de administrador y la contrase\u00f1a."
+    )
+    content = original.encode("utf-8")
+    filename = "pol\u00edtica_de_seguridad.txt"
+
+    response = client.post(
+        URL,
+        data={
+            "organization_id": TEST_ORG_ID,
+            "assessment_id": str(ASSESSMENT_ID),
+        },
+        files={"file": (filename, content, "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert len(stored) == 1
+
+    record = stored[0]
+
+    assert record["organization_id"] == uuid.UUID(TEST_ORG_ID)
+    assert record["assessment_id"] == ASSESSMENT_ID
+    assert record["uploaded_by_user_id"] == USER_ID
+    assert record["original_filename"] == filename
+    assert record["file_extension"] == ".txt"
+    assert record["content_type"] == "text/plain"
+    assert record["size_bytes"] == len(content)
+    assert record["sha256"] == hashlib.sha256(content).hexdigest()
+    assert record["extracted_text"] == original
+
+    saved_file = tmp_path / record["stored_filename"]
+    assert saved_file.read_bytes() == content
+
+    body = response.json()
+    assert body["id"]
+    assert body["assessment_id"] == str(ASSESSMENT_ID)
+    assert body["sha256"] == record["sha256"]
+    assert body["stored_filename"] == record["stored_filename"]
+    assert body["extracted_content_preview"] == original
