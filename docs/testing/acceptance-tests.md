@@ -154,7 +154,7 @@ Recorded runs:
 | --- | --- | --- |
 | 2026-11-30 | Original PR #101, local PostgreSQL | 5 passed; combined regression suite 125 passed |
 | 2026-11-30 | Revised local tests, Python 3.13.17 | 37 passed (5 acceptance + 32 regression), 22.56 s; Ruff clean |
-| 2026-11-30 | Reviewer run against main | 906 backend tests passed, 91.95% coverage; Ruff and Alembic clean |
+| 2026-12-01 | Reviewer re-validation (1fb9013, including current main) | 906 backend tests passed, none skipped; 34 acceptance tests passed; 91.95% coverage; all six deliberate mutations detected; Ruff and Alembic clean |
 
 The reviewer identified a missing undecided-interview regression and an ineffective report assertion in the original tests. The revised tests address both; all five revised acceptance tests and 32 regression tests passed locally. The positive flow from an accepted proposal through consultant expert review to the final report, and deployed HU-13 validation, remain Sprint 7 work. The Sprint 5 Beta end-to-end test did not cover HU-13.
 
