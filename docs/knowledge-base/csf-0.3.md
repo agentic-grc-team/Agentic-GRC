@@ -110,8 +110,10 @@ provisional until Aligo confirms them:
 5. Answers that differ always go to human review. Recording contradictions as such is HU-07.
 
 The combined result is recorded with rule `rule:combined_answers` (version 0.1.0). Its trace lists
-each question's status and reason (`combined_from`), cites the turns of every answer, and its
-confidence is the lowest of the answers. Each question still closes with its own result in the
+each question's status and reason (`combined_from`), cites the turns of every answer and the
+accepted documents about that subcategory, and its confidence is the lowest of the answers. An
+accepted document answer only counts for its own subcategory: it is not cited for, and does not
+send to review, another subcategory of the same question. Each question still closes with its own result in the
 agent's state, so nothing an answer said is lost.
 
 ## 4. Validation and versioning

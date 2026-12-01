@@ -219,27 +219,84 @@ def test_out_of_scope_controls_are_not_combined():
     assert statuses[1].prompt_id == aggregation.RULE_ID
 
 
+DOCUMENT_REF = "document_span:11111111-1111-1111-1111-111111111111#page=3"
+ACCESS_REVIEW_DOCUMENT = DocumentAnswer(
+    proposal_id="11111111-0000-0000-0000-000000000001",
+    state="confirmed",
+    control_code="PR.AA-05",
+    file_name="access-policy.pdf",
+    reference=DOCUMENT_REF,
+    excerpt="Access is reviewed every quarter.",
+    text="Our access-policy.pdf (p. 3) states the review.",
+)
+
+
 def test_the_combined_result_cites_a_document_accepted_for_an_earlier_question():
-    accepted = DocumentAnswer(
-        proposal_id="11111111-0000-0000-0000-000000000001",
-        state="confirmed",
-        control_code="PR.AA-05",
-        file_name="access-policy.pdf",
-        reference="document_span:11111111-1111-1111-1111-111111111111#page=3",
-        excerpt="Access is reviewed every quarter.",
-        text="Our access-policy.pdf (p. 3) states the review.",
-    )
     state, statuses = interview(
         [I(category="no"), I(category="no")],
-        document_answers={"PR.AA-05": [accepted]},
+        document_answers={"PR.AA-05": [ACCESS_REVIEW_DOCUMENT]},
     )
 
-    document_ref = "document_span:11111111-1111-1111-1111-111111111111#page=3"
-    assert [source["ref"] for source in state["answer_sources"]["Q1"]] == ["turn:2", document_ref]
-    combined = statuses[1]
+    recorded = state["answer_sources"]["Q1"]
+    assert [source["ref"] for source in recorded["turns"]] == ["turn:2"]
+    assert recorded["documents"] == [
+        {"control_code": "PR.AA-05", "source": {"type": "document_span", "ref": DOCUMENT_REF,
+                                                "excerpt": "Access is reviewed every quarter."}}
+    ]
+    combined = next(trace for trace in statuses[1:] if trace.prompt_id == aggregation.RULE_ID)
+    assert combined.control_ids == ["PR.AA-05"]
     # The document appears once, although both questions showed it.
-    assert [source.ref for source in combined.sources] == ["turn:2", document_ref, "turn:4"]
+    assert [source.ref for source in combined.sources] == ["turn:2", DOCUMENT_REF, "turn:4"]
     assert combined.requires_human_review is True  # an answer reached with a document is always reviewed
+
+
+def test_a_document_for_one_subcategory_does_not_affect_the_other_one():
+    # Q2 maps to PR.AA-05 and PR.AA-01; the accepted document answer is about PR.AA-05 only.
+    _, statuses = interview(
+        [I(category="no"), I(category="no")],
+        document_answers={"PR.AA-05": [ACCESS_REVIEW_DOCUMENT]},
+    )
+
+    q2 = {tuple(trace.control_ids): trace for trace in statuses[1:]}
+    assert set(q2) == {("PR.AA-05",), ("PR.AA-01",)}
+    assert [source.ref for source in q2[("PR.AA-01",)].sources] == ["turn:4"]
+    assert q2[("PR.AA-01",)].requires_human_review is False
+    assert q2[("PR.AA-01",)].output["requires_human_review"] is False
+    assert q2[("PR.AA-05",)].requires_human_review is True
+
+
+def test_without_earlier_answers_a_document_still_only_counts_for_its_subcategory():
+    _, statuses = interview(
+        [I(category="no")], codes=("Q2",), document_answers={"PR.AA-05": [ACCESS_REVIEW_DOCUMENT]}
+    )
+
+    by_controls = {tuple(trace.control_ids): trace for trace in statuses}
+    assert set(by_controls) == {("PR.AA-05",), ("PR.AA-01",)}
+    assert DOCUMENT_REF in [source.ref for source in by_controls[("PR.AA-05",)].sources]
+    assert by_controls[("PR.AA-05",)].requires_human_review is True
+    assert DOCUMENT_REF not in [source.ref for source in by_controls[("PR.AA-01",)].sources]
+    assert by_controls[("PR.AA-01",)].requires_human_review is False
+    # Both results rest on the same answer and rule.
+    assert {trace.prompt_id for trace in statuses} == {"rule:no"}
+
+
+def test_an_earlier_document_about_another_subcategory_is_not_cited_in_a_combination():
+    # Q2 (PR.AA-05, PR.AA-01) is answered with a document for PR.AA-05; Q3 maps to PR.AA-05 only,
+    # and Q2's document is about PR.AA-05, so it is cited there. A document for PR.AA-01 is not.
+    other = ACCESS_REVIEW_DOCUMENT.model_copy(
+        update={"proposal_id": "11111111-0000-0000-0000-000000000002", "control_code": "PR.AA-01",
+                "reference": "document_span:22222222-2222-2222-2222-222222222222"}
+    )
+    _, statuses = interview(
+        [I(category="no"), I(category="no")],
+        codes=("Q2", "Q3"),
+        document_answers={"PR.AA-01": [other]},
+    )
+
+    combined = next(trace for trace in statuses if trace.prompt_id == aggregation.RULE_ID)
+    assert combined.control_ids == ["PR.AA-05"]
+    assert [source.ref for source in combined.sources] == ["turn:2", "turn:4"]
+    assert combined.requires_human_review is False
 
 
 def test_an_answer_closed_before_its_sources_were_recorded_still_cites_its_turns():
@@ -249,8 +306,11 @@ def test_an_answer_closed_before_its_sources_were_recorded_still_cites_its_turns
     state = run_scripted(nodes, initial_state("org", "a1", ["Q1"]), ["No"])
     # A checkpoint from before this change has results but no answer_sources.
     state.pop("answer_sources")
+    state["results"]["Q1"]["requires_human_review"] = True
     state["question_codes"] = ["Q1", "Q2"]
     state = run_scripted(nodes, state, ["No"])
 
     (combined,) = [trace for trace in tracer.records if trace.prompt_id == aggregation.RULE_ID]
     assert [source.ref for source in combined.sources] == ["turn:2", "turn:4"]
+    # Its review flag is still taken into account.
+    assert combined.requires_human_review is True
