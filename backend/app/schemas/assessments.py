@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validat
 from app.services.assessment_scope import KB_SCOPES
 from app.services.assessment_status import accepts_interviews
 
-DEFAULT_KB_VERSION = "demo-0.2"   # the agent's provisional KB (app/agent/data/kb_demo.yaml) until E0-03
+# The version a new assessment gets when none is chosen. csf-0.3 becomes the default once the PO decides.
+DEFAULT_KB_VERSION = "demo-0.2"
 
 AssessmentStatus = Literal["draft", "in_progress", "awaiting_review", "completed"]
 
@@ -98,3 +99,14 @@ class AssessmentScopeRead(BaseModel):
     assessment: AssessmentRead
     control_count: int
     functions: list[ScopeFunctionRead]
+
+
+class KnowledgeBaseOption(BaseModel):
+    """A knowledge-base version an assessment can be started with (AGRC-172)."""
+
+    kb_version: str
+    title: str
+    is_default: bool
+    is_provisional: bool  # its question-to-subcategory mappings are not all confirmed by the client
+    question_count: int
+    control_count: int  # controls in scope of an assessment started with this version

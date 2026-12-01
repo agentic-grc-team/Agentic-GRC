@@ -2,6 +2,7 @@
 # interview shows a transition between questions. CSF mappings are drafts to be
 # replaced by the real KB (E0-03) and validated by Aligo.
 kb_version: demo-0.2
+title: "Demo: identity and access"
 is_provisional: true
 language_code: en
 questions:

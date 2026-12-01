@@ -31,7 +31,7 @@ A match only says that a passage is about a control. It never says the control i
 - **Match.** A passage matches a control only when it is about the control itself: it has a core term of its own, or a supporting term under a heading that has a core term. A heading never makes a match on its own (a date under an `MFA` heading is not MFA evidence), and supporting terms alone (`employee`, `quarterly`, `administrator`) never make a match either.
 - **Confidence.** One core term gives 0.55; each further core term or supporting term (up to three) adds 0.1, capped at 0.95. It is a ranking signal, not a calibrated probability. For HU-13 we suggest a threshold of **0.65**, a core term plus one more signal, rather than 0.6.
 - **Limits per file.** At most three passages per file and control, most confident first.
-- **Controls without terms.** An in-scope control without terms gets no match and is listed in `controls_without_terms`, so "no terms yet" is never read as "no relevant passage". Today only the demo controls PR.AA-01, PR.AA-03 and PR.AA-05 have terms; a test checks that every control in the knowledge-base scope has them.
+- **Controls without terms.** An in-scope control without terms gets no match and is listed in `controls_without_terms`, so "no terms yet" is never read as "no relevant passage". Today only the demo controls PR.AA-01, PR.AA-03 and PR.AA-05 have terms; a test checks that every control in a knowledge-base scope has them or is listed in `CONTROLS_AWAITING_TERMS` (`app/services/assessment_scope.py`), which holds the 19 controls csf-0.3 adds.
 
 ## The match contract (answers D1 in the HU-13 design)
 
