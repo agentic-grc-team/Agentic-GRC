@@ -88,6 +88,19 @@ def warm_up_model() -> int:
     return 1
 
 
+def import_csf() -> int:
+    from app.services.framework_catalog import import_csf_core
+
+    with Session(get_engine()) as session:
+        with session.begin():
+            result = import_csf_core(session)
+    print(
+        "NIST CSF 2.0 Core imported: "
+        f"{result.created} created, {result.updated} updated, {result.unchanged} unchanged."
+    )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Manage Agentic GRC platform profiles.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -105,6 +118,10 @@ def main() -> int:
         "warm-up-model",
         help="Pre-load the configured Ollama model into memory before an interview.",
     )
+    subparsers.add_parser(
+        "import-csf",
+        help="Load the NIST CSF 2.0 Core (functions, categories, 106 subcategories) into framework_elements.",
+    )
     args = parser.parse_args()
     if args.command == "bootstrap-admin":
         return bootstrap_platform_admin(args.user_id, args.email)
@@ -116,6 +133,8 @@ def main() -> int:
         return 0
     if args.command == "warm-up-model":
         return warm_up_model()
+    if args.command == "import-csf":
+        return import_csf()
     return 2
 
 
