@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../api/client.js";
 import { listAssessments } from "../assessments/api.js";
-import { listOrganizations } from "../organizations/api.js";
+import { listOrganizations, uploadEvidence } from "../organizations/api.js";
 import {
   decideAnswerProposal,
   generateAnswerProposals,
@@ -24,7 +24,7 @@ vi.mock("./api.js", () => ({
   decideAnswerProposal: vi.fn(),
 }));
 vi.mock("../assessments/api.js", () => ({ listAssessments: vi.fn() }));
-vi.mock("../organizations/api.js", () => ({ listOrganizations: vi.fn() }));
+vi.mock("../organizations/api.js", () => ({ listOrganizations: vi.fn(), uploadEvidence: vi.fn() }));
 
 const organizations = [{ id: "org-1", name: "Acme Corp" }];
 const assessments = [
@@ -159,6 +159,7 @@ describe("InterviewWorkspace", () => {
     getInterview.mockResolvedValue(interview());
     getKickoffStatus.mockResolvedValue(null);
     submitInterviewTurn.mockResolvedValue(receipt());
+    uploadEvidence.mockResolvedValue({ info: "File uploaded and parsed successfully." });
     generateAnswerProposals.mockResolvedValue([]);
     decideAnswerProposal.mockImplementation(async (_org, _assessment, _proposalId, decision) =>
       proposal({
@@ -251,6 +252,35 @@ describe("InterviewWorkspace", () => {
     expect(log).toHaveTextContent("Alex ExampleWe use MFA.");
     const upload = screen.getByRole("button", { name: /Drag and drop a file here/ });
     expect(upload).toHaveAccessibleDescription(/policy requiring MFA for administrator accounts/);
+  });
+
+  it("celebrates a processed evidence upload until the participant starts typing", async () => {
+    openInterview.mockResolvedValue(
+      interview({
+        turns: [turn({ turn_type: "evidence_request", evidence_control_code: "PR.AA-03" })],
+      }),
+    );
+    const { container } = renderWorkspace({ initialAssessmentId: "assessment-1" });
+    await openSelectedInterview();
+
+    fireEvent.change(container.querySelector('input[type="file"]'), {
+      target: { files: [new File(["synthetic"], "mfa.txt", { type: "text/plain" })] },
+    });
+
+    expect(await screen.findByText("File uploaded and parsed successfully.")).toBeInTheDocument();
+    expect(container.querySelector(".interview-avatar-figure")).toHaveClass(
+      "interview-avatar-success",
+    );
+
+    fireEvent.change(answerBox(), { target: { value: "Here is our MFA policy." } });
+    expect(container.querySelector(".interview-avatar-figure")).toHaveClass(
+      "interview-avatar-typing",
+    );
+
+    fireEvent.blur(answerBox());
+    expect(container.querySelector(".interview-avatar-figure")).toHaveClass(
+      "interview-avatar-idle",
+    );
   });
 
   it("does not allow starting an interview for a completed assessment", async () => {
@@ -437,6 +467,9 @@ describe("InterviewWorkspace", () => {
     sendAnswer("We use Okta with MFA.");
 
     expect(await screen.findByText(/The interview is complete/)).toBeInTheDocument();
+    expect(document.querySelector(".interview-avatar-figure")).toHaveClass(
+      "interview-avatar-completed",
+    );
     expect(screen.queryByLabelText("Your answer")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Change assessment" }));
     expect(screen.getByRole("button", { name: "View interview" })).toBeEnabled();
