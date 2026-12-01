@@ -341,6 +341,8 @@ export default function ReportWorkspace({
         signing_available: true,
         can_finalize: current?.can_finalize ?? true,
         latest,
+        active: latest,
+        is_outdated: false,
       }));
       setDownloadStatus(`Report version ${latest.version_no} was finalized and signed.`);
     } catch (error) {
@@ -351,10 +353,10 @@ export default function ReportWorkspace({
   }
 
   async function handleRevoke() {
-    const latest = signatureState?.latest;
-    if (!selectedOrgId || !selectedAssessmentId || !latest || isFinalizing || isDownloading) return;
+    const active = signatureState?.active;
+    if (!selectedOrgId || !selectedAssessmentId || !active || isFinalizing || isDownloading) return;
     const reason = window.prompt(
-      "Why should this report signature be revoked? The signed PDF will remain preserved.",
+      `Why should the signature of report version ${active.version_no} be revoked? The signed PDF will remain preserved.`,
     );
     if (!reason?.trim()) return;
     setIsFinalizing(true);
@@ -365,12 +367,18 @@ export default function ReportWorkspace({
       const revoked = await revokeReportSignature(
         selectedOrgId,
         selectedAssessmentId,
-        latest.report_id,
+        active.report_id,
         reason.trim(),
         tokenRef.current,
       );
       if (!isMountedRef.current) return;
-      setSignatureState((current) => ({ ...current, latest: revoked }));
+      const refreshed = await getReportSignatureState(
+        selectedOrgId,
+        selectedAssessmentId,
+        tokenRef.current,
+      );
+      if (!isMountedRef.current) return;
+      setSignatureState(refreshed);
       setDownloadStatus(`Report version ${revoked.version_no} signature was revoked.`);
     } catch (error) {
       if (isMountedRef.current) setSignatureError(describeReportError(error));
@@ -564,8 +572,29 @@ export default function ReportWorkspace({
             </div>
           </div>
 
+          {signatureState?.is_outdated && (
+            <p role="alert" className="report-notice">
+              The signed report is out of date. The preview contains changes that are not included
+              in the signed PDF.
+              {signatureState.can_finalize
+                ? " Finalize a new version to include the latest assessment results."
+                : " An administrator or consultant must finalize a new version."}
+            </p>
+          )}
+
+          {signatureState?.latest?.status === "revoked" && (
+            <p className="report-notice">
+              {signatureState.active
+                ? `PDF download uses active signed version ${signatureState.active.version_no}.`
+                : "No active signature remains. PDF download uses the current unsigned report."}
+            </p>
+          )}
+
           {signatureState?.latest ? (
-            <section className="report-signature-card" aria-label="Digital signature">
+            <section
+              className={`report-signature-card${signatureState.latest.status === "revoked" ? " is-revoked" : ""}`}
+              aria-label="Digital signature"
+            >
               <div>
                 <p className="eyebrow">
                   {signatureState.latest.status === "revoked"
@@ -580,6 +609,29 @@ export default function ReportWorkspace({
                 <p className="report-signature-fingerprint">
                   SHA-256: {signatureState.latest.fingerprint}
                 </p>
+                <p>
+                  <a
+                    href={signatureState.latest.verification_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="report-verification-link"
+                  >
+                    Verify signature (v{signatureState.latest.version_no}) &#8599;
+                  </a>
+                </p>
+                {signatureState.active &&
+                  signatureState.active.report_id !== signatureState.latest.report_id && (
+                    <p>
+                      <a
+                        href={signatureState.active.verification_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="report-verification-link"
+                      >
+                        Verify active signature (v{signatureState.active.version_no}) &#8599;
+                      </a>
+                    </p>
+                  )}
                 {signatureState.latest.status === "revoked" && (
                   <p className="report-signature-revoked">
                     Revoked: {signatureState.latest.revocation_reason}
@@ -588,14 +640,14 @@ export default function ReportWorkspace({
               </div>
               {signatureState.can_finalize && (
                 <div className="report-signature-actions">
-                  {signatureState.latest.status !== "revoked" && (
+                  {signatureState.active && (
                     <button
-                      className="text-button"
+                      className="report-revoke-button"
                       type="button"
                       onClick={handleRevoke}
                       disabled={isFinalizing || isDownloading}
                     >
-                      Revoke signature
+                      Revoke signature (v{signatureState.active.version_no})
                     </button>
                   )}
                   <button

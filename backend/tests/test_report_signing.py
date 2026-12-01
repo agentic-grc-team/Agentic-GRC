@@ -101,7 +101,9 @@ def test_ed25519_signature_accepts_exact_pdf_and_rejects_modified_bytes():
         True,
         digest,
     )
-    modified_valid, modified_digest = verify_pdf_signature(pdf_bytes + b" changed", signature, key.public_key_bytes)
+    modified_valid, modified_digest = verify_pdf_signature(
+        pdf_bytes + b" changed", signature, key.public_key_bytes
+    )
     assert modified_valid is False
     assert modified_digest != digest
 
@@ -113,7 +115,9 @@ def test_signing_key_rejects_invalid_configuration():
 
 def test_content_snapshot_is_stable_when_only_generation_time_changes():
     _, first_canonical, first_digest = canonical_snapshot(_report_view(FIXED_DT))
-    _, second_canonical, second_digest = canonical_snapshot(_report_view(FIXED_DT + timedelta(minutes=5)))
+    _, second_canonical, second_digest = canonical_snapshot(
+        _report_view(FIXED_DT + timedelta(minutes=5))
+    )
 
     assert first_canonical == second_canonical
     assert first_digest == second_digest
@@ -137,6 +141,19 @@ def test_signed_pdf_contains_visible_verification_block_and_qr():
     assert "Finalized by: consultant@example.com" in text
     assert f"Verification ID: {REPORT_ID}" in text
     assert "Any modification made after signing invalidates this signature." in text
+    assert "Verify this report" in text
+
+    with pdfplumber.open(BytesIO(pdf_bytes)) as pdf:
+        links = [link for page in pdf.pages for link in page.hyperlinks]
+    assert any(link["uri"] == stamp.verification_url for link in links)
+
+    key = load_signing_key(SecretStr(_encoded_private_key()))
+    assert key is not None
+    digest, signature = sign_pdf_digest(pdf_bytes, key)
+    assert verify_pdf_signature(pdf_bytes, signature, key.public_key_bytes) == (
+        True,
+        digest,
+    )
 
 
 def test_fingerprint_is_grouped_for_human_comparison():

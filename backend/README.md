@@ -58,7 +58,7 @@ FastAPI validates each bearer token with Supabase Auth's user endpoint and uses 
 
 - PostgreSQL: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`.
 - Supabase Auth: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY`. The publishable key may also be the project's legacy anon key. The secret key (or legacy service-role key) is server-only and must never be put in a `VITE_*` variable or committed.
-- Invitation links: `APP_BASE_URL`.
+- Invitation links and report verification QR codes: `APP_BASE_URL`, including the deployment path.
 - Outbound organization email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_STARTTLS`, and `SMTP_TIMEOUT_SECONDS`.
 - Runtime mode: `APP_ENVIRONMENT`.
 - Demo report: `ALLOW_DEMO_REPORT` (default false; refused in production).

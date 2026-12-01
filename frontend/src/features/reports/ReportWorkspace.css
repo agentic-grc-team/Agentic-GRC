@@ -378,3 +378,64 @@
     flex-direction: column;
   }
 }
+
+.report-verification-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.9;
+  transition: opacity 150ms ease;
+}
+
+.report-verification-link:hover {
+  opacity: 1;
+}
+
+.report-verification-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.report-revoke-button {
+  padding: 12px 18px;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.report-revoke-button:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: #f87171;
+}
+
+.report-revoke-button:focus-visible {
+  outline: 2px solid #f87171;
+  outline-offset: 3px;
+}
+
+.report-revoke-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.report-signature-card.is-revoked {
+  background: rgba(127, 29, 29, 0.15);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.report-signature-card.is-revoked .eyebrow {
+  color: #fca5a5;
+}

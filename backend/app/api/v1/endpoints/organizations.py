@@ -28,6 +28,7 @@ from app.schemas.organizations import (
 )
 from app.security.auth import get_current_user
 from app.security.invitations import create_invitation_token
+from app.security.membership import active_membership
 from app.services.email import EmailDeliveryError, send_invitation_email
 
 
@@ -40,13 +41,7 @@ def _normalized(value: str) -> str:
 
 
 def _active_membership(db: Session, organization_id: UUID, user_id: UUID) -> OrganizationMembership | None:
-    return db.scalar(
-        select(OrganizationMembership).where(
-            OrganizationMembership.organization_id == organization_id,
-            OrganizationMembership.user_id == user_id,
-            OrganizationMembership.status == "active",
-        )
-    )
+    return active_membership(db, organization_id, user_id)
 
 
 def _is_organization_administrator(db: Session, user: User) -> bool:

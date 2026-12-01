@@ -360,6 +360,10 @@ describe("ReportWorkspace", () => {
     expect(finalizeReport).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
     expect(await screen.findByRole("heading", { name: "Report version 1" })).toBeInTheDocument();
     expect(screen.getByText("SHA-256: AA:BB:CC")).toBeInTheDocument();
+    const verificationLink = screen.getByRole("link", { name: /Verify signature/ });
+    expect(verificationLink).toHaveAttribute("href", "http://localhost:5173/verify-report/id");
+    expect(verificationLink).toHaveAttribute("target", "_blank");
+    expect(verificationLink).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Report version 1 was finalized and signed.",
     );
@@ -372,6 +376,142 @@ describe("ReportWorkspace", () => {
     expect(
       screen.queryByText("Report version 1 was finalized and signed."),
     ).not.toBeInTheDocument();
+  });
+
+  function signedVersion(version, status = "active") {
+    return {
+      report_id: `report-${version}`,
+      version_no: version,
+      status,
+      finalized_by: "consultant@example.com",
+      signed_at: "2026-11-27T20:00:00Z",
+      fingerprint: "AA:BB:CC",
+      key_id: "key-1",
+      verification_url: `http://localhost:5173/verify-report/report-${version}`,
+      revocation_reason: status === "revoked" ? "Test revocation" : null,
+    };
+  }
+
+  function mockCompletedReport() {
+    getReportPreview.mockResolvedValue({
+      ...mockReportView,
+      is_demo_data: false,
+      assessment: { ...mockReportView.assessment, status: "completed" },
+    });
+  }
+
+  it("warns when the active signed report is out of date", async () => {
+    mockCompletedReport();
+    const active = signedVersion(1);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: active,
+      active,
+      is_outdated: true,
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    expect(await screen.findByText(/The signed report is out of date/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign new version" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revoke signature (v1)" })).toBeInTheDocument();
+  });
+
+  it("revokes the older active signature when the latest version is revoked", async () => {
+    mockCompletedReport();
+    const latest = signedVersion(2, "revoked");
+    const active = signedVersion(1);
+
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest,
+      active,
+      is_outdated: true,
+    });
+
+    revokeReportSignature.mockResolvedValue(signedVersion(1, "revoked"));
+    vi.spyOn(window, "prompt").mockReturnValue("Revoke older version");
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    expect(
+      await screen.findByText("PDF download uses active signed version 1."),
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: /Verify signature.*v2/ })).toHaveAttribute(
+      "href",
+      latest.verification_url,
+    );
+    expect(screen.getByRole("link", { name: /Verify active signature.*v1/ })).toHaveAttribute(
+      "href",
+      active.verification_url,
+    );
+
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest,
+      active: null,
+      is_outdated: false,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke signature (v1)" }));
+
+    expect(revokeReportSignature).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      "report-1",
+      "Revoke older version",
+      "test-token",
+    );
+
+    expect(await screen.findByText(/No active signature remains/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Report version 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Verify active signature/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Verify signature.*v2/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Revoke signature/ })).not.toBeInTheDocument();
+  });
+
+  it("shows unsigned PDF fallback when no active signature remains", async () => {
+    mockCompletedReport();
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: signedVersion(1, "revoked"),
+      active: null,
+      is_outdated: false,
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    expect(await screen.findByText(/No active signature remains/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Revoke signature/ })).not.toBeInTheDocument();
+  });
+
+  it("shows signature freshness without signing or revocation actions for read-only users", async () => {
+    mockCompletedReport();
+    const active = signedVersion(1);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: false,
+      latest: active,
+      active,
+      is_outdated: true,
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    expect(await screen.findByText(/The signed report is out of date/)).toBeInTheDocument();
+    expect(screen.getByText(/An administrator or consultant must finalize/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Verify signature.*v1/ })).toHaveAttribute(
+      "href",
+      active.verification_url,
+    );
+    expect(screen.queryByRole("button", { name: "Sign new version" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Revoke signature/ })).not.toBeInTheDocument();
   });
 
   it("shows the gap list that comes with the preview, without a separate request", async () => {

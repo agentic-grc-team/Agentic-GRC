@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db_session
 from app.api.v1.report_access import load_report_input
-from app.api.v1.endpoints.organizations import _active_membership
+from app.security.membership import active_membership
 from app.core.config import Settings, get_settings
 from app.db.models import SignedReport, User
 from app.schemas.gaps import ReportPreview
@@ -26,13 +26,20 @@ from app.services.reports.comparison import build_comparison, list_comparison_ca
 from app.services.reports.pdf import render_report_pdf
 from app.services.reports.source import ReportDataSource, get_report_source
 from app.services.report_signing import (
+    canonical_snapshot,
     finalize_signed_report,
+    latest_active_signed_report,
     latest_signed_report,
     load_signing_key,
     signed_report_summary,
 )
 
 router = APIRouter(prefix="/organizations", tags=["reports"])
+
+
+def get_signed_report_lookup():
+    return latest_active_signed_report
+
 
 COMPARE_WITH_QUERY = Query(
     default=None,
@@ -57,7 +64,9 @@ def _comparison_for(
     """
     candidate_ids = {
         candidate.id
-        for candidate in list_comparison_candidates(db, organization_id, current.assessment.id)
+        for candidate in list_comparison_candidates(
+            db, organization_id, current.assessment.id
+        )
     }
     if previous_id not in candidate_ids:
         raise HTTPException(
@@ -84,7 +93,9 @@ def get_report_view_endpoint(
     view = build_report_view(data, generated_at)
     # The preview carries the gap list (HU-17) built from this same view, so the page never shows a
     # gap list and a report that disagree.
-    return ReportPreview(**view.model_dump(), gap_list=build_gap_list(data, generated_at, view=view))
+    return ReportPreview(
+        **view.model_dump(), gap_list=build_gap_list(data, generated_at, view=view)
+    )
 
 
 @router.get(
@@ -98,11 +109,14 @@ def get_report_pdf_endpoint(
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     compare_with: UUID | None = COMPARE_WITH_QUERY,
+    signed_report_lookup=Depends(get_signed_report_lookup),
 ) -> Response:
     data = load_report_input(organization_id, assessment_id, user, db, source)
-    # Some isolated report-rendering tests provide no database session. Production always
-    # supplies a SQLAlchemy Session, in which case a finalized immutable PDF takes precedence.
-    signed = latest_signed_report(db, organization_id, assessment_id) if hasattr(db, "scalar") else None
+    signed = (
+        signed_report_lookup(db, organization_id, assessment_id)
+        if compare_with is None
+        else None
+    )
     if signed is not None and compare_with is None:
         return Response(
             content=signed.pdf_bytes,
@@ -116,13 +130,17 @@ def get_report_pdf_endpoint(
     generated_at = datetime.now(timezone.utc)
     view = build_report_view(data, generated_at)
     comparison = (
-        _comparison_for(organization_id, view, compare_with, user, db, source, generated_at)
+        _comparison_for(
+            organization_id, view, compare_with, user, db, source, generated_at
+        )
         if compare_with is not None
         else None
     )
     pdf_bytes = render_report_pdf(view, comparison=comparison)
 
-    headers = {"Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'}
+    headers = {
+        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'
+    }
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -146,13 +164,17 @@ def get_report_json_endpoint(
     generated_at = datetime.now(timezone.utc)
     view = build_report_view(data, generated_at)
     comparison = (
-        _comparison_for(organization_id, view, compare_with, user, db, source, generated_at)
+        _comparison_for(
+            organization_id, view, compare_with, user, db, source, generated_at
+        )
         if compare_with is not None
         else None
     )
     export = ReportExport(report=view, comparison=comparison)
 
-    headers = {"Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.json"'}
+    headers = {
+        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.json"'
+    }
     return Response(
         content=export.model_dump_json(indent=2),
         media_type="application/json",
@@ -187,7 +209,9 @@ def get_comparison_candidates_endpoint(
 def get_comparison_endpoint(
     organization_id: UUID,
     assessment_id: UUID,
-    previous: UUID = Query(description="Id of an earlier completed assessment to compare with."),
+    previous: UUID = Query(
+        description="Id of an earlier completed assessment to compare with."
+    ),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
@@ -195,14 +219,16 @@ def get_comparison_endpoint(
     data = load_report_input(organization_id, assessment_id, user, db, source)
     generated_at = datetime.now(timezone.utc)
     view = build_report_view(data, generated_at)
-    return _comparison_for(organization_id, view, previous, user, db, source, generated_at)
+    return _comparison_for(
+        organization_id, view, previous, user, db, source, generated_at
+    )
 
 
 def _can_finalize_report(db: Session, organization_id: UUID, user: User) -> bool:
     if getattr(user, "is_platform_admin", False):
         return True
-    membership = _active_membership(db, organization_id, user.id)
-    return membership is not None and membership.role == "consultant"
+    membership = active_membership(db, organization_id, user.id)
+    return membership is not None and membership.role in ("administrator", "consultant")
 
 
 @router.get(
@@ -219,8 +245,13 @@ def get_report_signature_state_endpoint(
 ) -> SignedReportState:
     data = load_report_input(organization_id, assessment_id, user, db, source)
     latest = latest_signed_report(db, organization_id, assessment_id)
+    active = latest_active_signed_report(db, organization_id, assessment_id)
+    view = build_report_view(data, datetime.now(timezone.utc))
+    _, _, current_digest = canonical_snapshot(view)
     try:
-        signing_available = load_signing_key(settings.report_signing_private_key) is not None
+        signing_available = (
+            load_signing_key(settings.report_signing_private_key) is not None
+        )
     except ValueError:
         signing_available = False
     return SignedReportState(
@@ -232,6 +263,8 @@ def get_report_signature_state_endpoint(
             and _can_finalize_report(db, organization_id, user)
         ),
         latest=signed_report_summary(latest) if latest is not None else None,
+        active=signed_report_summary(active) if active is not None else None,
+        is_outdated=(active is not None and active.snapshot_sha256 != current_digest),
     )
 
 
@@ -252,7 +285,7 @@ def finalize_report_endpoint(
     if not _can_finalize_report(db, organization_id, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="An active consultant membership is required to finalize a report.",
+            detail="An active administrator or consultant membership is required to finalize a report.",
         )
     if data.is_demo_data:
         raise HTTPException(
@@ -266,10 +299,14 @@ def finalize_report_endpoint(
         db.refresh(signed)
     except LookupError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
     except ValueError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
     return signed_report_summary(signed)
 
 
@@ -290,10 +327,14 @@ def revoke_report_signature_endpoint(
     if not _can_finalize_report(db, organization_id, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="An active consultant membership is required to revoke a report signature.",
+            detail="An active administrator or consultant membership is required to revoke a report signature.",
         )
     signed = db.get(SignedReport, report_id)
-    if signed is None or signed.organization_id != organization_id or signed.assessment_id != assessment_id:
+    if (
+        signed is None
+        or signed.organization_id != organization_id
+        or signed.assessment_id != assessment_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Signed report not found.",

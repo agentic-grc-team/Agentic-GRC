@@ -25,10 +25,14 @@ def upgrade() -> None:
         sa.Column("organization_id", sa.Uuid(), nullable=False),
         sa.Column("assessment_id", sa.Uuid(), nullable=False),
         sa.Column("version_no", sa.Integer(), nullable=False),
-        sa.Column("status", sa.String(length=16), server_default="active", nullable=False),
+        sa.Column(
+            "status", sa.String(length=16), server_default="active", nullable=False
+        ),
         sa.Column("finalized_by_user_id", sa.Uuid(), nullable=True),
         sa.Column("finalized_by_email", sa.String(length=320), nullable=False),
-        sa.Column("report_snapshot", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column(
+            "report_snapshot", postgresql.JSONB(astext_type=sa.Text()), nullable=False
+        ),
         sa.Column("snapshot_sha256", sa.String(length=64), nullable=False),
         sa.Column("pdf_bytes", sa.LargeBinary(), nullable=False),
         sa.Column("pdf_sha256", sa.String(length=64), nullable=False),
@@ -44,12 +48,16 @@ def upgrade() -> None:
         ),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("revocation_reason", sa.Text(), nullable=True),
-        sa.CheckConstraint("version_no >= 1", name=op.f("ck_signed_reports_version_positive")),
+        sa.CheckConstraint(
+            "version_no >= 1", name=op.f("ck_signed_reports_version_positive")
+        ),
         sa.CheckConstraint(
             "status IN ('active', 'revoked')",
             name=op.f("ck_signed_reports_status_allowed"),
         ),
-        sa.CheckConstraint("length(pdf_sha256) = 64", name=op.f("ck_signed_reports_pdf_sha256_length")),
+        sa.CheckConstraint(
+            "length(pdf_sha256) = 64", name=op.f("ck_signed_reports_pdf_sha256_length")
+        ),
         sa.CheckConstraint(
             "length(snapshot_sha256) = 64",
             name=op.f("ck_signed_reports_snapshot_sha256_length"),
@@ -77,7 +85,9 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_signed_reports")),
-        sa.UniqueConstraint("assessment_id", "version_no", name="uq_signed_reports_assessment_version"),
+        sa.UniqueConstraint(
+            "assessment_id", "version_no", name="uq_signed_reports_assessment_version"
+        ),
         sa.UniqueConstraint(
             "organization_id",
             "assessment_id",
@@ -91,6 +101,8 @@ def upgrade() -> None:
         ["assessment_id", "signed_at"],
         unique=False,
     )
+
+    op.execute("ALTER TABLE public.signed_reports ENABLE ROW LEVEL SECURITY")
 
 
 def downgrade() -> None:

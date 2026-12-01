@@ -43,7 +43,9 @@ def load_signing_key(value: SecretStr | str | None) -> SigningKey | None:
         raw = base64.b64decode(encoded.strip(), validate=True)
         private_key = Ed25519PrivateKey.from_private_bytes(raw)
     except (ValueError, TypeError) as exc:
-        raise ValueError("REPORT_SIGNING_PRIVATE_KEY must be a base64-encoded raw Ed25519 key.") from exc
+        raise ValueError(
+            "REPORT_SIGNING_PRIVATE_KEY must be a base64-encoded raw Ed25519 key."
+        ) from exc
     public_bytes = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.Raw,
         format=serialization.PublicFormat.Raw,
@@ -59,7 +61,9 @@ def canonical_snapshot(view: ReportView) -> tuple[dict, bytes, str]:
     snapshot = ReportExport(report=view).model_dump(mode="json")
     content_snapshot = json.loads(json.dumps(snapshot))
     content_snapshot["report"].pop("generated_at", None)
-    canonical = json.dumps(content_snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    canonical = json.dumps(
+        content_snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
     return snapshot, canonical, hashlib.sha256(canonical).hexdigest()
 
 
@@ -72,17 +76,23 @@ def sign_pdf_digest(pdf_bytes: bytes, key: SigningKey) -> tuple[str, bytes]:
     return digest, key.private_key.sign(bytes.fromhex(digest))
 
 
-def verify_pdf_signature(pdf_bytes: bytes, signature: bytes, public_key_bytes: bytes) -> tuple[bool, str]:
+def verify_pdf_signature(
+    pdf_bytes: bytes, signature: bytes, public_key_bytes: bytes
+) -> tuple[bool, str]:
     digest = pdf_sha256(pdf_bytes)
     try:
-        Ed25519PublicKey.from_public_bytes(public_key_bytes).verify(signature, bytes.fromhex(digest))
+        Ed25519PublicKey.from_public_bytes(public_key_bytes).verify(
+            signature, bytes.fromhex(digest)
+        )
     except (InvalidSignature, ValueError):
         return False, digest
     return True, digest
 
 
 def format_fingerprint(value: str) -> str:
-    return " ".join(value[index : index + 4].upper() for index in range(0, len(value), 4))
+    return " ".join(
+        value[index : index + 4].upper() for index in range(0, len(value), 4)
+    )
 
 
 def signed_report_summary(report: SignedReport) -> SignedReportSummary:
@@ -102,12 +112,29 @@ def signed_report_summary(report: SignedReport) -> SignedReportSummary:
     )
 
 
-def latest_signed_report(db: Session, organization_id: UUID, assessment_id: UUID) -> SignedReport | None:
+def latest_signed_report(
+    db: Session, organization_id: UUID, assessment_id: UUID
+) -> SignedReport | None:
     return db.scalar(
         select(SignedReport)
         .where(
             SignedReport.organization_id == organization_id,
             SignedReport.assessment_id == assessment_id,
+        )
+        .order_by(SignedReport.version_no.desc())
+        .limit(1)
+    )
+
+
+def latest_active_signed_report(
+    db: Session, organization_id: UUID, assessment_id: UUID
+) -> SignedReport | None:
+    return db.scalar(
+        select(SignedReport)
+        .where(
+            SignedReport.organization_id == organization_id,
+            SignedReport.assessment_id == assessment_id,
+            SignedReport.status == "active",
         )
         .order_by(SignedReport.version_no.desc())
         .limit(1)
@@ -137,7 +164,12 @@ def finalize_signed_report(
         raise ValueError("Only completed assessments can be finalized and signed.")
 
     version_no = (
-        db.scalar(select(func.max(SignedReport.version_no)).where(SignedReport.assessment_id == assessment.id)) or 0
+        db.scalar(
+            select(func.max(SignedReport.version_no)).where(
+                SignedReport.assessment_id == assessment.id
+            )
+        )
+        or 0
     ) + 1
     report_id = uuid4()
     signed_at = datetime.now(timezone.utc)
@@ -152,8 +184,14 @@ def finalize_signed_report(
     )
     snapshot, _, snapshot_digest = canonical_snapshot(view)
     previous = latest_signed_report(db, view.organization.id, view.assessment.id)
-    if previous is not None and previous.snapshot_sha256 == snapshot_digest:
-        raise ValueError("The report content already matches the latest signed version.")
+    if (
+        previous is not None
+        and previous.status == "active"
+        and previous.snapshot_sha256 == snapshot_digest
+    ):
+        raise ValueError(
+            "The report content already matches the latest signed version."
+        )
     pdf_bytes = render_report_pdf(view, signature_stamp=stamp)
     pdf_digest, signature = sign_pdf_digest(pdf_bytes, key)
     record = SignedReport(
