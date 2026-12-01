@@ -94,7 +94,9 @@ export default function ReportVerification({ reportId }) {
               <span className="verification-upload-button" aria-hidden="true">
                 {isChecking ? "Verifying…" : "Select PDF file"}
               </span>
-              <span className="verification-upload-hint" aria-hidden="true">PDF · Maximum 25 MB</span>
+              <span className="verification-upload-hint" aria-hidden="true">
+                PDF · Maximum 25 MB
+              </span>
               <input
                 aria-label="Choose the PDF to verify"
                 type="file"

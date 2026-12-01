@@ -363,10 +363,15 @@ describe("ReportWorkspace", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Report version 1 was finalized and signed.",
     );
-    finalizeReport.mockRejectedValueOnce({ status: 409, message: "The report content already matches the latest signed version." });
+    finalizeReport.mockRejectedValueOnce({
+      status: 409,
+      message: "The report content already matches the latest signed version.",
+    });
     fireEvent.click(screen.getByRole("button", { name: "Sign new version" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByText("Report version 1 was finalized and signed.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Report version 1 was finalized and signed."),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the gap list that comes with the preview, without a separate request", async () => {
