@@ -4,6 +4,7 @@ from app.api.v1.endpoints import (
     answer_proposals,
     assessments,
     auth,
+    contradictions,
     evidence,
     evidence_items,
     expert_reviews,
@@ -40,3 +41,4 @@ api_router.include_router(passage_matches.router)
 api_router.include_router(answer_proposals.router)
 api_router.include_router(tenant_snapshots.router)
 api_router.include_router(evidence_items.router)
+api_router.include_router(contradictions.router)
