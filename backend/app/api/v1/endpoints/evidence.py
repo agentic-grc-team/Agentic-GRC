@@ -58,17 +58,25 @@ def extract_text(file_path: str, extension: str) -> str:
             parts = []
             for element in doc.element.body.iterchildren():
                 if isinstance(element, CT_P):
-                    part = Paragraph(element, doc).text
+                    # Blank paragraphs delimit independent passages for HU-12.
+                    parts.append(Paragraph(element, doc).text)
                 elif isinstance(element, CT_Tbl):
                     table = Table(element, doc)
-                    part = "\n".join(
-                        " | ".join(cell.text for cell in row.cells)
-                        for row in table.rows
-                    )
-                else:
-                    continue
-                if part.strip():
-                    parts.append(part)
+                    # row.cells repeats the same XML cell for merged grid positions.
+                    # Deduplicate by cell identity, not by text.
+                    seen_cells = set()
+                    rows = []
+                    for row in table.rows:
+                        values = []
+                        for cell in row.cells:
+                            if cell._tc in seen_cells:
+                                continue
+                            seen_cells.add(cell._tc)
+                            values.append(cell.text)
+                        if values:
+                            rows.append(" | ".join(values))
+                    # Keep table content separate from neighboring paragraphs.
+                    parts.extend(["", "\n".join(rows), ""])
             text = "\n".join(parts)
         elif extension == ".csv":
             df = pd.read_csv(file_path)

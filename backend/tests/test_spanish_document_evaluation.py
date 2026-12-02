@@ -88,6 +88,70 @@ def test_spanish_docx_checklist_table_is_extracted_and_searchable(tmp_path):
     assert any(match.control_code == "PR.AA-01" for match in matches)
 
 
+def test_docx_blank_paragraphs_keep_unrelated_passages_separate(tmp_path):
+    document = Document()
+    paragraphs = [
+        "El acceso al parqueadero requiere el carnet de la empresa.",
+        "Los administradores deben cambiar la contraseña cada 90 días.",
+        "La empresa usa MFA en el correo.",
+    ]
+    for index, paragraph in enumerate(paragraphs):
+        if index:
+            document.add_paragraph()
+        document.add_paragraph(paragraph)
+    path = tmp_path / "separate_passages.docx"
+    document.save(path)
+
+    extracted = extract_text(str(path), ".docx")
+    assert extracted == "\n\n".join(paragraphs)
+    matches = match_text(extracted, ["PR.AA-03"])
+    assert len(matches) == 1
+    assert matches[0].excerpt == paragraphs[2]
+    assert matches[0].confidence == 0.55
+
+
+def test_docx_tables_preserve_body_order_and_passage_boundaries(tmp_path):
+    document = Document()
+    before = "Los administradores deben cambiar la contraseña."
+    after = "Las copias de seguridad se conservan durante un año."
+    document.add_paragraph(before)
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "Correo corporativo"
+    table.cell(0, 1).text = "MFA habilitado."
+    document.add_paragraph(after)
+    path = tmp_path / "body_order.docx"
+    document.save(path)
+
+    extracted = extract_text(str(path), ".docx")
+    table_text = "Correo corporativo | MFA habilitado."
+    assert extracted == f"{before}\n\n{table_text}\n\n{after}"
+    matches = match_text(extracted, ["PR.AA-03"])
+    assert len(matches) == 1
+    assert matches[0].excerpt == table_text
+    assert matches[0].confidence == 0.55
+
+
+def test_docx_merged_cells_are_extracted_once_per_physical_cell(tmp_path):
+    document = Document()
+    table = document.add_table(rows=3, cols=3)
+    table.cell(0, 0).merge(table.cell(0, 1)).text = "Horizontal"
+    table.cell(0, 2).text = "Repeated"
+    table.cell(1, 0).merge(table.cell(2, 0)).text = "Vertical"
+    table.cell(1, 1).text = "Repeated"
+    table.cell(1, 2).text = "Middle"
+    table.cell(2, 1).text = "Bottom"
+    table.cell(2, 2).text = "Final"
+    path = tmp_path / "merged_cells.docx"
+    document.save(path)
+
+    extracted = extract_text(str(path), ".docx")
+    assert extracted.splitlines() == [
+        "Horizontal | Repeated",
+        "Vertical | Repeated | Middle",
+        "Bottom | Final",
+    ]
+
+
 @pytest.mark.parametrize("file_format", ["txt", "pdf", "docx", "csv", "xlsx"])
 def test_spanish_extraction_preserves_original_characters(tmp_path, file_format):
     original = (
