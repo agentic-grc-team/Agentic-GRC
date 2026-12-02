@@ -120,14 +120,14 @@ def test_the_same_gap_always_gets_the_same_recommendation():
 
 def test_a_control_without_a_template_is_refused_instead_of_given_a_recommendation():
     unknown = GapClassification(
-        control_code="DE.CM-01",
+        control_code="GV.OC-01",
         control_status="not_implemented",
         priority="Medium",
         risks=(("Unauthorized access", "Extreme"),),
         reason="Test rule.",
     )
 
-    with pytest.raises(ValueError, match="No remediation template for control DE.CM-01"):
+    with pytest.raises(ValueError, match="No remediation template for control GV.OC-01"):
         recommend_remediation(unknown)
 
 
@@ -146,7 +146,7 @@ def test_a_status_that_is_not_a_gap_is_refused():
 
 def test_a_status_that_is_not_a_gap_is_refused_before_the_template_is_looked_up():
     not_a_gap = GapClassification(
-        control_code="DE.CM-01",
+        control_code="GV.OC-01",
         control_status="implemented",
         priority="Medium",
         risks=(("Unauthorized access", "Extreme"),),
@@ -158,6 +158,48 @@ def test_a_status_that_is_not_a_gap_is_refused_before_the_template_is_looked_up(
 
 
 # --- Ordering and roadmap buckets -----------------------------------------------------------
+
+
+def test_csf_0_3_templates_use_the_question_dependency_and_horizon_the_po_approved():
+    approved = {
+        "GV.PO-01": ("ISM-01", "Process", "Short term"),
+        "GV.PO-02": ("ISM-02", "Process", "Short term"),
+        "ID.AM-01": ("AST-01", "Technology", "Mid term"),
+        "ID.AM-02": ("AST-02", "Process", "Mid term"),
+        "ID.AM-05": ("AST-04", "Process", "Mid term"),
+        "ID.AM-07": ("DAT-01", "Process", "Mid term"),
+        "PR.AA-02": ("ACC-01", "Process", "Short term"),
+        "PR.DS-01": ("END-01", "Technology", "Short term"),
+        "PR.DS-02": ("WEB-01", "Technology", "Short term"),
+        "PR.DS-11": ("BCM-01", "Technology", "Short term"),
+        "DE.CM-01": ("NET-01", "Technology", "Mid term"),
+        "DE.CM-03": ("LOG-01", "Technology", "Short term"),
+        "DE.CM-09": ("END-02", "Technology", "Short term"),
+        "RS.MA-02": ("INC-01", "Process", "Short term"),
+        "RS.MA-03": ("INC-02", "Process", "Short term"),
+        "RS.MA-04": ("INC-03", "Process", "Short term"),
+        "RS.MA-05": ("INC-04", "Process", "Mid term"),
+        "RC.RP-02": ("BCM-03", "Process", "Mid term"),
+        "RC.RP-05": ("BCM-04", "Process", "Short term"),
+    }
+
+    added = {
+        code: (template.question_code, template.dependency, template.time_horizon)
+        for code, template in REMEDIATION_TEMPLATES.items()
+        if code not in KB_SCOPES["demo-0.2"]
+    }
+
+    assert added == approved
+
+
+@pytest.mark.parametrize("code", sorted(KB_SCOPES["csf-0.3"]))
+def test_every_csf_0_3_control_gets_a_recommendation_for_both_gap_statuses(code):
+    full = recommend_remediation(gap(code, "not_implemented"))
+    partial = recommend_remediation(gap(code, "partially_implemented"))
+
+    assert full.how_to == REMEDIATION_TEMPLATES[code].how_to
+    assert partial.how_to == REMEDIATION_TEMPLATES[code].partial_how_to
+    assert full.justification.startswith(f"{code} was assessed as not implemented")
 
 
 def test_recommendations_follow_the_hu17_order_of_the_gaps():

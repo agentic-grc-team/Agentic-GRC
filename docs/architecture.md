@@ -253,7 +253,8 @@ These are the places to touch:
    an entry still works in the interview and the report, but it gets no proposed passages, its gaps
    are listed as unclassified, and it gets no recommendation. Tests require an entry for every
    control in a KB scope, except the controls listed in `CONTROLS_AWAITING_TERMS` and
-   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`; today these are the 19 controls csf-0.3 adds.
+   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`. Every control has its rule and template since
+   AGRC-202; the 19 controls csf-0.3 adds are still awaiting their passage-matching terms.
 5. **A framework other than NIST CSF 2.0.** `start_assessment` in `services/assessments.py` stores
    `framework_code="NIST-CSF"` and `framework_version="2.0"` for every assessment, and the report
    model has `"NIST CSF 2.0"` as the framework name. Both have to change, together with the
@@ -410,8 +411,8 @@ model, and the model's accuracy and latency are measured separately with the ben
   3-question demo version unless csf-0.3 is chosen. Its other limits are listed in
   [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#8-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
-  (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them, and the 19
-  controls csf-0.3 adds have none yet (AGRC-202).
+  (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them. Risks that
+  Aligo has not rated yet are shown without a severity (AGRC-202).
 - **Passage matching.** Lexical only, and only the three demo controls have terms. Text inside DOCX
   tables is not extracted, and files without page breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no
   page, only a section and a character range.

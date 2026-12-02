@@ -54,14 +54,60 @@ def test_risk_severities_are_the_ones_from_aligo_materials():
     assert not set(RISK_SEVERITIES) & set(RISKS_WITHOUT_SEVERITY)
 
 
-def test_every_rule_uses_aligo_values_and_only_risks_with_a_known_severity():
+def test_every_rule_uses_aligo_values_and_only_risks_from_aligo_list():
     for code, rule in CONTROL_RULES.items():
         assert rule.priority in PRIORITY_ORDER, code
-        assert rule.risks, code
         assert len(rule.risks) == len(set(rule.risks)), code
-        assert set(rule.risks) <= set(RISK_SEVERITIES), code
+        assert set(rule.risks) <= set(RISK_SEVERITIES) | set(RISKS_WITHOUT_SEVERITY), code
+        # The guide does not say what "Use of product / service" covers, so no rule uses it.
+        assert "Use of product / service" not in rule.risks, code
         assert rule.reason.strip(), code
+        if not rule.risks:
+            # A rule without a risk says why, so the empty list is never an oversight.
+            assert "no risk name in aligo's list" in rule.reason.lower(), code
     assert set(RISK_SEVERITIES.values()) <= set(SEVERITY_ORDER)
+
+
+def test_the_demo_rules_keep_the_priorities_the_po_confirmed():
+    assert {code: CONTROL_RULES[code].priority for code in KB_SCOPES["demo-0.2"]} == {
+        "PR.AA-01": "High",
+        "PR.AA-03": "High",
+        "PR.AA-05": "High",
+    }
+
+
+def test_csf_0_3_rules_are_the_ones_the_po_approved():
+    # AGRC-202: provisional until Aligo confirms them (decisions form, Q3).
+    added = {
+        code: (rule.priority, rule.risks)
+        for code, rule in CONTROL_RULES.items()
+        if code not in KB_SCOPES["demo-0.2"]
+    }
+
+    assert added == {
+        "GV.PO-01": ("High", ("Lack of individual accountability",)),
+        "GV.PO-02": ("Medium", ("Lack of individual accountability",)),
+        "ID.AM-01": ("High", ("System compromise", "Unaddressed vulnerabilities")),
+        "ID.AM-02": (
+            "High",
+            ("Unaddressed vulnerabilities", "Lack of third-party controls oversight"),
+        ),
+        "ID.AM-05": ("Medium", ("Unaddressed vulnerabilities",)),
+        "ID.AM-07": ("Medium", ("Unauthorized access",)),
+        "PR.AA-02": ("High", ("Unauthorized access", "Lack of individual accountability")),
+        "PR.DS-01": ("Medium", ("Unauthorized access",)),
+        "PR.DS-02": ("Medium", ("Unauthorized access",)),
+        "PR.DS-11": ("Critical", ("System compromise",)),
+        "DE.CM-01": ("Medium", ("System compromise",)),
+        "DE.CM-03": ("Medium", ("Unauthorized access", "Privilege escalation")),
+        "DE.CM-09": ("Medium", ("System compromise",)),
+        "RS.MA-02": ("Medium", ("System compromise",)),
+        "RS.MA-03": ("Medium", ("System compromise",)),
+        "RS.MA-04": ("Medium", ("System compromise", "Lack of individual accountability")),
+        "RS.MA-05": ("Medium", ("System compromise",)),
+        "RC.RP-02": ("Medium", ()),
+        "RC.RP-05": ("Medium", ("System compromise",)),
+    }
 
 
 # --- classify_gap ---------------------------------------------------------------------------
@@ -105,8 +151,36 @@ def test_priority_does_not_depend_on_the_status():
 
 
 def test_a_control_without_a_rule_is_refused_instead_of_given_a_priority():
-    with pytest.raises(ValueError, match="No risk classification rule for control DE.CM-01"):
-        classify_gap("DE.CM-01", "not_implemented")
+    # GV.OC-01 is a CSF 2.0 subcategory outside every knowledge-base scope.
+    with pytest.raises(ValueError, match="No risk classification rule for control GV.OC-01"):
+        classify_gap("GV.OC-01", "not_implemented")
+
+
+def test_a_risk_without_a_severity_is_kept_after_the_rated_ones_with_no_severity():
+    gap = classify_gap("PR.AA-02", "not_implemented")
+
+    assert gap.risks == (
+        ("Unauthorized access", "Extreme"),
+        ("Lack of individual accountability", None),
+    )
+    assert gap.worst_severity == "Extreme"
+
+
+def test_a_gap_with_only_unrated_risks_or_none_has_no_worst_severity():
+    assert classify_gap("GV.PO-01", "not_implemented").worst_severity is None
+    assert classify_gap("RC.RP-02", "not_implemented").risks == ()
+    assert classify_gap("RC.RP-02", "not_implemented").worst_severity is None
+
+
+def test_a_rule_naming_a_risk_outside_aligo_list_is_refused(monkeypatch):
+    monkeypatch.setitem(
+        CONTROL_RULES,
+        "PR.AA-05",
+        ControlRule(priority="High", risks=("Data loss",), reason="Test rule."),
+    )
+
+    with pytest.raises(ValueError, match="outside Aligo's list: Data loss"):
+        classify_gap("PR.AA-05", "not_implemented")
 
 
 # --- order_gaps -----------------------------------------------------------------------------
@@ -125,6 +199,20 @@ def test_equal_priority_is_ordered_by_the_most_severe_risk():
     extreme_risk = make_gap("PR.AA-05", risks=(("Unauthorized access", "Extreme"),))
 
     assert order_gaps([high_risk, extreme_risk]) == [extreme_risk, high_risk]
+
+
+def test_at_equal_priority_a_gap_without_a_rated_risk_comes_after_rated_ones():
+    unrated = make_gap("GV.PO-01", risks=(("Lack of individual accountability", None),))
+    no_risk = make_gap("RC.RP-02", risks=())
+    rated = make_gap("PR.AA-05", risks=(("Privilege escalation", "High"),))
+    lower_priority = make_gap("PR.DS-01", priority="Medium")
+
+    assert order_gaps([lower_priority, no_risk, unrated, rated]) == [
+        rated,
+        unrated,
+        no_risk,
+        lower_priority,
+    ]
 
 
 def test_equal_priority_and_risk_puts_not_implemented_first_then_control_code():
@@ -173,6 +261,22 @@ def test_classification_trace_is_a_valid_rule_decision():
     ]
     assert trace.output["rules_provisional"] is True
     assert trace.rationale.startswith("PR.AA-03 is High:")
+
+
+def test_the_trace_says_which_risks_have_no_severity_yet():
+    source = TraceSource(type="interview_turn", ref=f"interview_turn:{uuid4()}")
+    unrated_gap = classify_gap("GV.PO-01", "not_implemented")
+    no_risk_gap = classify_gap("RC.RP-02", "not_implemented")
+
+    unrated = build_classification_trace(uuid4(), uuid4(), unrated_gap, "csf-0.3", [source])
+    no_risk = build_classification_trace(uuid4(), uuid4(), no_risk_gap, "csf-0.3", [source])
+
+    assert unrated.output["risks"] == [
+        {"name": "Lack of individual accountability", "severity": None}
+    ]
+    assert "Lack of individual accountability (severity pending Aligo)" in unrated.rationale
+    assert no_risk.output["risks"] == []
+    assert no_risk.rationale.endswith("Risks: none of Aligo's risk names fits this control yet.")
 
 
 def test_classification_trace_without_a_source_is_rejected():
