@@ -39,7 +39,7 @@ from app.schemas.contradictions import (
     ControlConsistency,
 )
 from app.schemas.evidence_items import EvidenceItem
-from app.services.evidence_items import collect_evidence
+from app.services.evidence_items import EvidenceCollection, collect_evidence
 
 DETECTOR_VERSION = "rule:contradiction-0.1"
 
@@ -86,8 +86,12 @@ def detect_contradictions(
     assessment_id: UUID,
     *,
     control_code: str | None = None,
+    collection: EvidenceCollection | None = None,
 ) -> ContradictionReport:
-    """The consistency of the evidence of every in-scope control, or of one control."""
+    """The consistency of the evidence of every in-scope control, or of one control.
+
+    Pass `collection` when the caller already collected the assessment's evidence, to read it once.
+    """
     statement = select(AssessmentControl).where(
         AssessmentControl.organization_id == organization_id,
         AssessmentControl.assessment_id == assessment_id,
@@ -99,7 +103,8 @@ def detect_contradictions(
     if not controls:
         return ContradictionReport(controls=[])
 
-    collection = collect_evidence(db, organization_id, assessment_id, control_code=control_code)
+    if collection is None:
+        collection = collect_evidence(db, organization_id, assessment_id, control_code=control_code)
     by_control: dict[str, list[EvidenceItem]] = {}
     for item in collection.items:
         by_control.setdefault(item.control_code, []).append(item)

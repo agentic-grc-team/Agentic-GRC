@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.maturity import MaturityEvidence, MaturitySummary
+
 ControlStatus = Literal[
     "implemented",
     "partially_implemented",
@@ -122,6 +124,8 @@ class ResultVersion(BaseModel):
     evidence_pending: bool = False  # True = status rests on an attestation not yet validated
     created_at: datetime
     review: ResultReview | None = None  # only meaningful for agent versions
+    maturity_current: int | None = Field(default=None, ge=1, le=5)  # set by a consultant; None = derive by rule
+    maturity_target: int | None = Field(default=None, ge=1, le=5)
 
     @model_validator(mode="after")
     def validate_version_constraints(self) -> "ResultVersion":
@@ -211,6 +215,8 @@ class ReportInput(BaseModel):
     controls: list[ControlInScope]
     is_demo_data: bool = False
     tenant_evidence: TenantEvidence | None = None
+    # What the evidence of each subcategory shows, by code (AGRC-192). Empty: maturity uses statuses only.
+    maturity_evidence: dict[str, MaturityEvidence] = {}
 
 
 FinalBasis = Literal["accepted_agent_result", "consultant_version"]
@@ -235,6 +241,8 @@ class FinalResult(BaseModel):
     evidence: list[EvidenceReference] = []
     linked_evidence: list[LinkedEvidenceFile] = []
     evidence_pending: bool = False
+    maturity_current: int | None = None  # from the final version, when a consultant set it
+    maturity_target: int | None = None
 
 
 class PendingItem(BaseModel):
@@ -307,11 +315,12 @@ class ReportView(BaseModel):
     exclusions: list[Exclusion]  # sorted by control code
     summary: ReportSummary
     tenant_evidence: TenantEvidence | None = None  # None until a Microsoft 365 snapshot is collected
+    maturity: MaturitySummary | None = None  # AGRC-193; always set by the builder
 
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
-REPORT_EXPORT_VERSION = "1.3"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison;
-# 1.3 adds report.tenant_evidence
+REPORT_EXPORT_VERSION = "1.4"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison;
+# 1.3 adds report.tenant_evidence; 1.4 adds report.maturity and results[].maturity_current/maturity_target
 
 
 ComparisonChange = Literal["improved", "declined", "unchanged", "not_comparable"]
@@ -379,6 +388,6 @@ class ReportExport(BaseModel):
     """Structured export of a report view (HU-21). Same content as the preview and the PDF."""
 
     export_format: Literal["agentic-grc.assessment-report"] = REPORT_EXPORT_FORMAT
-    export_version: Literal["1.3"] = REPORT_EXPORT_VERSION
+    export_version: Literal["1.4"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given

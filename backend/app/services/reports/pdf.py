@@ -535,6 +535,19 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
                     setting_text += f" — <i>{_escape(setting.excerpt)}</i>"
                 story.append(Paragraph(setting_text, body_style))
 
+    story.extend(
+        _maturity_story(
+            view,
+            section_heading_style,
+            body_style,
+            italic_style,
+            table_cell_style,
+            table_cell_bold,
+            table_header_style,
+            grid_table_style,
+        )
+    )
+
     if comparison is not None:
         story.extend(
             _comparison_story(
@@ -557,6 +570,82 @@ def render_report_pdf(view: ReportView, comparison: AssessmentComparison | None 
     return buffer.getvalue()
 
 
+def _maturity_story(
+    view: ReportView,
+    section_heading_style,
+    body_style,
+    italic_style,
+    table_cell_style,
+    table_cell_bold,
+    table_header_style,
+    grid_table_style,
+) -> list:
+    """ "8. Maturity" (AGRC-193): current and target level per subcategory, labelled as provisional."""
+    heading = Paragraph("8. Maturity (provisional)", section_heading_style)
+    maturity = view.maturity
+    if maturity is None or not maturity.controls:
+        return [Spacer(1, 10), KeepTogether([heading, Paragraph("No subcategories in scope.", italic_style)])]
+
+    def level(value, label):
+        return "—" if value is None else f"{value} {label}"
+
+    averages = (
+        f"Assessed {maturity.assessed}; not applicable {maturity.not_applicable}; "
+        f"not enough information {maturity.insufficient_information}; pending review {maturity.pending_review}. "
+    )
+    if maturity.average_current is not None:
+        averages += (
+            f"Average current {maturity.average_current:.2f}, average target {maturity.average_target:.2f}, "
+            f"{maturity.below_target} below target."
+        )
+    rows = [
+        [
+            Paragraph("Control", table_header_style),
+            Paragraph("Current", table_header_style),
+            Paragraph("Target", table_header_style),
+            Paragraph("Gap", table_header_style),
+            Paragraph("Basis", table_header_style),
+        ]
+    ]
+    state_labels = {
+        "not_applicable": "Not applicable",
+        "insufficient_information": "Not enough information",
+        "pending_review": "Pending review",
+    }
+    for control in maturity.controls:
+        if control.state == "assessed":
+            basis = "Consultant" if control.current_basis == "consultant" else "Rule (provisional)"
+            if control.target_basis == "provisional_default":
+                basis += "; default target"
+            if control.requires_review:
+                basis += "; needs review"
+            cells = [
+                level(control.current, control.current_label),
+                level(control.target, control.target_label),
+                str(control.gap),
+                basis,
+            ]
+        else:
+            cells = ["—", "—", "—", state_labels[control.state]]
+        rows.append(
+            [Paragraph(_escape(control.code), table_cell_bold)]
+            + [Paragraph(_escape(cell), table_cell_style) for cell in cells]
+        )
+    table = Table(rows, colWidths=[2.2 * cm, 3.8 * cm, 3.8 * cm, 1.4 * cm, 5.8 * cm], repeatRows=1)
+    table.setStyle(grid_table_style)
+    return [
+        Spacer(1, 10),
+        KeepTogether(
+            [
+                heading,
+                Paragraph(_escape(maturity.disclaimer), italic_style),
+                Paragraph(_escape(averages), body_style),
+            ]
+        ),
+        table,
+    ]
+
+
 def _comparison_story(
     comparison: AssessmentComparison,
     section_heading_style,
@@ -569,13 +658,13 @@ def _comparison_story(
     grid_table_style,
     kv_table_style,
 ) -> list:
-    """Optional "8. Comparison" section (HU-24), only when a previous assessment was selected."""
+    """Optional "9. Comparison" section (HU-24), only when a previous assessment was selected."""
     previous = comparison.previous
     current = comparison.current
     story: list = [
         Spacer(1, 10),
         Paragraph(
-            _escape(f"8. Comparison with {previous.title}"),
+            _escape(f"9. Comparison with {previous.title}"),
             section_heading_style,
         ),
     ]
