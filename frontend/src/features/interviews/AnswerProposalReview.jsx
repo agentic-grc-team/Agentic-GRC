@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { decideAnswerProposal, generateAnswerProposals, listAnswerProposals } from "./api.js";
 
+import { loadInterviewDraft, saveInterviewDraft } from "./draftStorage.js";
+
 const STATE_LABELS = {
   proposed: "Awaiting your decision",
   confirmed: "Confirmed",
@@ -37,6 +39,7 @@ export default function AnswerProposalReview({
   assessmentId,
   accessToken,
   onBlockingChange,
+  sessionId = "",
 }) {
   const [proposals, setProposals] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -46,6 +49,10 @@ export default function AnswerProposalReview({
   const [correction, setCorrection] = useState("");
   const [pendingId, setPendingId] = useState(null);
   const [reloadSequence, setReloadSequence] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [stateUnknown, setStateUnknown] = useState(false);
+  const draftKey = `proposal:${JSON.stringify([sessionId, organizationId, assessmentId])}`;
+  const draftRef = useRef(null);
   const accessTokenRef = useRef(accessToken);
   const onBlockingChangeRef = useRef(onBlockingChange);
   const pendingRef = useRef(false);
@@ -66,6 +73,11 @@ export default function AnswerProposalReview({
     setSkipped(false);
     setError("");
     setProposals([]);
+    setNotice("");
+    setStateUnknown(true);
+    if (draftRef.current?.key !== draftKey) {
+      draftRef.current = { key: draftKey, draft: sessionId ? loadInterviewDraft(draftKey) : null };
+    }
     setEditingId(null);
     setCorrection("");
     pendingRef.current = false;
@@ -75,8 +87,21 @@ export default function AnswerProposalReview({
     generateAnswerProposals(organizationId, assessmentId, accessTokenRef.current)
       .then((items) => {
         if (!active) return;
-        const next = Array.isArray(items) ? items : [];
+        if (!Array.isArray(items)) throw new Error("Invalid document suggestions response.");
+        const next = items;
+        const draft = draftRef.current?.draft;
+        if (
+          draft &&
+          next.some((item) => item.id === draft.proposalId && item.state === "proposed")
+        ) {
+          setEditingId(draft.proposalId);
+          setCorrection(draft.correctionText ?? draft.content);
+        } else if (draft) {
+          draftRef.current.draft = null;
+          if (sessionId) saveInterviewDraft(draftKey, null);
+        }
         setProposals(next);
+        setStateUnknown(false);
         onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
       })
       .catch((caught) => {
@@ -93,14 +118,43 @@ export default function AnswerProposalReview({
       active = false;
       selectionSequenceRef.current += 1;
     };
-  }, [organizationId, assessmentId, reloadSequence]);
+  }, [organizationId, assessmentId, reloadSequence, draftKey, sessionId]);
+
+  function rememberCorrection(proposalId, content) {
+    const draft = { proposalId, content, correctionText: content };
+    draftRef.current = { key: draftKey, draft };
+    if (sessionId) saveInterviewDraft(draftKey, { ...draft, content: content || " " });
+  }
+
+  function clearCorrection() {
+    draftRef.current = { key: draftKey, draft: null };
+    if (sessionId) saveInterviewDraft(draftKey, null);
+    setEditingId(null);
+    setCorrection("");
+  }
+
+  function applyAuthoritativeState(next, proposalId) {
+    setProposals(next);
+    setStateUnknown(false);
+    const draft = draftRef.current?.draft;
+    if (draft && !next.some((item) => item.id === draft.proposalId && item.state === "proposed")) {
+      clearCorrection();
+    }
+    const decided = next.find((item) => item.id === proposalId);
+    if (decided?.state === "confirmed") setNotice("Suggestion confirmed.");
+    if (decided?.state === "corrected") setNotice("Corrected answer saved.");
+    if (decided?.state === "rejected") setNotice("Suggestion rejected.");
+    onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
+    return decided;
+  }
 
   async function decide(proposal, action, text) {
-    if (pendingRef.current) return;
+    if (pendingRef.current || stateUnknown) return;
     const selectionSequence = selectionSequenceRef.current;
     pendingRef.current = true;
     setPendingId(proposal.id);
     setError("");
+    setNotice("");
     try {
       const updated = await decideAnswerProposal(
         organizationId,
@@ -110,7 +164,13 @@ export default function AnswerProposalReview({
         accessTokenRef.current,
       );
       if (selectionSequence !== selectionSequenceRef.current) return;
-      let next = proposals.map((item) => (item.id === updated.id ? updated : item));
+      if (
+        updated?.id !== proposal.id ||
+        !["confirmed", "corrected", "rejected"].includes(updated.state)
+      ) {
+        throw new Error("The decision response could not be verified.");
+      }
+      const next = proposals.map((item) => (item.id === updated.id ? updated : item));
       const mayHaveSupersededSibling =
         action !== "reject" &&
         proposals.some(
@@ -126,35 +186,34 @@ export default function AnswerProposalReview({
           accessTokenRef.current,
         );
         if (selectionSequence !== selectionSequenceRef.current) return;
-        next = Array.isArray(current) ? current : next;
+        if (!Array.isArray(current)) throw new Error("Invalid document suggestions response.");
+        applyAuthoritativeState(current, proposal.id);
+      } else {
+        applyAuthoritativeState(next, proposal.id);
       }
-      setProposals(next);
-      setEditingId(null);
-      setCorrection("");
-      onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
     } catch (caught) {
       if (selectionSequence !== selectionSequenceRef.current) return;
       const message = proposalError(caught);
       setError(message);
+      setStateUnknown(true);
       onBlockingChangeRef.current?.(true);
-      if (caught?.status === 409) {
-        try {
-          // Generate also supersedes proposals for controls already reached.
-          const current = await generateAnswerProposals(
-            organizationId,
-            assessmentId,
-            accessTokenRef.current,
-          );
-          if (selectionSequence !== selectionSequenceRef.current) return;
-          const next = Array.isArray(current) ? current : [];
-          setProposals(next);
-          setEditingId(null);
-          setCorrection("");
-          onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
-        } catch (refreshError) {
-          if (selectionSequence !== selectionSequenceRef.current) return;
-          setError(`${message} Refresh failed: ${proposalError(refreshError)}`);
+      try {
+        // A failed response does not establish whether the decision was committed.
+        const refresh = caught?.status === 409 ? generateAnswerProposals : listAnswerProposals;
+        const current = await refresh(organizationId, assessmentId, accessTokenRef.current);
+        if (selectionSequence !== selectionSequenceRef.current) return;
+        if (!Array.isArray(current))
+          throw new Error("Invalid document suggestions response.", { cause: caught });
+        const decided = applyAuthoritativeState(current, proposal.id);
+        if (
+          caught?.status !== 409 &&
+          ["confirmed", "corrected", "rejected"].includes(decided?.state)
+        ) {
+          setError("");
         }
+      } catch (refreshError) {
+        if (selectionSequence !== selectionSequenceRef.current) return;
+        setError(`${message} Refresh failed: ${proposalError(refreshError)}`);
       }
     } finally {
       if (selectionSequence === selectionSequenceRef.current) {
@@ -174,6 +233,8 @@ export default function AnswerProposalReview({
         A document can suggest an answer, but it is not your organization’s answer until you confirm
         or correct it. Document text remains unverified evidence.
       </p>
+
+      {notice && <p role="status">{notice}</p>}
 
       {error && (
         <p className="inline-error" role="alert">
@@ -201,7 +262,7 @@ export default function AnswerProposalReview({
               className="secondary-button"
               onClick={() => {
                 setSkipped(true);
-                setEditingId(null);
+                clearCorrection();
                 onBlockingChangeRef.current?.(false);
               }}
             >
@@ -254,17 +315,18 @@ export default function AnswerProposalReview({
                   <div className="answer-proposal-actions">
                     <button
                       type="button"
-                      disabled={pendingRef.current}
+                      disabled={Boolean(pendingId) || stateUnknown}
                       onClick={() => decide(proposal, "confirm")}
                     >
                       {isPending ? "Saving…" : "Confirm suggestion"}
                     </button>
                     <button
                       type="button"
-                      disabled={pendingRef.current}
+                      disabled={Boolean(pendingId) || stateUnknown || Boolean(editingId)}
                       onClick={() => {
                         setEditingId(proposal.id);
                         setCorrection(proposal.proposed_text);
+                        rememberCorrection(proposal.id, proposal.proposed_text);
                         setError("");
                       }}
                     >
@@ -273,7 +335,7 @@ export default function AnswerProposalReview({
                     <button
                       className="answer-proposal-reject"
                       type="button"
-                      disabled={pendingRef.current}
+                      disabled={Boolean(pendingId) || stateUnknown}
                       onClick={() => decide(proposal, "reject")}
                     >
                       Reject suggestion
@@ -288,23 +350,25 @@ export default function AnswerProposalReview({
                       id={`proposal-correction-${proposal.id}`}
                       value={correction}
                       maxLength={2000}
-                      disabled={isPending}
-                      onChange={(event) => setCorrection(event.target.value)}
+                      disabled={Boolean(pendingId)}
+                      onChange={(event) => {
+                        setCorrection(event.target.value);
+                        rememberCorrection(proposal.id, event.target.value);
+                      }}
                     />
                     <div className="answer-proposal-actions">
                       <button
                         type="button"
-                        disabled={!correction.trim() || pendingRef.current}
+                        disabled={!correction.trim() || Boolean(pendingId) || stateUnknown}
                         onClick={() => decide(proposal, "correct", correction)}
                       >
                         {isPending ? "Saving…" : "Save corrected answer"}
                       </button>
                       <button
                         type="button"
-                        disabled={pendingRef.current}
+                        disabled={Boolean(pendingId) || stateUnknown}
                         onClick={() => {
-                          setEditingId(null);
-                          setCorrection("");
+                          clearCorrection();
                         }}
                       >
                         Cancel
