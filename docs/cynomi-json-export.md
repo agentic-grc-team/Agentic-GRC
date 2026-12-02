@@ -49,3 +49,15 @@ The draft schema validates the syntax of NIST CSF subcategory identifiers,
 not their membership in the official NIST CSF 2.0 catalog. Semantic validation
 against the authoritative catalog and the selected assessment scope should
 be handled separately by the export adapter.
+
+## Adapter follow-up
+
+Schema validation alone does not establish a complete export: even
+`"findings": []` passes this draft schema. The adapter must check that
+expected gaps have findings and that each finding has usable sources.
+
+Relevant data exists outside `ReportView`: HU-17 supplies gap priorities
+and risks; HU-18 supplies remediation; the knowledge base supplies mapping
+justification and confidence; traces and #106 supply source references;
+#117 supplies contradictions; and #118 supplies maturity. The adapter
+must join and validate these inputs rather than infer missing values.

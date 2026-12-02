@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         payload = json.loads(args.json_file.read_text(encoding="utf-8"))
         schema = load_schema(args.schema)
-    except (OSError, json.JSONDecodeError, SchemaError) as exc:
+    except (OSError, ValueError, SchemaError) as exc:
         print(f"Could not load input or schema: {exc}", file=sys.stderr)
         return 2
 
