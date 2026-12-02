@@ -267,6 +267,7 @@ def test_the_newest_decision_about_the_control_is_the_interview_position(db, set
 
 def test_an_out_of_scope_control_is_not_reported(db, setup):
     setup.review.in_scope = False
+    setup.review.scope_rationale = "Access reviews are out of scope for this assessment."
     db.commit()
 
     report = detect_contradictions(db, setup.organization.id, setup.assessment.id)
