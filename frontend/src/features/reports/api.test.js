@@ -7,7 +7,12 @@ import {
   downloadReportPdf,
   getAssessmentComparison,
   getComparisonCandidates,
+  finalizeReport,
   getReportPreview,
+  getReportSignatureState,
+  getReportVerification,
+  revokeReportSignature,
+  verifyReportFile,
 } from "./api.js";
 
 describe("reports api", () => {
@@ -205,5 +210,73 @@ describe("reports api", () => {
     );
     expect(fetch.mock.calls[1][1].headers.get("Authorization")).toBe("Bearer fresh-token");
     expect(fetch.mock.calls[1][1].headers.get("Accept")).toBe("application/pdf");
+  });
+
+  it("loads signing state and finalizes through the assessment report endpoints", async () => {
+    fetch
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: async () => ({ signing_available: true, can_finalize: true, latest: null }),
+      })
+      .mockResolvedValueOnce({
+        status: 201,
+        ok: true,
+        json: async () => ({ report_id: "signed-1", version_no: 1 }),
+      });
+
+    await getReportSignatureState("org one", "assessment/1", "token");
+    await finalizeReport("org one", "assessment/1", "token");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org%20one/assessments/assessment%2F1/report/signature",
+    );
+    expect(fetch.mock.calls[1][0]).toBe(
+      "/api/v1/organizations/org%20one/assessments/assessment%2F1/report/finalize",
+    );
+    expect(fetch.mock.calls[1][1]).toEqual(
+      expect.objectContaining({ method: "POST", credentials: "omit" }),
+    );
+  });
+
+  it("loads public metadata and sends the selected PDF for verification", async () => {
+    fetch
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: async () => ({ report_id: "signed report" }),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: async () => ({ result: "valid" }),
+      });
+    const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" });
+
+    await getReportVerification("signed report");
+    await verifyReportFile("signed report", file);
+
+    expect(fetch.mock.calls[0][0]).toBe("/api/v1/reports/verify/signed%20report");
+    expect(fetch.mock.calls[1][0]).toBe("/api/v1/reports/verify/signed%20report");
+    expect(fetch.mock.calls[1][1].method).toBe("POST");
+    expect(fetch.mock.calls[1][1].body).toBeInstanceOf(FormData);
+    expect(fetch.mock.calls[1][1].body.get("file")).toBe(file);
+  });
+
+  it("revokes a signed version with a reason", async () => {
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      json: async () => ({ status: "revoked" }),
+    });
+
+    await revokeReportSignature("org-1", "assessment-1", "report/1", "Superseded", "token");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assessment-1/report/signature/report%2F1/revoke",
+    );
+    expect(fetch.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ reason: "Superseded" }) }),
+    );
   });
 });
