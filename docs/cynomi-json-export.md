@@ -20,28 +20,60 @@ enabled.
 The existing `GET .../report.json` endpoint exports the Agentic GRC `ReportExport`
 contract (`export_format`, `export_version`, and `report`). The handover schema instead
 requires root fields `schema_version`, `organization`, `assessment`, and `findings`.
-The existing endpoint is therefore **not Cynomi-schema compatible**. This patch adds a
-repeatable validator and makes that mismatch explicit; it does not silently change the
-existing endpoint or claim that its output passes the draft schema.
+The report endpoint is therefore **not Cynomi-schema compatible**, by design.
+The report export stays as it is. The Cynomi-shaped export is a separate endpoint (AGRC-205).
 
-Some required Cynomi fields cannot be safely derived from the current `ReportView`:
+## The Cynomi export (AGRC-205)
 
-| Cynomi field | Current report data / limitation |
+`GET /api/v1/organizations/{organization_id}/assessments/{assessment_id}/export/cynomi.json`
+(`backend/app/services/cynomi_export.py`). Administrators and consultants of the organization, and
+platform administrators, can download it; representatives get 403 and non-members 404. A draft
+assessment is refused with 409. Like the report, it uses only final reviewed results, so the two
+never disagree. Its tests validate every export against the schema above.
+
+**One finding per in-scope control with a final result**, as in Aligo's exports, where fulfilled
+tasks are findings too. Cynomi's `status` is remediation progress, not the control status:
+
+| Control status | `status` | Why |
+|---|---|---|
+| Not implemented | `Not started` | |
+| Partially implemented | `Not started` | The platform does not track remediation, so the remaining work has not started as far as we know. `In progress` would mix the control's state with remediation progress. |
+| Implemented | `Fulfilled` | |
+| Not applicable | `Not applicable` | |
+| Not assessed, or no final result yet | not a finding | Cynomi has no status for "we could not determine this", and Aligo asks not to mix it with non-compliance. Listed in `x_agentic_grc.not_assessed` and `x_agentic_grc.pending`. |
+
+Where each field comes from:
+
+| Cynomi field | Source |
 |---|---|
-| `findings[].module` | Report results are grouped by NIST control, not interview module. |
-| `issue`, `requirement`, `remediation`, `priority`, `risks` | Not present as separate fields in `FinalResult`. |
-| `status` | Cynomi uses remediation progress; `control_status` in the current export describes assessment implementation. These meanings must not be conflated. |
-| `framework_mapping[].justification` | Current report has the control code and title, but not a per-mapping justification or confidence. |
-| `sources[]` | Current result evidence can be empty and is not equivalent to the required, non-empty provenance list for every finding. |
-| `confidence` | Not included in the final report result. |
-| `assessment.started_at` | Nullable in the current model; required as a date-time by this schema. |
-| Maturity | The draft schema has `improvement_score_pct`, but no explicit current/target maturity fields. Aligo should confirm the intended representation. |
+| `organization.name`, `sector` | The organization. `size_employees` and `country` are left out: the size is stored as a range and the country is not stored. |
+| `assessment.*` | The assessment. `started_at` falls back to its creation time; `participants` is not exported yet. |
+| `findings[].id` | `<assessment id>/<control code>`, stable across exports. |
+| `module` | The module of the control's main knowledge-base question (the question its HU-18 template answers). |
+| `statement`, `issue`, `requirement`, `remediation.task`, `description`, `how_to`, `dependency` | The HU-18 template of the control. A partially implemented control gets the steps that start from what exists. |
+| `priority`, `risks` | The HU-17 rule of the control, for every status, because priority does not depend on status. A risk without a severity from Aligo is exported without `severity`. |
+| `framework_mapping` | The control, with the justification and confidence of its main question's mapping. |
+| `sources` | The sources of the agent decision behind the result (for a consultant version, the decision the consultant reviewed), and the files linked to the control before the review. Interview answers are cited by reference only, without their text (ADR 0003). |
+| `confidence` | The agent's confidence for an accepted agent result; 1.0 for a consultant version, because a person set the status. |
+| `review` | `accepted` or `modified`, with the consultant's comment. |
+| `requires_human_review` | True when the status rests on evidence nobody has validated yet (`evidence_pending`). |
+| `evidence` | Only what is known: `documented_absence` for a not implemented control (the organization stated it is not in place), and `not_requested` when the interview asked for no evidence and no file was linked. An uploaded file is never given a verdict, because nobody verifies files yet: it is a source, and it is listed in `x_agentic_grc.unverified_evidence` as `not_verified`. |
+| `contradictions` | The HU-14 contradictions of the control, with both references. |
+| `remediation.estimated_effort_hours`, `solutions`, `improvement_score_pct` | Left out. No values exist, and none are invented. |
 
-The next implementation step is an explicit Cynomi adapter once the team settles these
-field mappings and the underlying report/evidence data is available. Keep the current
-Agentic GRC JSON contract stable; a separate or versioned Cynomi export avoids breaking
-consumers. Because the handover labels this schema a draft, confirm extensions and
-enum semantics with Aligo before treating it as a final integration contract.
+`x_agentic_grc` is an extension block at the root: the export version, the rule versions and
+whether they are provisional, the status mapping, the controls that are pending, not assessed or
+could not be exported (with the reason), the unverified files, and the schema fields that are left
+out. The schema allows extra fields, but whether Aligo's importer accepts them is part of decision
+Q5 in the review package.
+
+The schema accepts an export with no findings, so a valid file is not necessarily complete. The
+tests also check the export's own rules: every final result is a finding or is listed with a
+reason, every finding has at least one source, and no interview answer is quoted.
+
+Still open with Aligo (Q5): whether this schema is the acceptance contract, whether extensions are
+allowed, the meaning of the status values, and how maturity should be represented (the schema has
+no field for current and target maturity).
 
 ## Validation scope
 
