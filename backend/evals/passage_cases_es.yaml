@@ -1,0 +1,106 @@
+# Spanish policy passages for the passage matcher (AGRC-234).
+#
+# Each case is one passage, written the way a Colombian organization words its policies, with the
+# controls it should match. `expected: []` means it must match nothing: these are the traps of
+# Spanish policy text ("permisos" also means leave, "retiro de cesantías", "dar de baja" a computer,
+# a supplier's "terminación del contrato"). `known_miss: true` marks a passage the lexical matcher
+# cannot find yet; the test expects it to fail, so fixing it is noticed.
+#
+# Synthetic text, written for this set. Checked by tests/test_spanish_documents.py.
+cases:
+  # --- PR.AA-01: access removed when people leave ------------------------------------------
+  - id: offboarding-cuenta-se-deshabilita
+    text: "Cuando un empleado se retira de la empresa, Recursos Humanos informa a Sistemas y la cuenta se deshabilita el mismo día."
+    expected: [PR.AA-01]
+  - id: offboarding-desactiva-el-usuario
+    text: "El área de Talento Humano notifica la terminación del contrato y Sistemas desactiva el usuario en el directorio activo en un plazo máximo de 24 horas."
+    expected: [PR.AA-01]
+  - id: offboarding-revocan-todos-los-accesos
+    text: "Al finalizar la relación laboral se revocan todos los accesos del colaborador, incluidos el correo y la VPN."
+    expected: [PR.AA-01]
+  - id: offboarding-baja-de-usuarios
+    text: "La baja de usuarios se realiza el último día de trabajo del contratista."
+    expected: [PR.AA-01]
+  - id: offboarding-desvinculacion
+    text: "Proceso de desvinculación: el jefe inmediato diligencia el formato de paz y salvo y Sistemas inhabilita las cuentas."
+    expected: [PR.AA-01]
+  - id: offboarding-retiro-de-personal
+    text: "Retiro de personal. Sistemas debe deshabilitar las cuentas del colaborador antes de que entregue el carné."
+    expected: [PR.AA-01]
+
+  # --- PR.AA-03: multi-factor authentication ------------------------------------------------
+  - id: mfa-sigla
+    text: "Todos los administradores deben ingresar con MFA mediante Microsoft Authenticator."
+    expected: [PR.AA-03]
+  - id: mfa-dos-factores
+    text: "Las cuentas privilegiadas requieren autenticación de dos factores para acceder a Microsoft 365 y a la VPN."
+    expected: [PR.AA-03]
+  - id: mfa-segundo-factor
+    text: "Se exige un segundo factor de autenticación (código en el celular) para los usuarios con rol de administrador global."
+    expected: [PR.AA-03]
+  - id: mfa-acceso-condicional
+    text: "La política de acceso condicional obliga a la verificación en dos pasos fuera de la red corporativa."
+    expected: [PR.AA-03]
+  - id: mfa-multifactor-fido2
+    text: "El ingreso a la consola de administración se protege con autenticación multifactor y llaves de seguridad FIDO2."
+    expected: [PR.AA-03]
+  # Describes MFA without naming it: a lexical matcher cannot know a code on the phone is a factor.
+  - id: mfa-described-without-a-term
+    text: "Para entrar a la VPN, además de la contraseña, el usuario digita un código de verificación que llega a su celular."
+    expected: [PR.AA-03]
+    known_miss: true
+
+  # --- PR.AA-05: access permissions reviewed, least privilege -------------------------------
+  - id: review-revisan-los-permisos
+    text: "Cada trimestre los dueños de los sistemas revisan los permisos de los usuarios y retiran los que ya no se necesitan."
+    expected: [PR.AA-05]
+  - id: review-revision-de-accesos
+    text: "La revisión de accesos al ERP se hace de forma semestral con cada jefe de área."
+    expected: [PR.AA-05]
+  - id: review-minimo-privilegio
+    text: "Los permisos se asignan según el principio de mínimo privilegio y se recertifican una vez al año."
+    expected: [PR.AA-05]
+  - id: review-privilegios-se-revisan
+    text: "Los privilegios de acceso se revisan periódicamente para garantizar la segregación de funciones."
+    expected: [PR.AA-05]
+  - id: review-revision-de-privilegios
+    text: "Una vez al año el propietario de cada sistema hace la revisión de privilegios con el área de Sistemas."
+    expected: [PR.AA-05]
+
+  # --- Must match nothing ------------------------------------------------------------------
+  - id: none-password-rules
+    text: "Las contraseñas deben tener mínimo 12 caracteres y cambiarse cada 90 días."
+    expected: []
+  - id: none-retiro-de-cesantias
+    text: "El retiro de cesantías se solicita a Talento Humano con quince días de anticipación."
+    expected: []
+  - id: none-equipos-de-baja
+    text: "Los equipos obsoletos se dan de baja y se entregan a un gestor de residuos certificado."
+    expected: []
+  - id: none-parqueadero
+    text: "El acceso al parqueadero requiere el carné de la empresa."
+    expected: []
+  - id: none-administradores-copropiedad
+    text: "Los administradores de la copropiedad se reúnen cada trimestre."
+    expected: []
+  - id: none-uniforme
+    text: "El empleado debe usar el uniforme y portar el carné en las instalaciones."
+    expected: []
+  - id: none-copias-de-seguridad
+    text: "Las copias de seguridad se revisan cada mes y se guardan en la nube."
+    expected: []
+  - id: none-contrato-proveedor
+    text: "La terminación del contrato con el proveedor de aseo se notifica con un mes de anticipación."
+    expected: []
+  - id: none-codigo-de-pedido
+    text: "El código de verificación del pedido se envía al correo del cliente."
+    expected: []
+  - id: none-permisos-de-vacaciones
+    text: "Los jefes de área revisan los permisos de vacaciones y las incapacidades de su equipo."
+    expected: []
+  - id: none-liquidacion
+    text: "Al finalizar la relación laboral, Talento Humano entrega el certificado laboral y liquida las prestaciones."
+    expected: []
+  - id: none-token-del-banco
+    text: "El token de seguridad del banco se guarda en la caja fuerte de tesorería."
+    expected: []

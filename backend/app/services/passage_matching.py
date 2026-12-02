@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AssessmentControl, EvidenceControlLink, EvidenceFile
 
-MATCHER_VERSION = "lexical-0.1"
+MATCHER_VERSION = "lexical-0.2"
 
 # A match needs at least one core term. With only one core term the confidence is
 # MIN_MATCH_CONFIDENCE; each further core or supporting term raises it.
@@ -77,6 +77,21 @@ CONTROL_TERMS = {
             "deshabilitar la cuenta",
             "cuenta deshabilitada",
             "ciclo de vida de la identidad",
+            "cuenta se deshabilita",
+            "se deshabilita la cuenta",
+            "desactivar la cuenta",
+            "desactiva la cuenta",
+            "desactivar el usuario",
+            "desactiva el usuario",
+            "usuario se desactiva",
+            "inhabilitar la cuenta",
+            "inhabilita la cuenta",
+            "revocar el acceso",
+            "revocan los accesos",
+            "revocar todos los accesos",
+            "revocan todos los accesos",
+            "retiro de personal",
+            "retiro del colaborador",
         ),
         # "termination of employment" is supporting only: policies also use it for disciplinary action.
         supporting=(
@@ -94,6 +109,15 @@ CONTROL_TERMS = {
             "empleado",
             "contratista",
             "ultimo dia",
+            # Supporting only, like "termination of employment": also used for suppliers and payroll.
+            "terminacion del contrato",
+            "fin de la relacion laboral",
+            "finalizar la relacion laboral",
+            "talento humano",
+            "colaborador",
+            "paz y salvo",
+            "mismo dia",
+            "24 horas",
         ),
     ),
     "PR.AA-03": ControlTerms(
@@ -112,6 +136,10 @@ CONTROL_TERMS = {
             "segundo factor",
             "verificacion en dos pasos",
             "acceso condicional",
+            "autenticacion de dos factores",
+            "autenticacion en dos pasos",
+            "doble autenticacion",
+            "factor adicional de autenticacion",
         ),
         supporting=(
             "administrator",
@@ -128,6 +156,11 @@ CONTROL_TERMS = {
             "administrador",
             "cuenta privilegiada",
             "acceso privilegiado",
+            "rol de administrador",
+            "llave de seguridad",
+            # Supporting only: a verification code or token is also used for orders and banking.
+            "codigo de verificacion",
+            "token",
         ),
     ),
     "PR.AA-05": ControlTerms(
@@ -151,6 +184,15 @@ CONTROL_TERMS = {
             "minimo privilegio",
             "privilegio minimo",
             "necesidad de conocer",
+            # "Permisos" alone also means leave ("permisos de vacaciones"), so the review terms say whose.
+            "revisan los permisos de los usuarios",
+            "revisan los permisos de acceso",
+            "revisar los permisos de acceso",
+            "revision de privilegios",
+            "revisan los privilegios",
+            "privilegios de acceso se revisan",
+            "recertifican",
+            "recertificar",
         ),
         supporting=(
             "quarterly",
@@ -170,6 +212,11 @@ CONTROL_TERMS = {
             "periodica",
             "permisos",
             "segregacion de funciones",
+            "semestral",
+            "dueno del sistema",
+            "duenos de los sistemas",
+            "propietario del sistema",
+            "jefe de area",
         ),
     ),
 }
@@ -206,9 +253,10 @@ def fold(text: str) -> str:
 
 
 def _term_pattern(term: str) -> re.Pattern[str]:
-    words = [re.escape(word) for word in term.split()]
-    # Words may be separated by spaces, hyphens or slashes; the last one may be plural.
-    return re.compile(r"(?<![a-z0-9])" + r"[\s\-/]+".join(words) + r"(?:s|es)?(?![a-z0-9])")
+    # Words may be separated by spaces, hyphens or slashes, and each one may be plural: in Spanish
+    # the whole phrase changes ("deshabilitar la cuenta" / "deshabilitar las cuentas").
+    words = [re.escape(word) + r"(?:s|es)?" for word in term.split()]
+    return re.compile(r"(?<![a-z0-9])" + r"[\s\-/]+".join(words) + r"(?![a-z0-9])")
 
 
 _PATTERNS = {
