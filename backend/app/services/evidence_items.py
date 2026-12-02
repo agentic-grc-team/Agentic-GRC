@@ -104,7 +104,14 @@ def _interview_answers(
 ) -> list[EvidenceItem]:
     """Participant answers cited by an agent decision about the control."""
     rows = db.execute(
-        select(InterviewTurn, DecisionTraceRecord.id, DecisionTraceRecord.control_ids)
+        select(
+            InterviewTurn,
+            DecisionTraceRecord.id,
+            DecisionTraceRecord.control_ids,
+            DecisionTraceRecord.decision_type,
+            DecisionTraceRecord.output,
+            DecisionTraceRecord.created_at,
+        )
         .join(
             AssessmentSession,
             and_(
@@ -135,12 +142,17 @@ def _interview_answers(
     ).all()
 
     cited: dict[tuple[UUID, str], tuple[InterviewTurn, set[str]]] = {}
-    for turn, trace_id, control_ids in rows:
+    # The newest status decision that cites the answer for the control: (decided_at, status).
+    decided: dict[tuple[UUID, str], tuple] = {}
+    for turn, trace_id, control_ids, decision_type, output, created_at in rows:
         for code in control_ids or []:
             if code not in controls:
                 continue
             _, trace_ids = cited.setdefault((turn.id, code), (turn, set()))
             trace_ids.add(str(trace_id))
+            status = (output or {}).get("status") if decision_type == "status_assessed" else None
+            if isinstance(status, str) and ((turn.id, code) not in decided or decided[turn.id, code][0] < created_at):
+                decided[turn.id, code] = (created_at, status)
 
     return [
         EvidenceItem(
@@ -154,8 +166,13 @@ def _interview_answers(
             control_code=code,
             reference=f"interview_turn:{turn.id}",
             content=turn.content,
+            # The status the agent concluded from the answer, so it can be compared with other sources.
+            outcome=decided[turn.id, code][1] if (turn.id, code) in decided else None,
             collected_at=turn.created_at,
             details={
+                "status_decided_at": (
+                    decided[turn.id, code][0].isoformat() if (turn.id, code) in decided else None
+                ),
                 "interview_turn_id": str(turn.id),
                 "session_id": str(turn.session_id),
                 "participant_id": str(turn.participant_id) if turn.participant_id else None,

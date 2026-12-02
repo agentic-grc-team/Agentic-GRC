@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.contradictions import ControlConsistency
 from app.schemas.evidence import EvidenceFileRead
 
 
@@ -45,6 +46,8 @@ class ReviewEvidence(BaseModel):
     sources: list[ReviewEvidenceSource] = Field(default_factory=list)
     linked_documents: list[EvidenceFileRead] = Field(default_factory=list)
     skipped_source_count: int = 0
+    # HU-14: whether the sources of this control agree. A flag to review; it never changes the result.
+    consistency: ControlConsistency | None = None
 
 
 class ModifiedResult(BaseModel):
