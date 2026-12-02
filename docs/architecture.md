@@ -15,6 +15,7 @@ framework or knowledge-base version. Details that already have their own documen
 | Operate the VMs: logs, restarts, backups, recovery | [`runbook-vm.md`](runbook-vm.md) |
 | Decisions: framework scope, agent and LLM, data governance | [`decisions/`](decisions/) |
 | Reasoning trace schema, agent–backend contract, passage matching | [`design/`](design/) |
+| Knowledge base csf-0.3: scope, questions, mappings, open items | [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md) |
 | Acceptance tests traced to user stories | [`testing/acceptance-tests.md`](testing/acceptance-tests.md) |
 | Spanish answer interpretation: results and limitations | [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md) |
 | Code style and formatting rules | [`coding-standards.md`](coding-standards.md) |
@@ -217,39 +218,51 @@ raise `export_version` again.
 
 ## 7. Adding a framework or a knowledge-base version
 
-The database can hold several frameworks and KB versions (section 5), but today the application
-supports one: NIST CSF 2.0 with the demo KB version `demo-0.2`. Adding a new one is a code change,
-not only a data change. These are the places to touch:
+The database can hold several frameworks and KB versions (section 5). The application supports one
+framework, NIST CSF 2.0, and two KB versions: `demo-0.2` (3 subcategories, the default for new
+assessments) and `csf-0.3` (the 22-subcategory MVP scope, [documented here](knowledge-base/csf-0.3.md)).
+Each assessment keeps the version it was started with, and the interview and the answer proposals
+load the questions of that version. Adding a version is a code change, not only a data change.
+These are the places to touch:
 
-1. **Questions.** Write the KB file in the format of `backend/app/agent/data/kb_demo.yaml`:
-   `kb_version`, `language_code`, and per question a `code`, `module`, `text`, `intent`,
-   `detail_needed`, `clarification`, `evidence_examples` and `mappings` (`node_code`, `justification`,
-   `confidence`). The agent reads one file, set by `AGRC_KB_PATH`, and refuses an interview whose
-   `kb_version` differs from the file's, or whose language is not `en`.
+1. **Questions.** Write the KB file in the format of `backend/app/agent/data/kb_csf_0_3.yaml`:
+   `kb_version`, `title`, `is_provisional`, `language_code`, the topical `modules` with their
+   audience `block`, and per question a `code`, `module`, `text`, `intent`, `detail_needed`,
+   `clarification`, `evidence_examples` and `mappings` (`node_code`, `justification`, `confidence`,
+   `confirmation`, `confirmed_on`). Register the file in `KB_FILES` in
+   `backend/app/services/knowledge_bases.py`. Loading refuses a file whose `kb_version` differs from
+   its registration or that maps to a code missing from the NIST CSF 2.0 catalog, and the interview
+   refuses a language other than `en`. `AGRC_KB_PATH` is a development override that replaces only
+   the version written in that file.
 2. **Questions in the database.** If the KB version exists in `kb_versions` with its modules and
    questions, the interview uses those rows, matched to the YAML by question `code`. The repository
    has no script that loads a KB into these tables; they have to be filled by hand or by a new
    script. Without rows, the interview falls back to the YAML questions, which is allowed only in
    `synthetic` data mode.
 3. **Controls in scope.** Add the version and its control codes to `KB_SCOPES` in
-   `backend/app/services/assessment_scope.py`, and any missing code to `CSF_SUBCATEGORY_TITLES`,
-   `CSF_CATEGORIES` or `CSF_FUNCTIONS` there. `KB_SCOPES` also decides which values of `kb_version`
-   the API accepts when an assessment is started. `DEFAULT_KB_VERSION` is in
-   `backend/app/schemas/assessments.py`.
+   `backend/app/services/assessment_scope.py`; a test checks that they are exactly the codes the
+   questions map to. The titles come from the NIST CSF 2.0 catalog
+   (`backend/app/data/nist_csf_2_0/core.csv`), so nothing is copied. `KB_SCOPES` also decides which
+   values of `kb_version` the API accepts when an assessment is started, and
+   `GET /api/v1/reference-data/knowledge-bases` offers the registered versions to the new-assessment
+   form. `DEFAULT_KB_VERSION` is in `backend/app/schemas/assessments.py`.
 4. **Per-control tables.** Each control needs an entry in three tables keyed by control code:
    `CONTROL_TERMS` in `services/passage_matching.py` (passage matching, HU-12),
    `CONTROL_RULES` in `services/risk_classification.py` (risk priority, HU-17) and
    `REMEDIATION_TEMPLATES` in `services/remediation.py` (recommendations, HU-18). A control without
    an entry still works in the interview and the report, but it gets no proposed passages, its gaps
-   are listed as unclassified, and it gets no recommendation.
+   are listed as unclassified, and it gets no recommendation. Tests require an entry for every
+   control in a KB scope, except the controls listed in `CONTROLS_AWAITING_TERMS` and
+   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`; today these are the 19 controls csf-0.3 adds.
 5. **A framework other than NIST CSF 2.0.** `start_assessment` in `services/assessments.py` stores
    `framework_code="NIST-CSF"` and `framework_version="2.0"` for every assessment, and the report
    model has `"NIST CSF 2.0"` as the framework name. Both have to change, together with the
-   function and category titles in `assessment_scope.py`.
+   function and category titles in `assessment_scope.py` and the catalog check in
+   `knowledge_bases.py`.
 6. **Tests.** Add tests for the new scope and rules next to the existing ones in `backend/tests/`,
    and run the full suite (section 10).
 
-The real knowledge base (backlog item E0-03) is expected to replace the demo KB; moving the
+The real knowledge base (backlog item E0-03) is expected to replace the YAML files; moving the
 per-control tables and the framework name into the database would turn steps 3–5 into data changes.
 
 ## 8. Authentication, organization isolation and roles
@@ -392,11 +405,13 @@ model, and the model's accuracy and latency are measured separately with the ben
   interview test on the Beta VM (Tesla M10) on 14 November 2026, a turn took about 40 s when the
   model was warm, and over 60 s when a call hit the timeout ([`deployment-vm.md`](deployment-vm.md)).
   The 10 s target is still not met. The proxy and nginx allow 120 s per request.
-- **Knowledge base.** The demo knowledge base has 3 questions, mapped to PR.AA-01, PR.AA-03 and
-  PR.AA-05 (`backend/app/agent/data/kb_demo.yaml`). Aligo asked for 20–25 subcategories across all
-  six CSF functions.
+- **Knowledge base.** csf-0.3 covers the 22-subcategory MVP scope with 35 questions, but its
+  mappings are provisional until Aligo confirms them, and new assessments still start with the
+  3-question demo version unless csf-0.3 is chosen. Its other limits are listed in
+  [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#8-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
-  (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them.
+  (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them, and the 19
+  controls csf-0.3 adds have none yet (AGRC-202).
 - **Passage matching.** Lexical only, and only the three demo controls have terms. Text inside DOCX
   tables is not extracted, and files without page breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no
   page, only a section and a character range.

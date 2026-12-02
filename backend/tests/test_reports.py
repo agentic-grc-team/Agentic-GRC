@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.api.v1.dependencies import get_db_session
+from app.api.v1.endpoints.reports import get_signed_report_lookup
 from app.core.config import Settings
 from app.main import app
 from app.schemas.report import (
@@ -49,7 +50,9 @@ class FakeUser:
         self.is_platform_admin = is_platform_admin
 
 
-def make_test_report_input(controls: list[ControlInScope] | None = None, is_demo_data: bool = False) -> ReportInput:
+def make_test_report_input(
+    controls: list[ControlInScope] | None = None, is_demo_data: bool = False
+) -> ReportInput:
     if controls is None:
         controls = [
             ControlInScope(
@@ -116,7 +119,9 @@ def make_test_report_input(controls: list[ControlInScope] | None = None, is_demo
 
 
 class FakeReportSource:
-    def load(self, db, organization_id: UUID, assessment_id: UUID) -> ReportInput | None:
+    def load(
+        self, db, organization_id: UUID, assessment_id: UUID
+    ) -> ReportInput | None:
         if assessment_id != KNOWN_ASSESSMENT_ID:
             return None
         return make_test_report_input()
@@ -135,6 +140,7 @@ def isolate_dependency_overrides(monkeypatch):
     default_user = FakeUser(id=MEMBER_USER_ID, is_platform_admin=False)
     app.dependency_overrides[get_current_user] = lambda: default_user
     app.dependency_overrides[get_db_session] = lambda: iter([None])
+    app.dependency_overrides[get_signed_report_lookup] = lambda: lambda *args: None
     app.dependency_overrides[get_report_source] = lambda: FakeReportSource()
 
     def fake_membership(db, organization_id, user_id):
@@ -152,6 +158,7 @@ def isolate_dependency_overrides(monkeypatch):
 
 
 # --- 1. Schema Tests ---
+
 
 def test_schema_not_applicable_without_justification_raises():
     with pytest.raises(ValidationError):
@@ -209,6 +216,7 @@ def test_schema_control_with_duplicate_version_no_raises():
 
 
 # --- 2. Builder Tests ---
+
 
 def test_builder_agent_version_accepted_becomes_final_result():
     ctrl = ControlInScope(
@@ -415,7 +423,9 @@ def test_builder_summary_numbers():
                     control_status="implemented",
                     explanation="Implemented.",
                     created_at=FIXED_DT,
-                    review=ResultReview(outcome="accepted", reviewer_name="Alice", reviewed_at=FIXED_DT),
+                    review=ResultReview(
+                        outcome="accepted", reviewer_name="Alice", reviewed_at=FIXED_DT
+                    ),
                 )
             ],
         ),
@@ -562,6 +572,7 @@ def test_builder_agent_version_modified_without_consultant_version_is_pending_mo
 
 # --- 3. PDF Tests ---
 
+
 def test_pdf_starts_with_pdf_magic_bytes():
     inp = make_test_report_input()
     view = build_report_view(inp, FIXED_DT)
@@ -691,7 +702,9 @@ def _linked_file(
     )
 
 
-def _accepted_control(code: str, linked: list[LinkedEvidenceFile], *, accepted: bool = True) -> ControlInScope:
+def _accepted_control(
+    code: str, linked: list[LinkedEvidenceFile], *, accepted: bool = True
+) -> ControlInScope:
     return ControlInScope(
         code=code,
         title="Users, services, and hardware are authenticated",
@@ -705,7 +718,11 @@ def _accepted_control(code: str, linked: list[LinkedEvidenceFile], *, accepted: 
                 created_at=FIXED_DT,
                 evidence_pending=True,
                 review=(
-                    ResultReview(outcome="accepted", reviewer_name="Aligo consultant", reviewed_at=FIXED_DT)
+                    ResultReview(
+                        outcome="accepted",
+                        reviewer_name="Aligo consultant",
+                        reviewed_at=FIXED_DT,
+                    )
                     if accepted
                     else None
                 ),
@@ -715,10 +732,17 @@ def _accepted_control(code: str, linked: list[LinkedEvidenceFile], *, accepted: 
 
 
 def test_builder_final_result_carries_linked_evidence_and_keeps_evidence_pending():
-    view = build_report_view(make_test_report_input(controls=[_accepted_control("PR.AA-03", [_linked_file()])]), FIXED_DT)
+    view = build_report_view(
+        make_test_report_input(
+            controls=[_accepted_control("PR.AA-03", [_linked_file()])]
+        ),
+        FIXED_DT,
+    )
 
     (result,) = view.results
-    assert [file.file_name for file in result.linked_evidence] == ["conditional-access-mfa.pdf"]
+    assert [file.file_name for file in result.linked_evidence] == [
+        "conditional-access-mfa.pdf"
+    ]
     assert result.linked_evidence[0].verification == "not_verified"
     # An uploaded file is not verified yet, so the statement-based flag stays.
     assert result.evidence_pending is True
@@ -726,11 +750,17 @@ def test_builder_final_result_carries_linked_evidence_and_keeps_evidence_pending
 
 
 def test_builder_marks_files_linked_after_the_review():
-    before = _linked_file("before.pdf", linked_at=datetime(2026, 1, 15, 11, 0, tzinfo=timezone.utc))
+    before = _linked_file(
+        "before.pdf", linked_at=datetime(2026, 1, 15, 11, 0, tzinfo=timezone.utc)
+    )
     at_review = _linked_file("at-review.pdf", linked_at=FIXED_DT)
-    after = _linked_file("after.pdf", linked_at=datetime(2026, 1, 16, 9, 0, tzinfo=timezone.utc))
+    after = _linked_file(
+        "after.pdf", linked_at=datetime(2026, 1, 16, 9, 0, tzinfo=timezone.utc)
+    )
     view = build_report_view(
-        make_test_report_input(controls=[_accepted_control("PR.AA-03", [before, at_review, after])]),
+        make_test_report_input(
+            controls=[_accepted_control("PR.AA-03", [before, at_review, after])]
+        ),
         FIXED_DT,
     )
 
@@ -743,8 +773,13 @@ def test_builder_marks_files_linked_after_the_review():
 
 
 def test_pdf_says_when_a_file_was_added_after_the_review():
-    after = _linked_file("after.pdf", linked_at=datetime(2026, 1, 16, 9, 0, tzinfo=timezone.utc))
-    view = build_report_view(make_test_report_input(controls=[_accepted_control("PR.AA-03", [after])]), FIXED_DT)
+    after = _linked_file(
+        "after.pdf", linked_at=datetime(2026, 1, 16, 9, 0, tzinfo=timezone.utc)
+    )
+    view = build_report_view(
+        make_test_report_input(controls=[_accepted_control("PR.AA-03", [after])]),
+        FIXED_DT,
+    )
     text = extract_pdf_text(render_report_pdf(view))
 
     assert "added after the review" in text
@@ -754,7 +789,9 @@ def test_pdf_says_when_a_file_was_added_after_the_review():
 
 def test_builder_pending_control_does_not_expose_linked_evidence():
     view = build_report_view(
-        make_test_report_input(controls=[_accepted_control("PR.AA-03", [_linked_file()], accepted=False)]),
+        make_test_report_input(
+            controls=[_accepted_control("PR.AA-03", [_linked_file()], accepted=False)]
+        ),
         FIXED_DT,
     )
 
@@ -763,7 +800,12 @@ def test_builder_pending_control_does_not_expose_linked_evidence():
 
 
 def test_pdf_lists_linked_evidence_as_not_verified():
-    view = build_report_view(make_test_report_input(controls=[_accepted_control("PR.AA-03", [_linked_file()])]), FIXED_DT)
+    view = build_report_view(
+        make_test_report_input(
+            controls=[_accepted_control("PR.AA-03", [_linked_file()])]
+        ),
+        FIXED_DT,
+    )
     text = extract_pdf_text(render_report_pdf(view))
 
     assert "conditional-access-mfa.pdf" in text
@@ -914,6 +956,7 @@ def test_pdf_assessment_status_label_rendered_instead_of_raw_value():
 
 
 # --- 4. API Tests ---
+
 
 def test_api_no_auth_returns_401():
     app.dependency_overrides.pop(get_current_user, None)
@@ -1090,7 +1133,9 @@ def test_json_export_never_contains_draft_text():
     inp = make_test_report_input(controls=[ctrl])
 
     class DraftReportSource:
-        def load(self, db, organization_id: UUID, assessment_id: UUID) -> ReportInput | None:
+        def load(
+            self, db, organization_id: UUID, assessment_id: UUID
+        ) -> ReportInput | None:
             return inp
 
     app.dependency_overrides[get_report_source] = lambda: DraftReportSource()
@@ -1139,7 +1184,9 @@ def test_json_export_preserves_unicode():
     )
 
     class SpanishReportSource:
-        def load(self, db, organization_id: UUID, assessment_id: UUID) -> ReportInput | None:
+        def load(
+            self, db, organization_id: UUID, assessment_id: UUID
+        ) -> ReportInput | None:
             return inp
 
     app.dependency_overrides[get_report_source] = lambda: SpanishReportSource()
@@ -1163,8 +1210,8 @@ def test_json_export_has_no_email_addresses():
     assert "@" not in response.text
 
 
-
 # --- 5. Demo Source Tests ---
+
 
 def test_demo_source_loads_expected_structure():
     class FakeSector:
@@ -1210,6 +1257,7 @@ def test_demo_source_unknown_assessment_returns_none():
 
 
 # --- 6. Composite Source Tests ---
+
 
 def test_composite_source_disallows_demo_outside_allowed():
     source = CompositeReportSource(allow_demo=False)
@@ -1273,7 +1321,9 @@ def test_get_report_source_default_settings_disallows_demo(monkeypatch):
             return None
 
     dev_settings = Settings(_env_file=None, app_environment="development")
-    monkeypatch.setattr("app.services.reports.source.get_settings", lambda: dev_settings)
+    monkeypatch.setattr(
+        "app.services.reports.source.get_settings", lambda: dev_settings
+    )
 
     source = get_report_source()
     res = source.load(FakeDB(), MEMBER_ORG_ID, DEMO_ASSESSMENT_ID)
@@ -1298,8 +1348,12 @@ def test_get_report_source_allow_demo_report_returns_demo_data(monkeypatch):
                 return FakeOrg()
             return None
 
-    dev_settings = Settings(_env_file=None, app_environment="development", allow_demo_report=True)
-    monkeypatch.setattr("app.services.reports.source.get_settings", lambda: dev_settings)
+    dev_settings = Settings(
+        _env_file=None, app_environment="development", allow_demo_report=True
+    )
+    monkeypatch.setattr(
+        "app.services.reports.source.get_settings", lambda: dev_settings
+    )
 
     source = get_report_source()
     res = source.load(FakeDB(), MEMBER_ORG_ID, DEMO_ASSESSMENT_ID)
@@ -1322,5 +1376,3 @@ def test_settings_production_refuses_allow_demo_report():
             smtp_sender_email="noreply@example.com",
             smtp_starttls=True,
         )
-
-

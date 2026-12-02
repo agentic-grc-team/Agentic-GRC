@@ -60,10 +60,13 @@ FastAPI validates each bearer token with Supabase Auth's user endpoint and uses 
 
 - PostgreSQL: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`.
 - Supabase Auth: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY`. The publishable key may also be the project's legacy anon key. The secret key (or legacy service-role key) is server-only and must never be put in a `VITE_*` variable or committed.
-- Invitation links: `APP_BASE_URL`.
+- Invitation links and report verification QR codes: `APP_BASE_URL`, including the deployment path.
 - Outbound organization email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_STARTTLS`, and `SMTP_TIMEOUT_SECONDS`.
 - Runtime mode: `APP_ENVIRONMENT`.
 - Demo report: `ALLOW_DEMO_REPORT` (default false; refused in production).
+- Signed reports: `REPORT_SIGNING_PRIVATE_KEY`, generated locally with
+  `python -m app.cli generate-report-signing-key`. See
+  [docs/report-signing.md](../docs/report-signing.md) for the full flow and key-handling rules.
 - Interview data gate: `INTERVIEW_DATA_MODE` defaults to `synthetic`; anonymized testing requires an approval flag, and real mode requires each transfer, retention, deletion, redaction, storage, and topology gate.
 - Interview agent (development): `AGRC_OLLAMA_HOST`, `AGRC_LLM_MODEL`, `AGRC_LLM_TIMEOUT_S`, `AGRC_LLM_RETRIES`, `AGRC_MAX_FOLLOW_UPS`, and optionally `AGRC_KB_PATH`. The current adapter is the local Ollama proof of concept; GCP remains the provisional production inference target and is not configured by this adapter.
 
@@ -73,7 +76,7 @@ The old `JWT_SECRET` and local password-hash settings are no longer used. Remove
 
 The session endpoint starts or resumes the LangGraph thread using the assessment session UUID and stores the first agent prompt in `interview_turns`. Posting a participant answer requires both `replies_to_turn_id` (the latest agent turn) and `question_id` matching that prompt; repeat submissions must reuse the same `client_request_id` or `Idempotency-Key`. The response includes generated agent turns and draft results. `GET .../interview` restores the durable transcript and in-scope drafts.
 
-The agent uses the assessment's exact `kb_version` and filters its question mappings against `assessment_controls.in_scope`. The checked-in YAML KB is provisional and currently matches `demo-0.2`; synthetic sessions can use it when the normalized KB question rows are absent. Block interviews require questions in the selected stored block. Real or approved-anonymized sessions require matching stored question rows. Run `python -m app.cli init-interview-checkpointer` after migrations before opening sessions. For local development, install the backend requirements and run Ollama with the configured model; model failures degrade to the agent's deterministic rules and templates. For setup, tuning, benchmark, and demo checklist, see [docs/ollama-setup.md](../docs/ollama-setup.md).
+The agent uses the assessment's exact `kb_version` and filters its question mappings against `assessment_controls.in_scope`. The checked-in YAML knowledge bases (`demo-0.2`, the default, and `csf-0.3`, see [docs/knowledge-base/csf-0.3.md](../docs/knowledge-base/csf-0.3.md)) are provisional; synthetic sessions can use them when the normalized KB question rows are absent. Block interviews require questions in the selected stored block. Real or approved-anonymized sessions require matching stored question rows. Run `python -m app.cli init-interview-checkpointer` after migrations before opening sessions. For local development, install the backend requirements and run Ollama with the configured model; model failures degrade to the agent's deterministic rules and templates. For setup, tuning, benchmark, and demo checklist, see [docs/ollama-setup.md](../docs/ollama-setup.md).
 
 ## Tests
 
