@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -1279,3 +1280,62 @@ class TenantCheckResult(Base):
     evaluated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class SignedReport(Base):
+    """Immutable, cryptographically signed PDF snapshot of a completed assessment report."""
+
+    __tablename__ = "signed_reports"
+    __table_args__ = (
+        UniqueConstraint("assessment_id", "version_no", name="uq_signed_reports_assessment_version"),
+        UniqueConstraint(
+            "organization_id",
+            "assessment_id",
+            "id",
+            name="uq_signed_reports_org_assessment_id",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "assessment_id"],
+            ["assessments.organization_id", "assessments.id"],
+            name="fk_signed_reports_assessment_same_org",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("version_no >= 1", name="version_positive"),
+        CheckConstraint("status IN ('active', 'revoked')", name="status_allowed"),
+        CheckConstraint("length(pdf_sha256) = 64", name="pdf_sha256_length"),
+        CheckConstraint("length(snapshot_sha256) = 64", name="snapshot_sha256_length"),
+        CheckConstraint(
+            "(status = 'revoked') = (revoked_at IS NOT NULL)",
+            name="revocation_complete",
+        ),
+        Index("ix_signed_reports_assessment_signed", "assessment_id", "signed_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    assessment_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="active")
+    finalized_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    finalized_by_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    report_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    snapshot_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    pdf_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    pdf_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    signature: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    key_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    signed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("clock_timestamp()"),
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revocation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

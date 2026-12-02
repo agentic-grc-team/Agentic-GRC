@@ -1,0 +1,8 @@
+# AGRC-257: individually reviewed historical false positives.
+# Python type annotation, not private key material.
+e6a7403ab52a47408ae3582ffff9fd5bafbd909e:backend/app/services/report_signing.py:generic-api-key:33
+# Empty Microsoft 365 configuration placeholders.
+aa58d9604077897b14b43801bcc1d6ae243570f1:deploy/vm/backend.env.example:generic-api-key:46
+c4947595ab025859b47a9c335f8bd808744def3e:backend/.env.example:generic-api-key:65
+# Synthetic Playwright test configuration.
+451c8a7895aa37d93b41a2902a241de35d7e941c:frontend/playwright.config.js:generic-api-key:30
