@@ -1,0 +1,75 @@
+{
+  "schema_version": "0.1.0",
+  "organization": {
+    "name": "Demo Organization",
+    "sector": "Financial services",
+    "size_employees": 120,
+    "country": "Colombia"
+  },
+  "assessment": {
+    "id": "assessment-demo-001",
+    "framework": "NIST CSF 2.0",
+    "scope_subcategories": ["PR.AA-03"],
+    "started_at": "2026-11-28T10:00:00Z",
+    "completed_at": "2026-11-28T11:00:00Z",
+    "status": "completed",
+    "participants": [
+      {
+        "role": "assessed_org_representative",
+        "blocks_answered": ["IAM-01"]
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "finding-demo-001",
+      "module": "Identity and Access Management",
+      "statement": "Administrator authentication",
+      "issue": "Some administrator accounts are not protected by multifactor authentication.",
+      "requirement": "All administrator accounts are protected by multifactor authentication.",
+      "remediation": {
+        "task": "Require MFA for administrator accounts",
+        "description": "Enforce multifactor authentication for every administrator account.",
+        "how_to": ["Inventory administrator accounts", "Apply and verify the MFA policy"],
+        "estimated_effort_hours": 4,
+        "dependency": "Technology",
+        "solutions": ["Identity and access management"]
+      },
+      "priority": "High",
+      "status": "In progress",
+      "improvement_score_pct": 0.5,
+      "risks": [{"name": "Unauthorized access", "severity": "High"}],
+      "framework_mapping": [
+        {
+          "subcategory": "PR.AA-03",
+          "justification": "The finding concerns authentication of users and administrator accounts.",
+          "confidence": 0.9
+        }
+      ],
+      "evidence": [
+        {
+          "requirement": "MFA configuration for administrator accounts",
+          "state": "provided_sufficient",
+          "artifact_ref": "document-demo-001#page=4",
+          "validated_by": "aligo_consultant",
+          "validation_note": "Configuration evidence reviewed."
+        }
+      ],
+      "sources": [
+        {
+          "type": "document_span",
+          "ref": "document-demo-001#page=4",
+          "excerpt": "Multifactor authentication is required for privileged accounts."
+        }
+      ],
+      "confidence": 0.87,
+      "requires_human_review": false,
+      "review": {
+        "reviewed_by_role": "aligo_consultant",
+        "outcome": "accepted",
+        "note": "Reviewed against the configuration evidence."
+      },
+      "contradictions": []
+    }
+  ]
+}
