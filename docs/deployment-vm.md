@@ -82,6 +82,7 @@ M10: about 40 s per turn when the model is warm, and over 60 s when a call hits 
    ```bash
    sudo -u agrc env AGRC_ENV_FILE=/etc/agentic-grc/backend.env ../.venv/bin/alembic upgrade head
    sudo -u agrc env AGRC_ENV_FILE=/etc/agentic-grc/backend.env ../.venv/bin/python -m app.cli init-interview-checkpointer
+   sudo -u agrc env AGRC_ENV_FILE=/etc/agentic-grc/backend.env ../.venv/bin/python -m app.cli import-csf
    ```
 6. Install [`systemd/agentic-grc-api.service`](../deploy/vm/systemd/agentic-grc-api.service) and
    `sudo systemctl enable --now agentic-grc-api`.
@@ -153,6 +154,8 @@ UV=$(command -v uv) || echo "uv not found: install it first (section 2, step 3)"
 sudo "$UV" pip install --python /opt/agentic-grc/.venv/bin/python -r backend/requirements.txt
 sudo chown -R agrc:agrc /opt/agentic-grc/.venv
 cd backend && sudo -u agrc env AGRC_ENV_FILE=/etc/agentic-grc/backend.env ../.venv/bin/alembic upgrade head && cd ..
+# safe to repeat; loads or updates the NIST CSF 2.0 Core catalog (AGRC-173)
+cd backend && sudo -u agrc env AGRC_ENV_FILE=/etc/agentic-grc/backend.env ../.venv/bin/python -m app.cli import-csf && cd ..
 # rebuild the frontend as in step 7, then:
 sudo systemctl restart agentic-grc-api
 ```

@@ -1,6 +1,7 @@
 """HU-14 / AGRC-189: contradictions between interview answers, documents and Microsoft 365 checks."""
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,7 +18,12 @@ from app.db.models import (
     TenantConfigurationSnapshot,
 )
 from app.schemas.decision_trace import DecisionTrace
-from app.services.contradictions import detect_contradictions, is_negated
+from app.schemas.evidence_items import EvidenceItem
+from app.services.contradictions import (
+    _control_consistency,
+    detect_contradictions,
+    is_negated,
+)
 from app.services.evidence_links import link_evidence_to_control
 from app.services.m365.snapshots import collect_snapshot
 from app.services.review_evidence import get_review_evidence
@@ -230,6 +236,13 @@ def test_a_linked_file_alone_is_not_compared(db, setup):
         ("Los administradores no usan autenticación multifactor.", True),
         ("Acceso remoto sin MFA.", True),
         ("Notification of changes is required.", False),
+        # Requirements that only contain a negation word (review of #117).
+        ("MFA is required for all administrators without exception.", False),
+        ("Access is reviewed no later than every 90 days.", False),
+        ("No more than four Global Administrators are allowed.", False),
+        ("La autenticación multifactor es obligatoria sin excepción.", False),
+        ("Los accesos se revisan no más tarde de 90 días.", False),
+        ("MFA is not required, without exception.", True),
     ],
 )
 def test_negations_in_english_and_spanish(text, negated):
@@ -381,3 +394,102 @@ def test_a_non_member_gets_not_found(api, db, setup):
 def test_an_unknown_assessment_is_not_found(api, setup):
     path = f"/api/v1/organizations/{setup.organization.id}/assessments/{uuid4()}/contradictions"
     assert api(setup.consultant).get(path).status_code == 404
+
+
+# --- Rules on built items (no database) ---------------------------------------------------------
+
+
+def item(source_type, assurance, *, file="doc-1", content="Administrators must use MFA.", **changes):
+    fields = dict(
+        item_id=f"{source_type}:{uuid4()}",
+        source_type=source_type,
+        assurance=assurance,
+        origin="system",
+        organization_id=uuid4(),
+        assessment_id=uuid4(),
+        assessment_control_id=uuid4(),
+        control_code="PR.AA-03",
+        reference=f"document_span:{file}",
+        content=content,
+        details={"evidence_file_id": file},
+    )
+    fields.update(changes)
+    return EvidenceItem(**fields)
+
+
+def consistency(*items):
+    return _control_consistency(SimpleNamespace(control_code="PR.AA-03", id=uuid4()), list(items))
+
+
+def test_a_document_and_a_passing_check_agree():
+    result = consistency(
+        item("document_passage", "proposed", confidence=0.8),
+        item("tenant_check", "observed", outcome="pass", reference="tenant_configuration:s/"),
+    )
+
+    assert result.verdict == "consistent"
+    assert result.contradictions == []
+
+
+def test_a_document_and_a_failing_check_disagree():
+    result = consistency(
+        item("document_passage", "proposed", confidence=0.8),
+        item("tenant_check", "observed", outcome="fail", reference="tenant_configuration:s/"),
+    )
+
+    [flag] = result.contradictions
+    assert flag.kind == "document_vs_configuration"
+    assert "unconfirmed match" in flag.summary
+
+
+@pytest.mark.parametrize(
+    "present, expected",
+    [
+        (("passage", "proposed_answer", "accepted_answer"), "accepted_answer"),
+        (("passage", "proposed_answer"), "proposed_answer"),
+        (("passage",), "passage"),
+    ],
+)
+def test_each_document_is_represented_by_its_strongest_item(present, expected):
+    candidates = {
+        "passage": item("document_passage", "proposed", confidence=0.95, item_id="passage"),
+        "proposed_answer": item("document_answer", "proposed", confidence=0.6, item_id="proposed_answer"),
+        "accepted_answer": item("document_answer", "stated", confidence=0.5, item_id="accepted_answer"),
+    }
+    answer_item = item(
+        "interview_answer", "stated", outcome="not_implemented", reference="interview_turn:t", content="No MFA."
+    )
+
+    result = consistency(answer_item, *(candidates[name] for name in present))
+
+    [flag] = result.contradictions
+    assert flag.second.item_id == expected
+    if expected == "accepted_answer":
+        assert "confirmed document answer" in flag.summary
+    else:
+        assert "unconfirmed match" in flag.summary
+
+
+def test_a_document_answer_is_checked_on_the_passage_it_quotes():
+    answer_item = item(
+        "interview_answer", "stated", outcome="not_implemented", reference="interview_turn:t", content="No MFA."
+    )
+    # The representative's wording has a negation, but the quoted passage requires MFA: it counts.
+    quoted_positive = item(
+        "document_answer",
+        "stated",
+        content="We don't allow any exception: admins use MFA.",
+        details={"evidence_file_id": "doc-1", "excerpt": "Administrators must use MFA."},
+    )
+    # The wording reads as a requirement, but the quoted passage is negated: it is left out.
+    quoted_negated = item(
+        "document_answer",
+        "stated",
+        file="doc-2",
+        content="Our policy covers MFA.",
+        details={"evidence_file_id": "doc-2", "excerpt": "MFA is not required for administrators."},
+    )
+
+    result = consistency(answer_item, quoted_positive, quoted_negated)
+
+    assert [flag.second.item_id for flag in result.contradictions] == [quoted_positive.item_id]

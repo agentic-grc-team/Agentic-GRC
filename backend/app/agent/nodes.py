@@ -8,7 +8,7 @@ import operator
 from dataclasses import dataclass, field
 from typing import Annotated, TypedDict
 
-from . import prompts
+from . import aggregation, prompts
 from .fallback import heuristic_interpret
 from .llm import LLM, LLMError
 from .rules import decide_next_step
@@ -17,6 +17,7 @@ from .schemas import (
     AnswerInterpretation,
     Clarification,
     ControlResult,
+    ControlStatus,
     DocumentAnswer,
     FollowUpQuestion,
     KnowledgeBase,
@@ -50,7 +51,11 @@ class InterviewState(TypedDict, total=False):
     last_interpretation: dict
     last_step: dict
     last_fallback: bool  # the last interpretation came from the keyword fallback
-    results: Annotated[dict, _merge]  # question_code -> ControlResult dump
+    results: Annotated[dict, _merge]  # question_code -> ControlResult dump, as that question closed it
+    # question_code -> {turns, documents (each with its control_code), requires_human_review} of that
+    # question's answer, so a later question that maps to the same subcategory can combine with it and
+    # cite only the documents about that subcategory.
+    answer_sources: Annotated[dict, _merge]
 
 
 def initial_state(
@@ -75,6 +80,7 @@ def initial_state(
         "turns": [],
         "traces": [],
         "results": {},
+        "answer_sources": {},
     }
     if kb_version is not None:
         state["kb_version"] = kb_version
@@ -136,11 +142,11 @@ class InterviewNodes:
             "content": content,
         }
 
-    def _trace(self, s: InterviewState, q: Question, **fields) -> dict:
+    def _trace(self, s: InterviewState, q: Question, control_ids: list[str] | None = None, **fields) -> dict:
         trace = DecisionTrace(
             organization_id=s["organization_id"],
             assessment_id=s["assessment_id"],
-            control_ids=[m.node_code for m in q.mappings],
+            control_ids=control_ids if control_ids is not None else [m.node_code for m in q.mappings],
             module=q.module,
             kb_version=self.d.kb.kb_version,
             **fields,
@@ -156,12 +162,14 @@ class InterviewNodes:
         ]
 
     @staticmethod
-    def _document_sources(s: InterviewState) -> list[TraceSource]:
+    def _document_sources(s: InterviewState, control_ids: list[str] | None = None) -> list[TraceSource]:
+        """The accepted document answers shown with the question, or only those for these controls."""
         return [
             # The passage as it is in the document. A corrected answer is the representative's own
             # words, so it is never presented as a quote from the file.
             TraceSource(type="document_span", ref=answer["reference"], excerpt=answer["excerpt"])
             for answer in s.get("document_answers", [])
+            if control_ids is None or answer["control_code"] in control_ids
         ]
 
     def _document_answers_for(self, q: Question) -> list[DocumentAnswer]:
@@ -387,6 +395,7 @@ class InterviewNodes:
         sources = self._sources(s, q.code)
         # HU-13 design, section 5: a result reached with an answer accepted from a document goes to
         # human review, whatever its status. A "no" that contradicts the document is reviewed too.
+        # A document answer belongs to one subcategory, so it only counts for that subcategory.
         review = step.requires_human_review or bool(s.get("document_answers"))
         result = ControlResult(
             question_code=q.code,
@@ -400,19 +409,142 @@ class InterviewNodes:
             evidence_pending=step.status.value in ("implemented", "partially_implemented"),
             supporting_turns=[int(src.ref.split(":")[1]) for src in sources],
         )
-        trace = self._trace(
-            s, q, decision_type="status_assessed", sources=sources + self._document_sources(s),
-            evidence_nature="attestation",
-            prompt_id=step.rule_id, prompt_version="0.1.0",
-            output=result.model_dump(mode="json"), rationale=step.reason,
-            confidence=interp.confidence, requires_human_review=review,
-            fallback_used=s.get("last_fallback", False),
-        )
+
+        # Many-to-many (AGRC-172): a subcategory that earlier questions of this interview already
+        # assessed gets one status from all of those answers. The others keep this answer's status.
+        traces = []
+        for control_ids, earlier_codes in self._control_groups(s, result.control_ids):
+            documents = self._document_sources(s, control_ids)
+            group_review = step.requires_human_review or bool(documents)
+            if not earlier_codes:
+                output = result.model_copy(
+                    update={"control_ids": control_ids, "requires_human_review": group_review}
+                )
+                traces.append(self._trace(
+                    s, q, control_ids=control_ids, decision_type="status_assessed", sources=sources + documents,
+                    evidence_nature="attestation",
+                    prompt_id=step.rule_id, prompt_version="0.1.0",
+                    output=output.model_dump(mode="json"), rationale=step.reason,
+                    confidence=interp.confidence, requires_human_review=group_review,
+                    fallback_used=s.get("last_fallback", False),
+                ))
+            else:
+                answer = (sources + documents, group_review)
+                traces.append(self._combined_trace(s, q, result, answer, control_ids, earlier_codes))
         return {
             "results": {q.code: result.model_dump(mode="json")},
+            # What a later question needs to combine with this answer, per subcategory.
+            "answer_sources": {
+                q.code: {
+                    "turns": [source.model_dump(mode="json") for source in sources],
+                    "documents": [
+                        {"control_code": shown["control_code"], "source": source.model_dump(mode="json")}
+                        for shown, source in zip(s.get("document_answers", []), self._document_sources(s))
+                    ],
+                    "requires_human_review": step.requires_human_review,
+                }
+            },
             "current_index": s["current_index"] + 1,
-            "traces": [trace],
+            "traces": traces,
         }
+
+    def _control_groups(
+        self, s: InterviewState, control_ids: list[str]
+    ) -> list[tuple[list[str], tuple[str, ...]]]:
+        """The question's controls grouped by what their result rests on.
+
+        Controls assessed by the same earlier questions, and with the same accepted documents, get
+        the same status, sources and review flag, so they share one result. A document answer is
+        about one subcategory, so it never puts another subcategory of the question into review.
+        The groups keep the order of the question's mappings; earlier questions are in interview
+        order.
+        """
+        order = self._question_codes(s)
+        groups: dict[tuple, list[str]] = {}
+        for control_id in control_ids:
+            earlier = tuple(
+                sorted(
+                    (code for code, closed in s.get("results", {}).items() if control_id in closed["control_ids"]),
+                    key=lambda code: order.index(code) if code in order else len(order),
+                )
+            )
+            documents = [source.ref for source in self._document_sources(s, [control_id])]
+            for code in earlier:
+                sources, _ = self._earlier_answer(s, code, [control_id])
+                documents += [source.ref for source in sources if source.type == "document_span"]
+            groups.setdefault((earlier, tuple(sorted(set(documents)))), []).append(control_id)
+        return [(controls, earlier) for (earlier, _), controls in groups.items()]
+
+    def _earlier_answer(
+        self, s: InterviewState, code: str, control_ids: list[str]
+    ) -> tuple[list[TraceSource], bool]:
+        """Sources and review flag of an earlier question's answer, for these subcategories only."""
+        recorded = s.get("answer_sources", {}).get(code)
+        if recorded is None:  # closed before answer_sources was recorded: its turns are still known
+            return self._sources(s, code), s["results"][code]["requires_human_review"]
+        documents = [
+            TraceSource.model_validate(document["source"])
+            for document in recorded["documents"]
+            if document["control_code"] in control_ids
+        ]
+        turns = [TraceSource.model_validate(source) for source in recorded["turns"]]
+        return turns + documents, recorded["requires_human_review"] or bool(documents)
+
+    def _combined_trace(
+        self,
+        s: InterviewState,
+        q: Question,
+        result: ControlResult,
+        answer: tuple[list[TraceSource], bool],
+        control_ids: list[str],
+        earlier_codes: tuple[str, ...],
+    ) -> dict:
+        earlier = [ControlResult.model_validate(s["results"][code]) for code in earlier_codes]
+        closed = [*earlier, result]
+        # Sources and review flag of each answer, counting only documents about these subcategories.
+        answers = [self._earlier_answer(s, code, control_ids) for code in earlier_codes] + [answer]
+        combined = aggregation.combine_answers(
+            [
+                aggregation.Answer(
+                    question_code=item.question_code,
+                    status=item.status,
+                    confidence=item.confidence,
+                    requires_human_review=review,
+                )
+                for item, (_, review) in zip(closed, answers)
+            ]
+        )
+        # Every answer is cited once: the earlier answers' turns and documents first, then this one's.
+        sources: list[TraceSource] = []
+        for source in (source for answer_sources, _ in answers for source in answer_sources):
+            if source not in sources:
+                sources.append(source)
+        combined_result = ControlResult(
+            question_code=q.code,
+            control_ids=control_ids,
+            status=combined.status,
+            confidence=combined.confidence,
+            reason=combined.reason,
+            # What the participant said for each question, so the explanation covers every answer.
+            summary=" ".join(f"{item.question_code}: {item.summary}" for item in closed),
+            follow_ups_used=result.follow_ups_used,
+            requires_human_review=combined.requires_human_review,
+            evidence_pending=combined.status in (ControlStatus.implemented, ControlStatus.partially_implemented),
+            supporting_turns=sorted({turn for item in closed for turn in item.supporting_turns}),
+        )
+        output = combined_result.model_dump(mode="json")
+        output["combined_from"] = [
+            {"question_code": item.question_code, "status": item.status.value, "reason": item.reason}
+            for item in closed
+        ]
+        return self._trace(
+            s, q, control_ids=control_ids, decision_type="status_assessed", sources=sources,
+            evidence_nature="attestation",
+            prompt_id=aggregation.RULE_ID, prompt_version=aggregation.RULE_VERSION,
+            output=output, rationale=combined.reason,
+            confidence=combined.confidence, requires_human_review=combined.requires_human_review,
+            fallback_used=s.get("last_fallback", False),
+        )
 
     # -------------------------------------------------------------- routes
     @staticmethod
