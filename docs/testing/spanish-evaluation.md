@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Tickets | AGRC-233 (evaluate and refine), AGRC-235 (document the results) |
+| Tickets | AGRC-233 (interview answers), AGRC-234 (documents), AGRC-235 (document the results) |
 | Model | `llama3.1:8b` (Ollama), `num_predict` 320, timeout 60 s |
 | Prompt kept | `interpret_answer` 0.3.2, unchanged |
 | Machine | M4 Mac (`mac-local`), 1 December 2026 |
@@ -76,9 +76,32 @@ Conclusions:
 - **The agent replies in English.** Questions, follow-ups and explanations stay in English even when the participant writes in Spanish (`_ROLE` asks for plain English). A Spanish interview needs translated questions in the knowledge base and a language setting for the prompts.
 - **Summaries are in English.** `summary` paraphrases the participant in English, so the consultant reads an English summary of a Spanish answer; `key_quote` stays literal, in Spanish.
 - **Labels cover Colombian Spanish.** Idioms from other regions ("vale", "ahora mismo" for "soon", "ordenador") are not in the set.
-- **Not evaluated yet:** Spanish documents for HU-12 / HU-13 (AGRC-234), and the follow-up type (`missing`), which the benchmark does not score.
+- **Documents:** a passage that describes a control without any of its terms is not matched (section 5), and proposal texts are an English template around the Spanish quote ("Our política.pdf states: "…"").
+- **Not scored:** the follow-up type (`missing`).
 
-## 5. Where the runs are
+## 5. Spanish documents (AGRC-234)
+
+Documents reach the interview in two steps: the passage matcher (HU-12) finds the passages about each control, and HU-13 turns a match with confidence 0.65 or more into a proposal the representative confirms, corrects or rejects. Neither step uses the language model, so this part is measured with a labelled set and tests, not the benchmark.
+
+**Matcher.** [`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml) has 29 Spanish policy passages: 17 about PR.AA-01, PR.AA-03 or PR.AA-05, and 12 that must match nothing, including traps such as "permisos de vacaciones", "retiro de cesantías" and equipment "dado de baja".
+
+| Matcher | Relevant passages found | Wrong matches |
+| --- | --- | --- |
+| `lexical-0.1` | 8 / 17 | 0 / 12 |
+| `lexical-0.2` (#112) | 16 / 17 | 0 / 12 |
+
+`lexical-0.2` allows a plural on every word of a term (Spanish pluralises the whole phrase: "deshabilitar las cuentas") and adds the missing Spanish phrasings. Details and the ambiguous words are in [`design/hu12-passage-matching.md`](../design/hu12-passage-matching.md). The one miss describes MFA without naming it ("un código que llega a su celular").
+
+**Proposals and interview** (`backend/tests/test_spanish_documents.py`, PostgreSQL):
+
+- A Spanish policy gives a proposal per relevant control, with the literal excerpt (accents kept), page, section and `document_span` reference, marked `not_verified` and `intent`.
+- Unrelated text and a single weak mention ("El banco ofrece doble factor", 0.55) give no proposal.
+- The representative can confirm, correct in Spanish and reject a proposal; no decision sets a control status.
+- In the interview, an accepted Spanish answer is shown as written before its question and never reaches a model prompt, so it cannot change how the participant's reply is read.
+
+Document extraction of Spanish files (accents in TXT, PDF, DOCX, CSV and XLSX, DOCX tables) is covered by #109 (AGRC-208).
+
+## 6. Where the runs are
 
 Result files are written to `backend/evals/results/` and are not committed (`.gitignore`). The runs behind this document, on `mac-local`:
 
