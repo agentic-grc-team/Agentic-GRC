@@ -66,6 +66,9 @@ cases:
   - id: review-revision-de-privilegios
     text: "Una vez al año el propietario de cada sistema hace la revisión de privilegios con el área de Sistemas."
     expected: [PR.AA-05]
+  - id: review-recertificacion-de-accesos
+    text: "Cada año se hace la recertificación de accesos al ERP con los jefes de área."
+    expected: [PR.AA-05]
 
   # --- Must match nothing ------------------------------------------------------------------
   - id: none-password-rules
@@ -103,4 +106,20 @@ cases:
     expected: []
   - id: none-token-del-banco
     text: "El token de seguridad del banco se guarda en la caja fuerte de tesorería."
+    expected: []
+  # Found in review (#112): "retiro" and "recertificación" are also used for payroll and skills.
+  - id: none-retiro-de-personal-prestaciones
+    text: "El retiro de personal se comunica a Talento Humano para liquidar las prestaciones."
+    expected: []
+  - id: none-retiro-del-colaborador-prestaciones
+    text: "El retiro del colaborador se registra en Talento Humano para liquidar sus prestaciones."
+    expected: []
+  - id: none-recertifican-competencias
+    text: "Los jefes de área recertifican las competencias del personal."
+    expected: []
+  - id: none-recertificacion-de-competencias
+    text: "La recertificación de competencias del personal es anual."
+    expected: []
+  - id: none-recertificacion-brigadas
+    text: "La recertificación anual del personal de brigadas de emergencia es obligatoria."
     expected: []

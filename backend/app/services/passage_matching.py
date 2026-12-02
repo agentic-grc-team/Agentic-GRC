@@ -90,8 +90,6 @@ CONTROL_TERMS = {
             "revocan los accesos",
             "revocar todos los accesos",
             "revocan todos los accesos",
-            "retiro de personal",
-            "retiro del colaborador",
         ),
         # "termination of employment" is supporting only: policies also use it for disciplinary action.
         supporting=(
@@ -109,8 +107,11 @@ CONTROL_TERMS = {
             "empleado",
             "contratista",
             "ultimo dia",
-            # Supporting only, like "termination of employment": also used for suppliers and payroll.
+            # Supporting only, like "termination of employment": also used for suppliers and payroll
+            # ("retiro de personal" also covers severance, "liquidar las prestaciones").
             "terminacion del contrato",
+            "retiro de personal",
+            "retiro del colaborador",
             "fin de la relacion laboral",
             "finalizar la relacion laboral",
             "talento humano",
@@ -168,7 +169,9 @@ CONTROL_TERMS = {
             "access review",
             "user access review",
             "access recertification",
-            "recertification",
+            # Recertification alone is also used for skills and training ("recertificación de
+            # competencias"), so the terms say it is about access.
+            "recertification of access",
             "review of access rights",
             "access rights review",
             "entitlement review",
@@ -180,7 +183,9 @@ CONTROL_TERMS = {
             "need to know",
             "revision de accesos",
             "revision de permisos",
-            "recertificacion",
+            "recertificacion de accesos",
+            "recertificacion de permisos",
+            "recertificacion de usuarios",
             "minimo privilegio",
             "privilegio minimo",
             "necesidad de conocer",
@@ -191,8 +196,9 @@ CONTROL_TERMS = {
             "revision de privilegios",
             "revisan los privilegios",
             "privilegios de acceso se revisan",
-            "recertifican",
-            "recertificar",
+            "recertifican los accesos",
+            "recertificar los accesos",
+            "recertifican los permisos de acceso",
         ),
         supporting=(
             "quarterly",

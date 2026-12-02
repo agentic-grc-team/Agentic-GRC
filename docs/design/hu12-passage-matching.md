@@ -70,7 +70,7 @@ The tests for these criteria are `backend/tests/test_passage_matching.py` (match
 
 ## Spanish policies (`lexical-0.2`, AGRC-234)
 
-`lexical-0.1` found 8 of the 17 relevant passages in a labelled set of Spanish policy text ([`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml)): only the last word of a term could be plural, and common phrasings were missing ("desactiva el usuario", "se revocan todos los accesos", "autenticación de dos factores", "revisión de privilegios"). `lexical-0.2` allows a plural on every word and adds those terms; it finds 16 of 17, and none of the 12 passages that must match nothing.
+`lexical-0.1` found 9 of the 18 relevant passages, and matched 2 of the 17 that must match nothing ("recertificación de competencias"), in a labelled set of Spanish policy text ([`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml)): only the last word of a term could be plural, and common phrasings were missing ("desactiva el usuario", "se revocan todos los accesos", "autenticación de dos factores", "revisión de privilegios"). `lexical-0.2` allows a plural on every word and adds those terms; it finds 17 of 18, and none of the 17 passages that must match nothing.
 
 Some Spanish words are traps, so they are supporting terms or are only used in a longer phrase:
 
@@ -79,7 +79,8 @@ Some Spanish words are traps, so they are supporting terms or are only used in a
 | "permisos" | Also means leave ("permisos de vacaciones"); the review terms say whose permissions ("revisan los permisos de los usuarios") |
 | "terminación del contrato", "finalizar la relación laboral" | Also used for suppliers and payroll, like "termination of employment" |
 | "código de verificación", "token" | Also used for orders and banking |
-| "retiro", "baja" alone | "Retiro de cesantías" is a payroll withdrawal; computers are also "dados de baja" |
+| "retiro", "baja" alone; "retiro de personal", "retiro del colaborador" | "Retiro de cesantías" is a payroll withdrawal, and "retiro de personal" is also used for severance ("liquidar las prestaciones"); computers are also "dados de baja". The "retiro" phrases are supporting terms only |
+| "recertificación", "recertifican" alone | Also used for skills and training ("recertificación de competencias"); the terms say it is about access ("recertificación de accesos"). The English term is now "recertification of access" for the same reason |
 
 Known miss: a passage that describes MFA without naming it ("además de la contraseña, el usuario digita un código que llega a su celular"). The test marks it as an expected failure, so a matcher that finds it is noticed.
 

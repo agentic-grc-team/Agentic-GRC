@@ -30,18 +30,28 @@ POLICY_NAME = "política-de-accesos.pdf"
 # --- The matcher on Spanish policy text ------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(case, marks=pytest.mark.xfail(strict=True, reason="known miss")) if case.get("known_miss") else case
-        for case in CASES
-    ],
-    ids=lambda case: case["id"],
-)
-def test_a_spanish_passage_matches_exactly_its_expected_controls(case):
-    matched = sorted({match.control_code for match in match_text(case["text"], CONTROLS)})
+def matched_controls(case):
+    return sorted({match.control_code for match in match_text(case["text"], CONTROLS)})
 
-    assert matched == sorted(case["expected"])
+
+@pytest.mark.parametrize("case", [case for case in CASES if not case.get("known_miss")], ids=lambda case: case["id"])
+def test_a_spanish_passage_matches_exactly_its_expected_controls(case):
+    assert matched_controls(case) == sorted(case["expected"])
+
+
+KNOWN_MISSES = [case for case in CASES if case.get("known_miss")]
+
+
+@pytest.mark.parametrize("case", KNOWN_MISSES, ids=lambda case: case["id"])
+def test_a_known_miss_never_matches_another_control(case):
+    assert set(matched_controls(case)) <= set(case["expected"])
+
+
+@pytest.mark.xfail(strict=True, reason="known miss: the passage names none of the control's terms")
+@pytest.mark.parametrize("case", KNOWN_MISSES, ids=lambda case: case["id"])
+def test_a_known_miss_is_still_missed(case):
+    """Only the missing match is expected to fail, so a matcher that finds it is noticed."""
+    assert set(case["expected"]) <= set(matched_controls(case))
 
 
 def test_the_set_covers_every_control_and_has_passages_that_must_match_nothing():
@@ -104,7 +114,7 @@ def test_the_representative_confirms_corrects_or_rejects_a_spanish_proposal(api,
     confirmed = decide(api, setup, proposals["PR.AA-03"], "confirm").json()
     assert (confirmed["state"], confirmed["final_text"]) == ("confirmed", proposals["PR.AA-03"]["proposed_text"])
 
-    correction = "  Solo las cuentas de administrador de la nube usan autenticación multifactor.  "
+    correction = "  Solo revisamos los permisos del ERP, una vez al año; los de Microsoft 365 no se revisan.  "
     corrected = decide(api, setup, proposals["PR.AA-05"], "correct", text=correction).json()
     assert (corrected["state"], corrected["final_text"]) == ("corrected", correction.strip())
 
