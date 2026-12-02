@@ -31,8 +31,8 @@ python scripts/benchmark_models.py qwen2.5:7b llama3.1:8b
 
 Settings (env vars): `AGRC_LLM_MODEL` (default `llama3.1:8b`, see the decision record),
 `AGRC_OLLAMA_HOST`, `AGRC_LLM_TIMEOUT_S` (default 8), `AGRC_LLM_RETRIES` (default 1, invalid output only),
-`AGRC_MAX_FOLLOW_UPS` (default 3), `AGRC_KB_PATH`. The backend reads the same names through
-`app/core/config.py`.
+`AGRC_MAX_FOLLOW_UPS` (default 3), `AGRC_KB_PATH` (the scripts' knowledge-base file, default
+`data/kb_demo.yaml`). The backend reads the same names through `app/core/config.py`.
 
 ## Design: the LLM interprets, code decides
 
@@ -72,9 +72,21 @@ Rules worth discussing with the team / Aligo (`rules.py`):
 
 ## Knowledge base
 
-`app/agent/data/kb_demo.yaml` is **provisional** (3 questions, draft CSF 2.0
-mappings PR.AA-01/03/05). It mirrors the `questions` + `question_control_mappings`
-tables of the DB schema, so swapping it for the real KB (E0-03) only changes the loader.
+Each knowledge-base version is one YAML file in `app/agent/data/`, registered in
+`app/services/knowledge_bases.py`; an assessment's interview loads the file of the assessment's
+`kb_version`. Both versions are **provisional**:
+
+- `kb_demo.yaml` (`demo-0.2`, the default): 3 questions mapped to PR.AA-01/03/05.
+- `kb_csf_0_3.yaml` (`csf-0.3`): 35 questions in 16 of Aligo's topical modules for the 22-subcategory
+  MVP scope, with many-to-many mappings ([scope, mappings and open items](../../../docs/knowledge-base/csf-0.3.md)).
+
+The files mirror the `questions` + `question_control_mappings` tables of the DB schema, so swapping
+them for the real KB (E0-03) only changes the loader. In the backend, `AGRC_KB_PATH` replaces only
+the version written in that file; the scripts load the file it names.
+
+When a later question maps to a subcategory that an earlier question of the same interview already
+assessed, `close_control` proposes one status from all of those answers (`aggregation.py`, rule
+`rule:combined_answers`) instead of letting the last answer replace the earlier ones.
 
 ## Evaluation set
 
@@ -83,8 +95,8 @@ clarification, off-topic, multi-turn…). `tests/agent/test_rules.py` checks the
 consistent with the rules; `scripts/benchmark_models.py` measures each model against them.
 Note: quote `"yes"` / `"no"` in YAML, otherwise they load as booleans.
 
-Prompts, knowledge base and evaluation cases are in English (`language_code: en` in the KB).
-To add another language, translate `kb_demo.yaml`, `prompts.py` and the eval cases together.
+Prompts, knowledge bases and evaluation cases are in English (`language_code: en` in each KB).
+To add another language, translate the KB files, `prompts.py` and the eval cases together.
 
 ## Not in this slice (next steps)
 

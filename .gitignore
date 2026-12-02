@@ -12,8 +12,10 @@ htmlcov/
 .vscode/
 .idea/
 
-# Secrets
+# Secrets and local environment variants (example templates are safe to track).
 .env
+.env.*
+!.env.example
 
 # macOS
 .DS_Store

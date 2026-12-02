@@ -6,7 +6,7 @@ from pathlib import Path
 from reportlab.pdfgen import canvas
 
 from app.api.v1.endpoints.evidence import extract_text
-from app.services.assessment_scope import KB_SCOPES
+from app.services.assessment_scope import CONTROLS_AWAITING_TERMS, KB_SCOPES
 from app.services.passage_matching import (
     CONTROL_TERMS,
     EXCERPT_MAX_CHARS,
@@ -28,10 +28,12 @@ def matches_for(text, code):
 # --- The term lists ------------------------------------------------------------------------
 
 
-def test_every_control_in_the_kb_scope_has_terms():
+def test_every_control_in_the_kb_scope_has_terms_or_is_awaiting_them():
     in_scope = {code for codes in KB_SCOPES.values() for code in codes}
 
-    assert set(CONTROL_TERMS) == in_scope
+    assert set(CONTROL_TERMS) | CONTROLS_AWAITING_TERMS == in_scope
+    # A control that gets terms must leave the awaiting list.
+    assert not set(CONTROL_TERMS) & CONTROLS_AWAITING_TERMS
 
 
 def test_terms_are_written_folded_and_core_terms_exist():

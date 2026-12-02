@@ -334,6 +334,7 @@ export default function InterviewWorkspace({
           key={selectionKey}
           organizationId={organizationId}
           assessmentId={assessmentId}
+          sessionId={sessionId}
           accessToken={accessToken}
           onBlockingChange={(blocking) => {
             setProposalReviewState({ key: selectionKey, blocking });

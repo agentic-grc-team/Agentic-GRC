@@ -3,6 +3,8 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import pytest
+
 from app.schemas.report import (
     AssessmentInfo,
     ControlInScope,
@@ -12,6 +14,7 @@ from app.schemas.report import (
     ResultReview,
     ResultVersion,
 )
+from app.services.assessment_scope import CONTROLS_AWAITING_RULES
 from app.services.gaps import build_gap_list
 from app.services.remediation import REMEDIATION_TEMPLATES
 from app.services.remediation import RULE_ID as REMEDIATION_RULE_ID
@@ -396,3 +399,23 @@ def test_the_justification_cites_the_evidence_the_reviewer_had_but_not_later_fil
         "Evidence: seen-in-review.pdf."
     )
     assert "added-later.pdf" not in gap.remediation.justification
+
+
+@pytest.mark.parametrize("code", sorted(CONTROLS_AWAITING_RULES))
+def test_a_gap_on_a_control_awaiting_its_rules_is_listed_without_a_classification(code):
+    # The controls csf-0.3 adds have no risk rule or remediation template until AGRC-202.
+    # Their gaps are still listed, after the classified ones, and flagged for human review.
+    data = report_input(
+        **{
+            code: [consultant_version("not_implemented")],
+            "PR.AA-03": [consultant_version("not_implemented")],
+        }
+    )
+
+    gap_list = build_gap_list(data, NOW)
+
+    assert codes(gap_list) == ["PR.AA-03", code]
+    gap = gap_list.gaps[1]
+    assert (gap.classified, gap.priority, gap.risks) == (False, None, [])
+    assert gap.remediation is None
+    assert gap.remediation_needs_review is True

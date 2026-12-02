@@ -15,6 +15,73 @@ function formatFileSize(bytes) {
   return `${(bytes / 1000000).toFixed(1)} MB`;
 }
 
+const SOURCE_LABELS = {
+  interview_answer: "Interview answer",
+  document_passage: "Document passage",
+  document_answer: "Answer from a document",
+  tenant_check: "Microsoft 365 check",
+};
+
+const STANCE_LABELS = {
+  in_place: "says the control is in place",
+  not_in_place: "says the control is not in place",
+};
+
+function ContradictionSide({ side }) {
+  return (
+    <div className="review-contradiction-side">
+      <p>
+        <strong>{SOURCE_LABELS[side.source_type] ?? side.source_type}</strong>{" "}
+        {STANCE_LABELS[side.stance]}
+        {side.outcome && ` (${side.outcome.replaceAll("_", " ")})`}
+      </p>
+      <blockquote>{side.content}</blockquote>
+      <p className="review-source-reference">{side.reference}</p>
+    </div>
+  );
+}
+
+// HU-14: whether the sources of this control agree. Flags are for review and never change the result.
+function EvidenceConsistency({ consistency }) {
+  if (!consistency) {
+    return null;
+  }
+
+  if (consistency.verdict === "contradiction") {
+    return (
+      <section className="review-contradictions" aria-label="Possible contradictions">
+        <h4>Possible contradictions ({consistency.contradictions.length})</h4>
+        <p>
+          These sources disagree about this control. They are flags for your review: nothing has
+          been changed in the answers or in this result.
+        </p>
+        <ul>
+          {consistency.contradictions.map((contradiction) => (
+            <li key={contradiction.contradiction_id}>
+              <p>
+                <strong>{contradiction.summary}</strong>
+              </p>
+              <ContradictionSide side={contradiction.first} />
+              <ContradictionSide side={contradiction.second} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  return (
+    <section className="review-contradictions" aria-label="Source consistency">
+      <h4>Source consistency</h4>
+      {consistency.verdict === "consistent" ? (
+        <p>The sources that can be compared agree about this control.</p>
+      ) : (
+        <p>Not enough evidence to compare sources. {consistency.note}</p>
+      )}
+    </section>
+  );
+}
+
 export default function ReviewEvidence({
   resultId,
   organizationId,
@@ -106,6 +173,8 @@ export default function ReviewEvidence({
           <strong>Additional evidence requested.</strong>
         </p>
       )}
+
+      <EvidenceConsistency consistency={evidence.consistency} />
 
       <h4>Documents linked to this control</h4>
 

@@ -18,6 +18,7 @@ from app.db.models import (
 from app.schemas.evidence import EvidenceFileRead
 from app.schemas.expert_review import ReviewEvidence, ReviewEvidenceSource
 from app.security.expert_reviews import require_expert_review_access
+from app.services.contradictions import detect_contradictions
 from app.services.evidence_links import (
     evidence_file_id_from_reference,
     list_evidence_for_control,
@@ -264,8 +265,16 @@ def get_review_evidence(
                 EvidenceFileRead.model_validate(row)
             )
 
+    consistency = detect_contradictions(
+        db,
+        result.organization_id,
+        result.assessment_id,
+        control_code=control.control_code,
+    ).controls
+
     return ReviewEvidence(
         result_id=str(result.id),
+        consistency=consistency[0] if consistency else None,
         evidence_pending=result.evidence_pending,
         sources=sources,
         linked_documents=linked_documents,

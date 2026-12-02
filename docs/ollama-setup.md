@@ -54,7 +54,7 @@ Every runtime setting can be configured in `backend/.env` (or via environment va
 | `AGRC_LLM_KEEP_ALIVE` | `30m` | Duration to keep the model loaded in memory between turns. |
 | `AGRC_LLM_NUM_PREDICT` | `320` | Maximum token cap for generated outputs to constrain latency (32 to 2048). |
 | `AGRC_MAX_FOLLOW_UPS` | `3` | Maximum adaptive follow-up questions per control before closing (HU-06). |
-| `AGRC_KB_PATH` | `None` (`backend/app/agent/data/kb_demo.yaml`) | Path to the YAML knowledge base file. |
+| `AGRC_KB_PATH` | `None` (`backend/app/agent/data/kb_demo.yaml` in the scripts) | Development override: a YAML knowledge-base file. The backend uses it only for assessments of the `kb_version` written in the file; the scripts load it instead of the demo file. |
 
 ### Remote model host
 
@@ -90,6 +90,7 @@ Run the benchmark script from the `backend/` directory with the virtual environm
 cd backend
 python scripts/benchmark_models.py llama3.1:8b --repeat 3 --machine "<name>"
 ```
+Add `--cases evals/interpret_cases_es.yaml` to run the Spanish answers instead; results are in [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md).
 
 ### Reading the output
 The script outputs:

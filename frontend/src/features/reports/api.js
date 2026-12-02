@@ -10,6 +10,41 @@ export function getReportPreview(organizationId, assessmentId, accessToken) {
   return apiRequest(reportPath(organizationId, assessmentId), { accessToken });
 }
 
+export function getReportSignatureState(organizationId, assessmentId, accessToken) {
+  return apiRequest(`${reportPath(organizationId, assessmentId)}/signature`, { accessToken });
+}
+
+export function finalizeReport(organizationId, assessmentId, accessToken) {
+  return apiRequest(`${reportPath(organizationId, assessmentId)}/finalize`, {
+    method: "POST",
+    accessToken,
+  });
+}
+
+export function revokeReportSignature(organizationId, assessmentId, reportId, reason, accessToken) {
+  return apiRequest(
+    `${reportPath(organizationId, assessmentId)}/signature/${encodeURIComponent(reportId)}/revoke`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+      accessToken,
+    },
+  );
+}
+
+export function getReportVerification(reportId) {
+  return apiRequest(`/reports/verify/${encodeURIComponent(reportId)}`);
+}
+
+export async function verifyReportFile(reportId, file) {
+  const body = new FormData();
+  body.append("file", file);
+  return apiRequest(`/reports/verify/${encodeURIComponent(reportId)}`, {
+    method: "POST",
+    body,
+  });
+}
+
 export function getComparisonCandidates(organizationId, assessmentId, accessToken) {
   return apiRequest(
     `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/comparison/candidates`,
