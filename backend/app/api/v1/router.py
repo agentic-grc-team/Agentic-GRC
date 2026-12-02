@@ -16,6 +16,7 @@ from app.api.v1.endpoints import (
     reference_data,
     reports,
     tenant_snapshots,
+    report_verification,
     traces,
 )
 
@@ -36,6 +37,7 @@ api_router.include_router(
 )
 api_router.include_router(expert_reviews.router)
 api_router.include_router(reports.router)
+api_router.include_router(report_verification.router)
 api_router.include_router(gaps.router)
 api_router.include_router(passage_matches.router)
 api_router.include_router(answer_proposals.router)
