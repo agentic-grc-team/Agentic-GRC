@@ -687,7 +687,7 @@ describe("ExpertReviewWorkspace", () => {
     render(<ExpertReviewWorkspace accessToken="test-token" />);
 
     await screen.findByRole("heading", { name: "PR.AA-03" });
-    expect(screen.getByText("Target maturity:").parentElement).toHaveTextContent("Not available");
+    expect(screen.queryByText("Target maturity:")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit result" }));
 

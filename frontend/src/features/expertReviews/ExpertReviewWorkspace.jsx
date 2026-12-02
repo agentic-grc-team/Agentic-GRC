@@ -435,9 +435,11 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
           <strong>Current maturity:</strong> {review.maturity_current ?? "Not available"}
         </p>
 
-        <p>
-          <strong>Target maturity:</strong> {review.maturity_target ?? "Not available"}
-        </p>
+        {review.maturity_target != null && (
+          <p>
+            <strong>Target maturity:</strong> {review.maturity_target}
+          </p>
+        )}
 
         <p>
           <strong>AI confidence:</strong>{" "}
