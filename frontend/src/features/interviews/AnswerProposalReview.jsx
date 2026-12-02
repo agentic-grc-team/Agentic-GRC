@@ -133,7 +133,16 @@ export default function AnswerProposalReview({
     setCorrection("");
   }
 
-  function applyAuthoritativeState(next, proposalId) {
+  function matchesDecision(decided, proposalId, action, text) {
+    const expected = { confirm: "confirmed", correct: "corrected", reject: "rejected" }[action];
+    return (
+      decided?.id === proposalId &&
+      decided.state === expected &&
+      (action !== "correct" || decided.final_text === text?.trim())
+    );
+  }
+
+  function applyAuthoritativeState(next, proposalId, action, text, showNotice = true) {
     setProposals(next);
     setStateUnknown(false);
     const draft = draftRef.current?.draft;
@@ -141,11 +150,14 @@ export default function AnswerProposalReview({
       clearCorrection();
     }
     const decided = next.find((item) => item.id === proposalId);
-    if (decided?.state === "confirmed") setNotice("Suggestion confirmed.");
-    if (decided?.state === "corrected") setNotice("Corrected answer saved.");
-    if (decided?.state === "rejected") setNotice("Suggestion rejected.");
+    const matches = matchesDecision(decided, proposalId, action, text);
+    if (matches && showNotice) {
+      if (action === "confirm") setNotice("Suggestion confirmed.");
+      if (action === "correct") setNotice("Corrected answer saved.");
+      if (action === "reject") setNotice("Suggestion rejected.");
+    }
     onBlockingChangeRef.current?.(next.some((item) => item.state === "proposed"));
-    return decided;
+    return matches;
   }
 
   async function decide(proposal, action, text) {
@@ -164,10 +176,7 @@ export default function AnswerProposalReview({
         accessTokenRef.current,
       );
       if (selectionSequence !== selectionSequenceRef.current) return;
-      if (
-        updated?.id !== proposal.id ||
-        !["confirmed", "corrected", "rejected"].includes(updated.state)
-      ) {
+      if (!matchesDecision(updated, proposal.id, action, text)) {
         throw new Error("The decision response could not be verified.");
       }
       const next = proposals.map((item) => (item.id === updated.id ? updated : item));
@@ -187,9 +196,11 @@ export default function AnswerProposalReview({
         );
         if (selectionSequence !== selectionSequenceRef.current) return;
         if (!Array.isArray(current)) throw new Error("Invalid document suggestions response.");
-        applyAuthoritativeState(current, proposal.id);
+        if (!applyAuthoritativeState(current, proposal.id, action, text)) {
+          setError("Your decision could not be confirmed. The latest saved suggestions are shown.");
+        }
       } else {
-        applyAuthoritativeState(next, proposal.id);
+        applyAuthoritativeState(next, proposal.id, action, text);
       }
     } catch (caught) {
       if (selectionSequence !== selectionSequenceRef.current) return;
@@ -204,11 +215,14 @@ export default function AnswerProposalReview({
         if (selectionSequence !== selectionSequenceRef.current) return;
         if (!Array.isArray(current))
           throw new Error("Invalid document suggestions response.", { cause: caught });
-        const decided = applyAuthoritativeState(current, proposal.id);
-        if (
-          caught?.status !== 409 &&
-          ["confirmed", "corrected", "rejected"].includes(decided?.state)
-        ) {
+        const matches = applyAuthoritativeState(
+          current,
+          proposal.id,
+          action,
+          text,
+          caught?.status !== 409,
+        );
+        if (caught?.status !== 409 && matches) {
           setError("");
         }
       } catch (refreshError) {

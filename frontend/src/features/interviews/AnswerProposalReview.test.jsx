@@ -240,6 +240,82 @@ describe("AnswerProposalReview", () => {
     expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
   });
 
+  it("does not report success when a lost confirmation resolves to a different decision", async () => {
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockResolvedValue([proposal({ state: "rejected" })]);
+    const blocking = renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+
+    await screen.findByText("Rejected");
+    expect(screen.getByRole("alert")).toHaveTextContent("Network unavailable");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(false);
+  });
+
+  it("does not report a recovered correction when the saved text is different", async () => {
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockResolvedValue([
+      proposal({ state: "corrected", final_text: "Another representative's correction" }),
+    ]);
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit and confirm" }));
+    fireEvent.change(screen.getByLabelText("Corrected answer"), { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save corrected answer" }));
+
+    expect(await screen.findByText(/Approved answer:/)).toHaveTextContent(
+      "Another representative's correction",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Network unavailable");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another proposal", { id: "proposal-2", state: "confirmed" }],
+    ["an unexpected state", { state: "rejected" }],
+  ])("reconciles an unverified decision response for %s", async (_, overrides) => {
+    decideAnswerProposal.mockResolvedValue(proposal(overrides));
+    listAnswerProposals.mockResolvedValue([proposal()]);
+    const blocking = renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+
+    await waitFor(() => expect(listAnswerProposals).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The decision response could not be verified.",
+    );
+    expect(screen.getByRole("button", { name: "Confirm suggestion" })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(true);
+  });
+
+  it("blocks every proposal decision while authoritative state is unknown", async () => {
+    generateAnswerProposals.mockResolvedValue([
+      proposal(),
+      proposal({ id: "proposal-2", assessment_control_id: "control-2" }),
+    ]);
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockRejectedValue(new Error("Still unavailable"));
+    const blocking = renderReview();
+    const buttons = await screen.findAllByRole("button", { name: "Confirm suggestion" });
+    fireEvent.click(buttons[0]);
+    await screen.findByText(/Refresh failed:/);
+
+    for (const name of ["Confirm suggestion", "Reject suggestion", "Edit and confirm"]) {
+      for (const button of screen.getAllByRole("button", { name })) {
+        expect(button).toBeDisabled();
+        fireEvent.click(button);
+      }
+    }
+    expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
+    expect(blocking).toHaveBeenLastCalledWith(true);
+  });
+
+  it("shows explicit feedback for a successful rejection", async () => {
+    decideAnswerProposal.mockResolvedValue(proposal({ state: "rejected" }));
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Reject suggestion" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Suggestion rejected.");
+  });
+
   it("retains corrected text after a failed decision and retry loading", async () => {
     decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
     listAnswerProposals.mockRejectedValue(new Error("Still unavailable"));
