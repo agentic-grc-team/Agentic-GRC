@@ -1,0 +1,126 @@
+.verification-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: radial-gradient(circle at top, #14382e, #0d1418 55%);
+}
+.verification-card {
+  width: min(720px, 100%);
+  padding: 32px;
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 24px 80px #0007;
+}
+.verification-card h1 {
+  margin: 6px 0 24px;
+}
+.verification-metadata {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+}
+.verification-metadata div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+}
+.verification-metadata dt {
+  color: var(--muted);
+}
+.verification-metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+}
+.verification-upload {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px;
+  border: 1px dashed #54d6a2;
+  border-radius: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.verification-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.verification-upload-button {
+  padding: 10px 20px;
+  border-radius: 8px;
+  background: #a7f3d0;
+  color: #10251d;
+  font-weight: 600;
+}
+.verification-upload-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.verification-upload:focus-within {
+  outline: 2px solid #a7f3d0;
+  outline-offset: 3px;
+}
+.verification-upload:hover:not(:has(input:disabled)) .verification-upload-button {
+  background: #d1fae5;
+}
+.verification-upload:has(input:disabled) {
+  opacity: 0.65;
+  cursor: wait;
+}
+.verification-upload input:disabled {
+  cursor: wait;
+}
+.verification-result {
+  margin-top: 22px;
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px solid;
+}
+.verification-result.is-valid {
+  border-color: #39d98a;
+  background: #123626;
+}
+.verification-result.is-modified,
+.verification-result.is-invalid_signature,
+.verification-result.is-revoked {
+  border-color: #ff8b7b;
+  background: #3a1b1b;
+}
+.verification-result h2 {
+  margin: 0 0 6px;
+}
+.verification-result p {
+  margin: 0;
+}
+.verification-fingerprint {
+  margin-top: 10px !important;
+  font:
+    12px ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.verification-home {
+  display: inline-block;
+  margin-top: 24px;
+}
+@media (max-width: 600px) {
+  .verification-card {
+    padding: 22px;
+  }
+  .verification-metadata div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+.verification-result.is-revoked:has(+ *) {
+  margin-bottom: 22px;
+}
