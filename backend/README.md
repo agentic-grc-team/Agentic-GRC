@@ -51,6 +51,8 @@ FastAPI validates each bearer token with Supabase Auth's user endpoint and uses 
 - Administrators can invite consultants or representatives. The invitation token is random, single-use, stored only as a SHA-256 hash, and expires after seven days.
 - FastAPI continues to send organization invitations through its configured SMTP server. Following the invite link, a new invitee chooses a password; the backend verifies the invitation before creating a confirmed Supabase Auth user and committing the profile and membership.
 - If the email already has a Supabase account, the invitee signs in first and accepts the invitation from the workspace. The invitation's email must match the authenticated account.
+- Administrators (of the organization, or platform administrators) manage memberships under `/organizations/{org}/members`: list them, add a user who already has an account (no email needed, useful where SMTP is blocked), change the role (`administrator`, `consultant`, `representative`), suspend or reactivate, and remove. Every authorization check reads the active membership on each request, so a change applies to the member's next request.
+- An administrator cannot change or remove their own membership, and the last active administrator of an organization cannot be demoted, suspended or removed. Changes to one organization's members are serialized with a row lock on the organization.
 
 ## Environment variables
 

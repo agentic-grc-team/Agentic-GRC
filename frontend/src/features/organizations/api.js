@@ -57,3 +57,29 @@ export function acceptInvitation(invitationId, accessToken) {
     accessToken,
   });
 }
+
+export function listMembers(organizationId, accessToken) {
+  return apiRequest(`/organizations/${encodeURIComponent(organizationId)}/members`, { accessToken });
+}
+
+export function addMember(organizationId, email, role, accessToken) {
+  return apiRequest(`/organizations/${encodeURIComponent(organizationId)}/members`, {
+    method: "POST",
+    accessToken,
+    body: JSON.stringify({ email, role }),
+  });
+}
+
+export function updateMember(organizationId, membershipId, changes, accessToken) {
+  return apiRequest(
+    `/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(membershipId)}`,
+    { method: "PATCH", accessToken, body: JSON.stringify(changes) },
+  );
+}
+
+export function removeMember(organizationId, membershipId, accessToken) {
+  return apiRequest(
+    `/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(membershipId)}`,
+    { method: "DELETE", accessToken },
+  );
+}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import OrganizationWorkspace from "./OrganizationWorkspace.jsx";
@@ -20,6 +20,10 @@ vi.mock("./api.js", () => ({
   listMyInvitations: vi.fn(),
   listOrganizations: vi.fn(),
   listOrganizationSizes: vi.fn(),
+  listMembers: vi.fn(() => Promise.resolve([])),
+  addMember: vi.fn(),
+  updateMember: vi.fn(),
+  removeMember: vi.fn(),
 }));
 
 const existingOrganization = {
@@ -82,9 +86,24 @@ describe("OrganizationWorkspace", () => {
 
     render(<OrganizationWorkspace accessToken="test-token" />);
 
-    expect(await screen.findByRole("option", { name: "Consultant" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Representative" })).toBeInTheDocument();
+    const inviteRole = await screen.findByLabelText("Role");
+    expect(within(inviteRole).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Consultant",
+      "Representative",
+    ]);
     expect(screen.getByRole("button", { name: /Send invitation/ })).toBeInTheDocument();
+  });
+
+  it("shows member management to an organization administrator only", async () => {
+    listOrganizations.mockResolvedValue([existingOrganization]);
+    const { unmount } = render(<OrganizationWorkspace accessToken="test-token" currentUserId="user-1" />);
+    expect(await screen.findByRole("heading", { name: "Organization members" })).toBeInTheDocument();
+    unmount();
+
+    listOrganizations.mockResolvedValue([{ ...existingOrganization, role: "consultant" }]);
+    render(<OrganizationWorkspace accessToken="test-token" currentUserId="user-1" />);
+    await screen.findAllByRole("heading", { name: "Northstar Health" });
+    expect(screen.queryByRole("heading", { name: "Organization members" })).not.toBeInTheDocument();
   });
 
   it("shows an overview instead of onboarding instructions to a representative", async () => {

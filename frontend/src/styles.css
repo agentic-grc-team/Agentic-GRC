@@ -1102,6 +1102,38 @@ a:focus-visible {
 .invite-form .secondary-button {
   flex: 0 0 auto;
 }
+.member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.member-actions select {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid #303946;
+  border-radius: 6px;
+  background: #0e1218;
+  color: #e4e9ea;
+  font-size: 10px;
+}
+.member-alert {
+  margin-left: 0;
+}
+.member-self-note {
+  margin: 0;
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .member-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .member-actions {
+    justify-content: flex-start;
+  }
+}
 .invitation-list {
   display: grid;
   gap: 8px;

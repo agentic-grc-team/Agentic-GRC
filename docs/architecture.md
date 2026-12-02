@@ -87,7 +87,7 @@ On the Beta the request path is: university proxy → nginx `:80` → API `127.0
   | Area | Routes |
   |---|---|
   | Account | `GET /auth/me`, `POST /auth/accept-invitation` |
-  | Organizations and invitations | `/organizations`, `/organizations/{org}`, `/organizations/{org}/invitations`, `/organizations/me/invitations` |
+  | Organizations and invitations | `/organizations`, `/organizations/{org}`, `/organizations/{org}/invitations`, `/organizations/{org}/members`, `/organizations/me/invitations` |
   | Assessments | `/organizations/{org}/assessments`, `.../{assessment}`, `.../scope`, `.../controls` |
   | Interview | `.../{assessment}/interview`, `.../interview/status`, `.../interview/turns` |
   | Evidence | `/evidence/` (upload, list), `/evidence/links`, `/evidence/{id}/controls` |

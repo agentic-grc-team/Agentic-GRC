@@ -6,6 +6,8 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 InviteeRole = Literal["consultant", "representative"]
+MembershipRole = Literal["administrator", "consultant", "representative"]
+MembershipStatus = Literal["active", "suspended"]
 
 
 class CatalogOption(BaseModel):
@@ -92,6 +94,32 @@ class InvitationSummary(BaseModel):
 class InvitationAccept(BaseModel):
     token: str = Field(min_length=32, max_length=256)
     password: str = Field(min_length=12, max_length=128)
+
+
+class MembershipSummary(BaseModel):
+    id: UUID
+    organization_id: UUID
+    user_id: UUID
+    email: EmailStr
+    role: MembershipRole
+    status: MembershipStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class MembershipCreate(BaseModel):
+    email: EmailStr
+    role: MembershipRole = "consultant"
+
+    @field_validator("email", mode="after")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
+class MembershipUpdate(BaseModel):
+    role: MembershipRole | None = None
+    status: MembershipStatus | None = None
 
 
 class InvitationAccepted(BaseModel):
