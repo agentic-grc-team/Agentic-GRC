@@ -1,8 +1,9 @@
 import argparse
+import subprocess
 
 import pytest
 
-from scripts.local_qa import local_environment, qa_database
+from scripts.local_qa import docker_preflight, local_environment, qa_database
 
 
 @pytest.mark.parametrize("name", ["postgres", "agentic_grc", "agrc_qa_", "agrc_qa_bad; DROP"])
@@ -34,3 +35,38 @@ def test_local_environment_replaces_remote_database_and_real_data_settings(monke
     assert env["SMTP_PORT"] == "1"
     assert env["AUTH_MIRROR_LOCAL_IDENTITIES"] == "true"
     assert env["APP_BASE_URL"] == "http://localhost:4181"
+
+
+@pytest.mark.parametrize("command", ["port", "exec"])
+def test_docker_preflight_reports_unavailable_container(monkeypatch, capsys, command):
+    def fail(*args, **kwargs):
+        raise subprocess.CalledProcessError(1, ["docker", *args], stderr="internal details")
+
+    monkeypatch.setattr("scripts.local_qa.docker", fail)
+    with pytest.raises(SystemExit) as exc:
+        docker_preflight(argparse.ArgumentParser(), command, "missing-container")
+    assert exc.value.code == 2
+    error = capsys.readouterr().err
+    assert f"Docker {command} failed" in error
+    assert "internal details" not in error
+
+
+def test_docker_preflight_reports_missing_cli(monkeypatch, capsys):
+    def fail(*args, **kwargs):
+        raise FileNotFoundError("docker")
+
+    monkeypatch.setattr("scripts.local_qa.docker", fail)
+    with pytest.raises(SystemExit) as exc:
+        docker_preflight(argparse.ArgumentParser(), "port", "qa")
+    assert exc.value.code == 2
+    assert "Docker CLI not found" in capsys.readouterr().err
+
+
+def test_docker_preflight_returns_captured_output(monkeypatch):
+    def succeed(*args, **kwargs):
+        assert args == ("port", "qa", "5432/tcp")
+        assert kwargs == {"capture": True}
+        return "127.0.0.1:15432"
+
+    monkeypatch.setattr("scripts.local_qa.docker", succeed)
+    assert docker_preflight(argparse.ArgumentParser(), "port", "qa", "5432/tcp") == "127.0.0.1:15432"
