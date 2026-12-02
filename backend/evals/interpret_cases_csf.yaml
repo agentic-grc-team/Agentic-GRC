@@ -1,0 +1,113 @@
+# csf-0.3 interpretation test set (AGRC-228): the questions that map to more than one NIST CSF 2.0
+# subcategory. Same format and rules as interpret_cases.yaml; run it with the csf-0.3 questions:
+#
+#   AGRC_KB_PATH=app/agent/data/kb_csf_0_3.yaml \
+#     python scripts/benchmark_models.py llama3.1:8b --cases evals/interpret_cases_csf.yaml
+#
+# The prompts read one question at a time and never its mappings, so a question that informs several
+# subcategories is interpreted like any other. These cases check that on the new wording: answers
+# that cover only one of the things a broad question asks (HR informs IT about leavers but not role
+# changes), monitoring done by a provider, and evidence replies.
+# Labels are the team's judgement; review them with Aligo when possible.
+# Quote "yes" / "no": unquoted, YAML loads them as booleans.
+cases:
+  # ACC-01 -> PR.AA-02, PR.AA-01: account requests approved and identity confirmed.
+  - id: csf-acc01-yes-detailed
+    question: ACC-01
+    dialogue:
+      - participant: "Yes. The manager opens a ticket in Jira Service Management, HR confirms the person against their contract, and only then IT creates the account."
+    expected: {intent: answer, category: "yes", specificity: detailed, action: follow_up}
+
+  - id: csf-acc01-partial-contractors
+    question: ACC-01
+    dialogue:
+      - participant: "For employees HR confirms them first, but contractors get accounts as soon as their project lead emails IT, without any check."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: csf-acc01-no-informal
+    question: ACC-01
+    dialogue:
+      - participant: "Not really, whoever needs an account just asks IT on Teams and they create it."
+    expected: {intent: answer, category: "no", action: close}
+
+  # HRM-01 -> PR.AA-01, PR.AA-05: HR tells IT about joiners, movers and leavers.
+  - id: csf-hrm01-partial-no-role-changes
+    question: HRM-01
+    dialogue:
+      - participant: "HR sends IT an email the same day when someone joins or leaves, but nobody tells IT when someone changes role."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: csf-hrm01-yes-vague
+    question: HRM-01
+    dialogue:
+      - participant: "Yes, they let us know."
+    expected: {intent: answer, category: "yes", specificity: vague, action: follow_up}
+
+  # LOG-02 -> DE.CM-01, DE.CM-03, DE.CM-09: alerts watched every day, out of hours too.
+  - id: csf-log02-provider-247
+    question: LOG-02
+    dialogue:
+      - participant: "Our managed provider runs a 24/7 SOC that watches the Sentinel alerts and calls our IT lead at night if something is critical."
+    expected: {intent: answer, category: "yes", specificity: detailed, action: follow_up}
+
+  - id: csf-log02-office-hours-only
+    question: LOG-02
+    dialogue:
+      - participant: "Our IT administrator checks the alerts every morning, but nobody looks at them at night or at weekends."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: csf-log02-unsure
+    question: LOG-02
+    dialogue:
+      - participant: "I'm not sure, I think the provider handles that but I don't know the details."
+    expected: {intent: answer, category: unsure, action: follow_up}
+
+  # INC-02 -> RS.MA-03, RS.MA-02: incidents classified by type and severity.
+  - id: csf-inc02-no
+    question: INC-02
+    dialogue:
+      - participant: "No, every incident is handled in the order it comes in."
+    expected: {intent: answer, category: "no", action: close}
+
+  - id: csf-inc02-clarification
+    question: INC-02
+    dialogue:
+      - participant: "What do you mean by severity here?"
+    expected: {intent: clarification_request, action: clarify}
+
+  # BCM-02 -> PR.DS-11, RC.RP-05: restores tested yearly and recorded.
+  - id: csf-bcm02-tested-not-recorded
+    question: BCM-02
+    dialogue:
+      - participant: "We restored the file server in March and it worked, but we didn't write the result down anywhere."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: csf-bcm02-evidence-named
+    question: BCM-02
+    evidence_asked: true
+    dialogue:
+      - participant: "Yes, every June we restore the ERP database to a test server and the provider sends us a report."
+      - agent: "Understood. What could we look at to confirm it? For example: Report of the last restore test with its date and result."
+      - participant: "Sure, I can send you the provider's restore test report from June 2026."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: true, action: close}
+
+  # DAT-02 -> ID.AM-07, ID.AM-05: information labelled by sensitivity.
+  - id: csf-dat02-in-progress
+    question: DAT-02
+    dialogue:
+      - participant: "We're rolling out Microsoft Purview sensitivity labels, so far only for the finance department."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  # ISM-03 -> GV.PO-01, GV.PO-02: policy acknowledged and followed.
+  - id: csf-ism03-acknowledged-not-checked
+    question: ISM-03
+    dialogue:
+      - participant: "New staff sign the policy when they are hired, but we never check whether it is actually followed."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  # AST-03 -> ID.AM-01, ID.AM-02: inventories reconciled with what is in use.
+  - id: csf-ast03-off-topic
+    question: AST-03
+    dialogue:
+      - participant: "By the way, can we move the next session to Thursday?"
+    expected: {intent: off_topic, action: follow_up}

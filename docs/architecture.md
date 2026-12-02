@@ -407,7 +407,7 @@ model, and the model's accuracy and latency are measured separately with the ben
 - **Knowledge base.** csf-0.3 covers the 22-subcategory MVP scope with 35 questions, but its
   mappings are provisional until Aligo confirms them, and new assessments still start with the
   3-question demo version unless csf-0.3 is chosen. Its other limits are listed in
-  [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#8-known-limitations).
+  [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#9-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
   (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them, and the 19
   controls csf-0.3 adds have none yet (AGRC-202).
