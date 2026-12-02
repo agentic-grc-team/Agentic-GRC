@@ -8,12 +8,18 @@ export function listAssessments(organizationId, accessToken) {
   return apiRequest(assessmentsPath(organizationId), { accessToken });
 }
 
-export function createAssessment(organizationId, title, accessToken) {
+// Without a knowledge-base version the server uses its default one.
+export function createAssessment(organizationId, title, kbVersion, accessToken) {
   return apiRequest(assessmentsPath(organizationId), {
     method: "POST",
     accessToken,
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(kbVersion ? { title, kb_version: kbVersion } : { title }),
   });
+}
+
+// The knowledge-base versions (question sets) a new assessment can be started with (AGRC-172).
+export function listKnowledgeBases(accessToken) {
+  return apiRequest("/reference-data/knowledge-bases", { accessToken });
 }
 
 export function getAssessmentScope(organizationId, assessmentId, accessToken) {

@@ -1,0 +1,618 @@
+# Knowledge base csf-0.3: the assessment flow for the 22-subcategory MVP scope (AGRC-172).
+#
+# Scope: the 22 NIST CSF 2.0 subcategories the team proposes to Aligo (decisions form, Q1 and Q2).
+# Their official wording comes from the catalog (app/data/nist_csf_2_0/core.csv), never from this file.
+#
+# Questions follow Aligo's methodology (handover, 02_assessment_process and 07_cynomi_data_model):
+# they are grouped by Aligo's topical modules, in the order of the six audience blocks, and written
+# as closed, single-fact questions in business language. NIST CSF 2.0 is the reporting axis, not the
+# interview axis: each answer maps many-to-many onto subcategories, and every mapping says why.
+# "ExN" in a justification refers to the NIST CSF 2.0 Implementation Examples (26 February 2024).
+# The demo-0.2 questions keep their codes and wording (IAM-01 to IAM-03), so the traces, remediation
+# templates and evaluation cases that cite them stay valid; new questions are coded by module.
+#
+# PROVISIONAL: every mapping stays "provisional" until Aligo confirms it. A confirmed mapping is
+# changed to `confirmation: client_confirmed` with `confirmed_on: <date>`; the file can only be marked
+# `is_provisional: false` once every mapping is confirmed. Open items: docs/knowledge-base/csf-0.3.md.
+kb_version: csf-0.3
+title: "NIST CSF 2.0 MVP scope"
+is_provisional: true
+language_code: en
+
+modules:
+  # A. Identity, access, workstation (IT / Infrastructure)
+  - {name: Access, block: A}
+  - {name: Active Directory, block: A}
+  - {name: Passwords and Secrets, block: A}
+  - {name: Remote Access, block: A}
+  - {name: Endpoints and Mobile Devices, block: A}
+  - {name: Email and Messages, block: A}
+  # B. Infrastructure, servers, cloud (IT / Infrastructure, managed-service provider)
+  - {name: Cloud Security, block: B}
+  - {name: On-Premises Network, block: B}
+  - {name: Website and Web Application, block: B}
+  # C. Detection, response, data, privacy (IT / Security, privacy owner)
+  - {name: Logging and Monitoring, block: C}
+  - {name: Incident Response, block: C}
+  - {name: Data Protection, block: C}
+  # D. Governance, risk, compliance, continuity (IT leadership, Legal/Compliance, Operations)
+  - {name: Information Security Management, block: D}
+  - {name: Business Continuity, block: D}
+  # E. People, culture, assets, physical (HR, Facilities, IT)
+  - {name: Human Resources, block: E}
+  - {name: Asset Management, block: E}
+
+questions:
+  # ---------------------------------------------------------------- A. Identity, access, workstation
+  - code: ACC-01
+    module: Access
+    text: "Before a new user account is created, does someone approve the request and confirm the person's identity, for example against an HR record or the manager's confirmation?"
+    intent: "Find out whether account creation always follows an approved, recorded request with the person's identity confirmed, rather than accounts being created ad hoc."
+    detail_needed: "Who requests and who approves new accounts, how the person's identity is confirmed, and where the requests are recorded (ticket, HR system)."
+    clarification: "When someone joins, IT creates an account for them. We want to know whether that only happens after a request is approved and it is clear that the account is really for that person."
+    evidence_examples:
+      - Approved access request or onboarding ticket for a recent hire
+      - Onboarding procedure describing how the identity is confirmed
+    mappings:
+      - node_code: PR.AA-02
+        justification: "Confirming who the person is before issuing their account binds the identity to its credentials (PR.AA-02 Ex1: verify a person's claimed identity at enrollment time)."
+        confidence: 0.8
+        confirmation: provisional
+      - node_code: PR.AA-01
+        justification: "Approved, recorded requests for new accounts are part of managing the identities and credentials of authorized users (PR.AA-01 Ex1: initiate requests for new access, and track and review them)."
+        confidence: 0.7
+        confirmation: provisional
+
+  - code: ACC-02
+    module: Access
+    text: "Does every person sign in with their own personal account, with shared or generic logins (such as a common 'admin' or 'reception' account) avoided?"
+    intent: "Find out whether credentials are personal, and how any shared or generic account that cannot be avoided is controlled."
+    detail_needed: "Whether shared or generic accounts exist, which ones and why, and who is accountable for each (a named owner, a password vault, logging of its use)."
+    clarification: "If several people use the same login, nobody can tell afterwards who did what. We want to know whether everyone has their own account."
+    evidence_examples:
+      - List of shared or generic accounts with a named owner for each
+      - Account inventory showing personal accounts
+    mappings:
+      - node_code: PR.AA-02
+        justification: "A credential that belongs to one person only is what binds an identity to its credential (PR.AA-02 Ex2: issue a different credential for each person, with no credential sharing)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: IAM-01
+    module: Access
+    text: "Do accounts with administrator privileges use a second authentication factor, in addition to the password, to sign in?"
+    intent: "Find out whether ALL administrative accounts (including cloud services such as Microsoft 365) require MFA, and how it is enforced."
+    detail_needed: "Which accounts or systems it covers (all admin accounts, cloud included) and how it is enforced (conditional access policy, authenticator app, hardware key)."
+    clarification: "We want to know whether, when someone signs in with an account that can change important settings, they are asked for something besides the password, such as a code on their phone or a physical key."
+    evidence_examples:
+      - Conditional access policy requiring MFA for administrative roles (Entra ID)
+      - Authentication methods registration report for administrators
+    mappings:
+      - node_code: PR.AA-03
+        justification: "Requiring a second factor for privileged accounts is how the organization authenticates the accounts that can change its systems (PR.AA-03 Ex1: require multifactor authentication)."
+        confidence: 0.9
+        confirmation: provisional
+
+  - code: IAM-02
+    module: Access
+    text: "Do you periodically review who has access to important systems and remove permissions that are no longer needed?"
+    intent: "Find out whether there is an access review with a defined frequency, who performs it, and whether unneeded permissions are removed."
+    detail_needed: "How often the review happens, which systems it covers, and who performs or approves it."
+    clarification: "Over time people collect permissions they no longer use. The question is whether someone regularly goes through that list and removes what is not needed."
+    evidence_examples:
+      - Record of the last access review with its date and owner
+    mappings:
+      - node_code: PR.AA-05
+        justification: "Periodic reviews that remove unneeded permissions keep access managed and reviewed under least privilege (PR.AA-05 Ex1: review access privileges periodically)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: IAM-03
+    module: Access
+    text: "When someone leaves the organization, how long does it take to disable their accounts and access?"
+    intent: "Find out whether there is an offboarding process that disables accounts within a defined time and across all systems."
+    detail_needed: "Approximate time frame, which systems it covers, and who does it (or whether it is automated from HR)."
+    clarification: "When an employee leaves, their accounts keep existing until someone closes them. We want to know whether that happens quickly and in every system."
+    evidence_examples:
+      - Offboarding procedure
+      - List of disabled accounts with each employee's leaving date
+    mappings:
+      - node_code: PR.AA-01
+        justification: "Identities and credentials are managed through their whole lifecycle, including removal when a person leaves."
+        confidence: 0.85
+        confirmation: provisional
+      - node_code: PR.AA-05
+        justification: "Removing a leaver's permissions is part of managing access when someone leaves (PR.AA-05 Ex1: review access privileges whenever someone changes roles or leaves the organization)."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: ADS-01
+    module: Active Directory
+    text: "Are administrator rights limited to the people who need them, using separate administrator accounts that are not used for everyday work such as email?"
+    intent: "Find out whether privileged access follows least privilege: few administrators, separate administrator accounts, and no everyday use of them."
+    detail_needed: "How many people have administrator rights (for example Domain Admins or Global Administrators), whether they use separate administrator accounts, and how these rights are granted and removed."
+    clarification: "An account that can change everything is a valuable target for attackers. We want to know whether only the people who really need it have it, and whether they use it only for administration."
+    evidence_examples:
+      - List of members of privileged groups (Domain Admins, Global Administrators) with a reason for each
+      - Naming convention or configuration showing separate administrator accounts
+    mappings:
+      - node_code: PR.AA-05
+        justification: "Granting administrator rights only to those who need them, through separate accounts, applies least privilege to the most powerful access (PR.AA-05 Ex3: restrict access and privileges to the minimum necessary)."
+        confidence: 0.8
+        confirmation: provisional
+
+  - code: PWD-01
+    module: Passwords and Secrets
+    text: "Do your systems enforce a minimum password standard for every account, such as a minimum length and a ban on reusing old passwords?"
+    intent: "Find out whether password rules are technically enforced, not only written in a policy, for all accounts, and what the rules are."
+    detail_needed: "The rules (minimum length, complexity or banned passwords, history, lockout after failed attempts) and where they are enforced (Active Directory, Entra ID, other systems)."
+    clarification: "Many organizations write password rules in a policy but never configure their systems to enforce them. We want to know whether the system itself refuses a weak or reused password."
+    evidence_examples:
+      - Active Directory or Entra ID password and lockout policy configuration showing minimum length, history and lockout
+    mappings:
+      - node_code: PR.AA-03
+        justification: "Enforced password strength rules are part of how users are authenticated (PR.AA-03 Ex2: enforce policies for the minimum strength of passwords, PINs, and similar authenticators)."
+        confidence: 0.75
+        confirmation: provisional
+
+  - code: RAC-01
+    module: Remote Access
+    text: "When staff sign in to email, cloud services or the internal network from outside the office, do they have to use a second authentication factor as well as the password?"
+    intent: "Find out whether MFA applies to all users, not only administrators, for remote and cloud access, and how it is enforced."
+    detail_needed: "Which users and services it covers (all staff, email, VPN, remote desktop, cloud applications), any exceptions, and how it is enforced (conditional access, VPN with MFA)."
+    clarification: "Ordinary staff accounts are also targeted, for example when people work from home or on their phone. We want to know whether they are asked for something besides the password in those cases."
+    evidence_examples:
+      - Conditional access policy requiring MFA for all users
+      - VPN or remote desktop gateway configuration showing MFA
+      - MFA registration report for all users
+    mappings:
+      - node_code: PR.AA-03
+        justification: "Staff are authenticated with more than a password when they reach the organization's services remotely (PR.AA-03 Ex1: require multifactor authentication)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: END-01
+    module: Endpoints and Mobile Devices
+    text: "Are the disks of company laptops and mobile devices encrypted, so that the data cannot be read if a device is lost or stolen?"
+    intent: "Find out whether full-disk encryption is enforced on all endpoints, including mobile devices, and how it is managed."
+    detail_needed: "Which devices are covered (laptops, desktops, phones), the technology used (BitLocker, FileVault, device management), and how unencrypted devices are detected."
+    clarification: "If a laptop is stolen, an unencrypted disk can be read by connecting it to another computer. We want to know whether company devices are encrypted so that this cannot happen."
+    evidence_examples:
+      - Device management report showing the encryption status of all devices
+      - Encryption policy configuration (for example BitLocker through Intune)
+    mappings:
+      - node_code: PR.DS-01
+        justification: "Full-disk encryption protects the confidentiality of data stored on user devices (PR.DS-01 Ex2: use full disk encryption to protect data stored on user endpoints)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: END-02
+    module: Endpoints and Mobile Devices
+    text: "Do all company computers and servers run endpoint protection, such as antivirus or EDR, whose alerts someone reviews?"
+    intent: "Find out whether endpoint protection covers all devices, servers included, and whether its detections are acted on."
+    detail_needed: "Which product is used, the share of devices covered (servers included), who receives the alerts, and how quickly they are handled."
+    clarification: "Endpoint protection watches each computer for malware and suspicious behavior. We want to know whether every company machine has it and whether somebody acts on what it finds."
+    evidence_examples:
+      - Endpoint protection console report showing coverage of all devices
+      - A recent alert with the action that was taken
+    mappings:
+      - node_code: DE.CM-09
+        justification: "Endpoint detection monitors computing hardware and software for malware and other adverse events (DE.CM-09 Ex5: use technologies with a presence on endpoints to detect cyber health issues)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: EML-01
+    module: Email and Messages
+    text: "Is email exchanged with external parties protected in transit, for example with enforced TLS, and do staff have a way to send confidential information encrypted?"
+    intent: "Find out whether email in transit is protected and whether there is a defined way to encrypt sensitive messages."
+    detail_needed: "How transport encryption is enforced (TLS settings, connectors), which encryption option exists for confidential messages, and whether it is applied automatically or left to each person."
+    clarification: "An email can be read on its way between mail servers if it is not encrypted. We want to know whether your email system protects messages in transit, and whether people can encrypt a message that contains sensitive information."
+    evidence_examples:
+      - Mail flow or connector configuration enforcing TLS
+      - Message encryption or sensitivity label configuration (for example Microsoft Purview)
+    mappings:
+      - node_code: PR.DS-02
+        justification: "Encrypting email in transit, and encrypting messages that contain sensitive data, protects data in transit (PR.DS-02 Ex1 and Ex2: protect network communications with encryption; automatically encrypt outbound emails that contain sensitive data)."
+        confidence: 0.8
+        confirmation: provisional
+
+  - code: EML-02
+    module: Email and Messages
+    text: "Is incoming email filtered for phishing and malicious attachments, and does someone look at what the filter blocks or reports?"
+    intent: "Find out whether email is monitored for malware and phishing, and whether what the filter catches is reviewed."
+    detail_needed: "Which filtering service is used, whether attachments and links are checked, and who reviews quarantined messages and phishing reports, and how often."
+    clarification: "Most attacks start with an email. We want to know whether a filter checks incoming email for dangerous links and attachments, and whether someone follows up on what it catches."
+    evidence_examples:
+      - Anti-phishing and anti-malware policy configuration of the email service
+      - A recent review of quarantined messages or phishing reports
+    mappings:
+      - node_code: DE.CM-09
+        justification: "Checking email for malware and phishing monitors one of the most common attack vectors (DE.CM-09 Ex1: monitor email, web, file sharing and other common attack vectors to detect malware and phishing)."
+        confidence: 0.75
+        confirmation: provisional
+
+  # ---------------------------------------------------------------- B. Infrastructure, servers, cloud
+  - code: CLD-01
+    module: Cloud Security
+    text: "Is data stored on your servers, databases and cloud services encrypted at rest, and do you know who manages the encryption keys?"
+    intent: "Find out whether stored data on servers, databases and cloud services is encrypted, and how the keys are managed."
+    detail_needed: "Which systems hold sensitive data, whether storage encryption is enabled for each, and who manages the keys (the provider or the organization)."
+    clarification: "Data at rest is data stored on a disk or in a database. If it is encrypted, a copy of the disk or of the database is useless to someone who does not have the key."
+    evidence_examples:
+      - Storage or database encryption settings of the main systems
+      - Key management configuration (for example Azure Key Vault)
+    mappings:
+      - node_code: PR.DS-01
+        justification: "Encrypting stored data and controlling its keys protects data at rest on servers and cloud services (PR.DS-01 Ex1: use encryption to protect the confidentiality and integrity of stored data)."
+        confidence: 0.8
+        confirmation: provisional
+
+  - code: NET-01
+    module: On-Premises Network
+    text: "Is your network monitored for suspicious activity, for example through firewall or intrusion detection alerts that someone reviews?"
+    intent: "Find out whether network traffic and network services are monitored for adverse events, and whether the alerts are reviewed."
+    detail_needed: "What is monitored (internet connection, internal network, wireless, DNS), with which tools, and who reviews the alerts and how often."
+    clarification: "Monitoring the network means watching its traffic for signs of an attack, such as unknown devices connecting or unusual connections to the internet."
+    evidence_examples:
+      - Firewall or intrusion detection alert configuration
+      - A recent network alert review or report
+    mappings:
+      - node_code: DE.CM-01
+        justification: "Watching network traffic and network services for suspicious activity is monitoring networks to find adverse events (DE.CM-01 Ex1 and Ex2: monitor network services and protocols; monitor networks for connections from unauthorized endpoints)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: WEB-01
+    module: Website and Web Application
+    text: "Do your websites, web applications and internal systems that handle sensitive data accept only encrypted connections (HTTPS/TLS)?"
+    intent: "Find out whether data in transit to and between applications is encrypted."
+    detail_needed: "Which applications and internal systems handle sensitive data, whether plain HTTP or other unencrypted protocols are still allowed, and how certificates are managed."
+    clarification: "When a browser shows a padlock, the connection is encrypted. We want to know whether all your applications that handle sensitive data only work that way, including internal ones."
+    evidence_examples:
+      - TLS configuration or scan results of public websites and applications
+      - List of internal systems with their protocol settings
+    mappings:
+      - node_code: PR.DS-02
+        justification: "Accepting only encrypted connections protects data in transit to and between applications (PR.DS-02 Ex1: use encryption to protect the confidentiality and integrity of network communications)."
+        confidence: 0.8
+        confirmation: provisional
+
+  # ---------------------------------------------------------------- C. Detection, response, data, privacy
+  - code: LOG-01
+    module: Logging and Monitoring
+    text: "Are sign-ins and administrator actions in your main systems, such as Microsoft 365 or Active Directory, logged and reviewed for unusual activity?"
+    intent: "Find out whether sign-in and administrator activity is logged and actually reviewed for anomalies, including failed sign-ins."
+    detail_needed: "Which systems' logs are collected, how long they are kept, who reviews them or which alerts exist, and how often."
+    clarification: "Logs record who signed in and what they changed. We want to know whether these records exist for your main systems and whether anyone looks at them for anything unusual."
+    evidence_examples:
+      - Audit log settings (for example the Microsoft 365 unified audit log turned on)
+      - Sign-in alert rules or a recent log review
+    mappings:
+      - node_code: DE.CM-03
+        justification: "Reviewing sign-in and administrator activity monitors personnel activity and technology usage (DE.CM-03 Ex2: monitor logs from logical access control systems to find unusual access patterns and failed access attempts)."
+        confidence: 0.85
+        confirmation: provisional
+      - node_code: DE.CM-09
+        justification: "Reviewing sign-in logs also watches authentication attempts for attacks on credentials (DE.CM-09 Ex2: monitor authentication attempts to identify attacks against credentials)."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: LOG-02
+    module: Logging and Monitoring
+    text: "Is someone, inside the organization or at a provider, responsible for watching security alerts every day, including outside office hours?"
+    intent: "Find out whether security monitoring is staffed and continuous, not only configured in tools."
+    detail_needed: "Who watches the alerts (internal team, managed provider, SOC), which hours are covered, and what happens to an alert raised at night or at the weekend."
+    clarification: "Tools can raise alerts, but someone has to see them and act. We want to know who that is, and whether alerts raised at night or at the weekend are noticed."
+    evidence_examples:
+      - Monitoring service contract or on-call schedule
+      - Alert handling procedure
+    mappings:
+      - node_code: DE.CM-01
+        justification: "Network alerts only find adverse events if someone watches them, so who watches them and when is part of monitoring networks and network services."
+        confidence: 0.6
+        confirmation: provisional
+      - node_code: DE.CM-03
+        justification: "Alerts about personnel activity and technology usage only find adverse events if someone watches them, so who watches them and when is part of that monitoring."
+        confidence: 0.6
+        confirmation: provisional
+      - node_code: DE.CM-09
+        justification: "Alerts from endpoints and other computing systems only find adverse events if someone watches them, so who watches them and when is part of that monitoring."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: INC-01
+    module: Incident Response
+    text: "When an employee or a system reports a possible security incident, is there a defined first check to confirm whether it is real and to record it?"
+    intent: "Find out whether incident reports are triaged and validated, and recorded, before a response starts."
+    detail_needed: "Where reports arrive (help desk, email, a tool), who checks them, how a false alarm is told apart from an incident, and where the report is recorded."
+    clarification: "Not every report is a real incident. We want to know whether someone checks each report in a defined way and writes it down, so that real incidents are not missed."
+    evidence_examples:
+      - Incident reporting and triage procedure
+      - A recorded and validated report (for example a ticket)
+    mappings:
+      - node_code: RS.MA-02
+        justification: "A defined first check that confirms and records each report is the triage and validation of incident reports (RS.MA-02 Ex1: preliminarily review incident reports to confirm that they are cybersecurity-related and need a response)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: INC-02
+    module: Incident Response
+    text: "Do you classify incidents by type and severity, so that the most serious ones are handled first?"
+    intent: "Find out whether there are criteria to categorize and prioritize incidents, and whether they are used."
+    detail_needed: "The categories and severity levels used, who assigns them, and how the severity changes the response (response times, who is involved)."
+    clarification: "A virus on one laptop and a ransomware attack on the servers need very different responses. We want to know whether you sort incidents by how serious they are."
+    evidence_examples:
+      - Incident classification or severity matrix
+      - Incident records showing the category and severity
+    mappings:
+      - node_code: RS.MA-03
+        justification: "Classifying incidents by type and severity and handling the most serious first is how incidents are categorized and prioritized (RS.MA-03 Ex1 and Ex2)."
+        confidence: 0.85
+        confirmation: provisional
+      - node_code: RS.MA-02
+        justification: "Severity criteria applied when a report arrives are part of validating it (RS.MA-02 Ex2: apply criteria to estimate the severity of an incident)."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: INC-03
+    module: Incident Response
+    text: "Is it written down who must be informed, and how quickly, when an incident is serious, for example management, your IT provider or a regulator?"
+    intent: "Find out whether escalation paths and time frames are defined, and followed."
+    detail_needed: "Who is informed at each severity, within which time frames, which external parties are included (provider, regulator, insurer), and how ongoing incidents are tracked."
+    clarification: "In a serious incident, the right people have to know quickly. We want to know whether it is decided in advance whom to inform and by when."
+    evidence_examples:
+      - Escalation matrix or contact list in the incident response plan
+      - Record of a past escalation
+    mappings:
+      - node_code: RS.MA-04
+        justification: "Agreed escalation contacts and time frames are how incidents are escalated or elevated as needed (RS.MA-04 Ex2: coordinate incident escalation with designated internal and external stakeholders)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: INC-04
+    module: Incident Response
+    text: "Does your incident response plan say when an incident is ready to move from containment to recovery, and who makes that decision?"
+    intent: "Find out whether criteria for starting recovery exist, who applies them, and whether they have been applied."
+    detail_needed: "The criteria (threat contained, cause understood, backups checked), who decides, and whether they were applied in a past incident or exercise."
+    clarification: "Restoring systems too early can let an attacker straight back in. We want to know whether there is a clear point at which recovery may start, and who decides it."
+    evidence_examples:
+      - Section of the incident response plan with the recovery criteria
+      - Incident record showing the decision to start recovery
+    mappings:
+      - node_code: RS.MA-05
+        justification: "Criteria and an owner for starting recovery are how the criteria for initiating incident recovery are applied (RS.MA-05 Ex1: apply incident recovery criteria to the characteristics of the incident)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: DAT-01
+    module: Data Protection
+    text: "Do you keep a list of the types of sensitive data the organization holds, such as customer or financial data, with where each is stored and who owns it?"
+    intent: "Find out whether designated sensitive data types are inventoried with their location and owner, and kept up to date."
+    detail_needed: "Which data types are listed, which systems hold them, who owns each, and how the list is kept up to date."
+    clarification: "To protect sensitive data you first need to know what you have and where it is. We want to know whether such a list exists."
+    evidence_examples:
+      - Data inventory or record of processing activities
+      - Data owner assignments
+    mappings:
+      - node_code: ID.AM-07
+        justification: "A list of sensitive data types with their location and owner is an inventory of data and its metadata (ID.AM-07 Ex1 and Ex4: maintain a list of designated data types; track the owner and location of each)."
+        confidence: 0.85
+        confirmation: provisional
+
+  - code: DAT-02
+    module: Data Protection
+    text: "Is information labelled by sensitivity, for example public, internal or confidential, and does the label decide how it is protected?"
+    intent: "Find out whether a classification scheme exists, is applied to data, and drives how the data is protected."
+    detail_needed: "The classification levels, how labels are applied (by people, automatically, sensitivity labels), and which protections follow from each level."
+    clarification: "Labels such as 'confidential' tell people and systems how carefully to handle a document. We want to know whether you use them and whether they change how the information is protected."
+    evidence_examples:
+      - Information classification policy
+      - Sensitivity label configuration or labelled documents
+    mappings:
+      - node_code: ID.AM-07
+        justification: "Labelling data by sensitivity records the classification of the data types in the data inventory (ID.AM-07 Ex3: assign data classifications to designated data types through tags or labels)."
+        confidence: 0.7
+        confirmation: provisional
+      - node_code: ID.AM-05
+        justification: "Letting the classification decide how information is protected prioritizes assets based on their classification."
+        confidence: 0.6
+        confirmation: provisional
+
+  # ---------------------------------------------------------------- D. Governance, risk, compliance, continuity
+  - code: ISM-01
+    module: Information Security Management
+    text: "Does your organization have an information security policy that management has approved and that has been communicated to all staff?"
+    intent: "Find out whether a security policy exists, is approved by senior management and is communicated to everyone."
+    detail_needed: "The policy's name and date, who approved it, and how it reaches staff (onboarding, intranet, training)."
+    clarification: "A security policy is the document in which management sets the rules for protecting information. We want to know whether you have one, who approved it, and whether staff know about it."
+    evidence_examples:
+      - Approved information security policy with its approval date
+      - Evidence that it was communicated (intranet page, onboarding checklist)
+    mappings:
+      - node_code: GV.PO-01
+        justification: "An approved and communicated policy is the policy for managing cybersecurity risks being established and communicated (GV.PO-01 Ex1, Ex3 and Ex4: maintain the policy, require senior management approval, communicate it across the organization)."
+        confidence: 0.9
+        confirmation: provisional
+
+  - code: ISM-02
+    module: Information Security Management
+    text: "Is the security policy reviewed and updated on a set schedule, and also after important changes such as new regulations, incidents or new technology?"
+    intent: "Find out whether the policy is reviewed periodically and when the risk environment changes, and when it was last updated."
+    detail_needed: "How often it is reviewed, when it was last updated, who owns the review, and an example of a change that led to an update."
+    clarification: "A policy written years ago may no longer fit the organization. We want to know whether someone regularly checks it and updates it when things change."
+    evidence_examples:
+      - Policy version history with review dates
+      - Record or minutes of the last review
+    mappings:
+      - node_code: GV.PO-02
+        justification: "Scheduled and event-driven reviews are how the policy is reviewed and updated to reflect changes (GV.PO-02 Ex1 to Ex4: update the policy after reviews and when legal requirements, technology or the business change)."
+        confidence: 0.9
+        confirmation: provisional
+
+  - code: ISM-03
+    module: Information Security Management
+    text: "Do staff confirm that they have read the security policy, and do you check that it is followed?"
+    intent: "Find out whether the policy is acknowledged by staff and enforced (compliance checks, consequences)."
+    detail_needed: "When staff acknowledge the policy (when hired, yearly, after updates), how compliance is checked (audits, reviews), and what happens when it is not followed."
+    clarification: "Having a policy is not enough if nobody reads or follows it. We want to know whether staff confirm they have read it and whether anyone checks that it is respected."
+    evidence_examples:
+      - Signed policy acknowledgements
+      - Internal audit or compliance check report
+    mappings:
+      - node_code: GV.PO-01
+        justification: "Acknowledgements and compliance checks are how the policy is communicated and enforced (GV.PO-01 Ex5: require personnel to acknowledge receipt of policy when first hired, annually, and whenever policy is updated)."
+        confidence: 0.7
+        confirmation: provisional
+      - node_code: GV.PO-02
+        justification: "Acknowledging each updated version and checking compliance keeps the reviewed policy communicated and enforced, as GV.PO-02 requires of the updated policy."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: BCM-01
+    module: Business Continuity
+    text: "Are backups of important data and systems made automatically on a set schedule, with at least one copy kept offline or separate from the main network?"
+    intent: "Find out whether backups are automated, scheduled, cover critical data, and include a copy that the same incident cannot reach (offline, immutable or offsite)."
+    detail_needed: "What is backed up and how often, where the copies are kept, and whether at least one copy cannot be reached from the production network."
+    clarification: "Ransomware often encrypts the backups too when they are always connected. We want to know whether your backups run automatically and whether one copy is kept out of reach."
+    evidence_examples:
+      - Backup job configuration and schedule
+      - Description or configuration of the offline, immutable or offsite copy
+    mappings:
+      - node_code: PR.DS-11
+        justification: "Scheduled backups with a protected, separate copy are backups being created and protected (PR.DS-11 Ex1 and Ex3: back up data at agreed-upon schedules; store some backups offline and offsite)."
+        confidence: 0.9
+        confirmation: provisional
+
+  - code: BCM-02
+    module: Business Continuity
+    text: "Do you test restoring data from your backups at least once a year, and record the result?"
+    intent: "Find out whether restores are tested, how often, and whether the results are recorded."
+    detail_needed: "When the last restore test took place, what was restored, whether it worked completely, and where the result is recorded."
+    clarification: "A backup is only useful if it can be restored. We want to know whether you actually try restoring data from time to time and write down whether it worked."
+    evidence_examples:
+      - Report of the last restore test with its date and result
+    mappings:
+      - node_code: PR.DS-11
+        justification: "Restore tests are how backups are tested (PR.DS-11 Ex2: test backups and restores for all types of data sources at least annually)."
+        confidence: 0.85
+        confirmation: provisional
+      - node_code: RC.RP-05
+        justification: "A recorded restore test shows that the organization can check that restored data is correct and complete before relying on it (RC.RP-05 Ex2: verify the correctness and adequacy of the restoration actions taken)."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: BCM-03
+    module: Business Continuity
+    text: "After an incident, is there an agreed order for which systems are restored first, based on how critical they are, and is it followed?"
+    intent: "Find out whether recovery actions are selected and prioritized by business criticality according to a plan, and whether that happens in practice."
+    detail_needed: "Where the recovery order is written (business continuity or incident response plan), how criticality is decided, and whether the order was used in a real incident or an exercise."
+    clarification: "If several systems are down, they cannot all be restored at once. We want to know whether it is decided in advance which ones come first."
+    evidence_examples:
+      - Recovery priorities in the business continuity or incident response plan
+      - Record of a recovery exercise
+    mappings:
+      - node_code: RC.RP-02
+        justification: "An agreed restore order based on criticality is how recovery actions are selected, scoped, prioritized and performed (RC.RP-02 Ex1: select recovery actions based on the criteria defined in the incident response plan)."
+        confidence: 0.85
+        confirmation: provisional
+      - node_code: ID.AM-05
+        justification: "A restore order based on criticality applies the prioritization of assets by their impact on the mission (ID.AM-05 Ex2: apply the prioritization criteria to assets)."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: BCM-04
+    module: Business Continuity
+    text: "Before a restored system goes back into normal use, do you check that it is clean and working correctly, and does someone confirm that normal operation has resumed?"
+    intent: "Find out whether restored assets are verified (no signs of compromise, correct restoration) and whether the return to normal operation is formally confirmed."
+    detail_needed: "What is checked (malware scan, root cause fixed, data integrity, functional tests), who confirms the return to normal operation, and where this is recorded."
+    clarification: "A system restored after an attack can still contain the attacker's tools. We want to know whether it is checked before people use it again, and whether someone formally confirms that operations are back to normal."
+    evidence_examples:
+      - Recovery checklist or runbook with the verification steps
+      - Record confirming the return to normal operation after an incident or exercise
+    mappings:
+      - node_code: RC.RP-05
+        justification: "Checking restored systems and confirming normal operation is how the integrity of restored assets is verified and normal operating status is confirmed (RC.RP-05 Ex1 and Ex2)."
+        confidence: 0.9
+        confirmation: provisional
+
+  # ---------------------------------------------------------------- E. People, culture, assets, physical
+  - code: HRM-01
+    module: Human Resources
+    text: "Does HR inform IT on the same day when someone joins, changes role or leaves, so that their access can be adjusted?"
+    intent: "Find out whether HR events trigger access changes in a timely, defined way, role changes included."
+    detail_needed: "How HR informs IT (automatic integration, ticket, email), how quickly, and whether role changes are included, not only joiners and leavers."
+    clarification: "IT can only create, change or remove access in time if it knows about the change. We want to know whether HR tells IT straight away when people join, move or leave."
+    evidence_examples:
+      - Joiner, mover and leaver procedure
+      - HR-to-IT notification records or integration configuration
+    mappings:
+      - node_code: PR.AA-01
+        justification: "HR notices start the requests that create, change and remove accounts (PR.AA-01 Ex1: initiate requests for new or additional access, and track, review and fulfill them)."
+        confidence: 0.75
+        confirmation: provisional
+      - node_code: PR.AA-05
+        justification: "Notices of role changes and departures trigger the access reviews those events require (PR.AA-05 Ex1: review access privileges whenever someone changes roles or leaves the organization)."
+        confidence: 0.6
+        confirmation: provisional
+
+  - code: AST-01
+    module: Asset Management
+    text: "Do you keep an up-to-date inventory of the computers, servers, network devices and mobile devices that the organization manages?"
+    intent: "Find out whether a complete hardware inventory exists and is kept current."
+    detail_needed: "Which device types are included (laptops, servers, network equipment, phones), the tool or file used, who maintains it, and how often it is updated."
+    clarification: "You cannot protect a device you do not know about. We want to know whether there is a list of all the equipment the organization manages."
+    evidence_examples:
+      - Hardware inventory export with the owner and last-seen date of each device
+    mappings:
+      - node_code: ID.AM-01
+        justification: "A current list of the devices the organization manages is its hardware inventory (ID.AM-01 Ex1: maintain inventories for all types of hardware, including IT, IoT, OT, and mobile devices)."
+        confidence: 0.9
+        confirmation: provisional
+
+  - code: AST-02
+    module: Asset Management
+    text: "Do you keep an up-to-date inventory of the software, cloud services and systems that the organization uses, with an owner for each?"
+    intent: "Find out whether software, cloud and SaaS services and business systems are inventoried, each with an owner."
+    detail_needed: "What is included (installed software, cloud and SaaS services, business systems), the owner of each, and how often the inventory is updated."
+    clarification: "Besides its devices, the organization depends on programs and online services. We want to know whether there is a list of them and someone responsible for each."
+    evidence_examples:
+      - Software and service inventory with owners
+      - List of cloud and SaaS subscriptions
+    mappings:
+      - node_code: ID.AM-02
+        justification: "A list of software, services and systems with owners is the inventory of software, services and systems (ID.AM-02 Ex1 and Ex3: maintain inventories for all types of software and services; maintain an inventory of the organization's systems)."
+        confidence: 0.9
+        confirmation: provisional
+
+  - code: AST-03
+    module: Asset Management
+    text: "Are the inventories checked against what is actually in use, for example through automatic discovery, so that unknown devices or services are found?"
+    intent: "Find out whether the inventories are reconciled with reality through discovery tools or periodic checks."
+    detail_needed: "Which discovery tools or checks are used, how often, and what happens when an unknown device or service is found."
+    clarification: "A list kept by hand gets out of date. We want to know whether something compares the real network and services with the list, so that forgotten or unauthorized items show up."
+    evidence_examples:
+      - Discovery report (for example from device management or a network scan)
+      - Record of the last reconciliation
+    mappings:
+      - node_code: ID.AM-01
+        justification: "Discovery keeps the hardware inventory current (ID.AM-01 Ex2: constantly monitor networks to detect new hardware and automatically update inventories)."
+        confidence: 0.7
+        confirmation: provisional
+      - node_code: ID.AM-02
+        justification: "Discovery keeps the software and service inventory current (ID.AM-02 Ex2: constantly monitor all platforms for software and service inventory changes)."
+        confidence: 0.7
+        confirmation: provisional
+
+  - code: AST-04
+    module: Asset Management
+    text: "Are your assets ranked by how critical they are for the business, using agreed criteria, so that the most important ones get the most protection?"
+    intent: "Find out whether asset prioritization criteria exist, are applied to the assets, and are kept up to date."
+    detail_needed: "The criteria used (data classification, business impact), which assets are rated as critical, and when the ranking was last reviewed."
+    clarification: "Not every system is equally important. We want to know whether you have decided which ones matter most, and on what basis."
+    evidence_examples:
+      - Asset criticality ratings or business impact analysis
+    mappings:
+      - node_code: ID.AM-05
+        justification: "Agreed criticality criteria applied to the assets is how assets are prioritized (ID.AM-05 Ex1 to Ex3: define prioritization criteria, apply them to assets, track and update the priorities)."
+        confidence: 0.85
+        confirmation: provisional
