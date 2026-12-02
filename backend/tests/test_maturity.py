@@ -214,7 +214,9 @@ def test_a_document_documents_and_a_passing_check_verifies(db, setup):
     assert evidence["PR.AA-03"].verified_practice is False  # the MFA check fails
     assert evidence["PR.AA-05"].verified_practice is True
     assert evidence["PR.AA-05"].verification_references == [f"tenant_configuration:{snapshot.id}/"]
-    assert evidence["PR.AA-03"].contradiction is False
+    # The policy requires MFA but the tenant does not enforce it: an HU-14 contradiction.
+    assert evidence["PR.AA-03"].contradiction is True
+    assert evidence["PR.AA-03"].contradiction_ids[0].startswith("document_vs_configuration:")
 
 
 @pytest.mark.parametrize("linker", ["consultant", "representative"])
