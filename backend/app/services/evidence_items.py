@@ -81,8 +81,8 @@ def collect_evidence(
     items: list[EvidenceItem] = []
     items += _interview_answers(db, organization_id, assessment_id, controls)
     items += _document_passages(db, organization_id, assessment_id, passages.matches)
-    items += _document_links(db, organization_id, assessment_id)
-    items += _document_answers(db, organization_id, assessment_id)
+    items += _document_links(db, organization_id, assessment_id, controls)
+    items += _document_answers(db, organization_id, assessment_id, controls)
     items += _tenant_checks(db, organization_id, assessment_id, controls)
 
     if control_code is not None:
@@ -234,8 +234,15 @@ def _linker_roles(db: Session, organization_id: UUID, user_ids: set[UUID]) -> di
     return roles
 
 
-def _document_links(db: Session, organization_id: UUID, assessment_id: UUID) -> list[EvidenceItem]:
-    """Files linked to a control. A consultant's or administrator's link counts as verified."""
+def _document_links(
+    db: Session, organization_id: UUID, assessment_id: UUID, controls: dict[str, AssessmentControl]
+) -> list[EvidenceItem]:
+    """Files linked to an in-scope control. A link attaches a file; it never verifies it.
+
+    Linking is not verifying (the report says "Not yet verified by Aligo"), so every link has the
+    same assurance, `linked`, whoever made it. Origin and `linked_by_role` use the linker's current
+    role, which is context only: a later role change does not change the assurance.
+    """
     rows = db.execute(
         select(EvidenceControlLink, AssessmentControl.control_code, EvidenceFile)
         .join(
@@ -262,14 +269,15 @@ def _document_links(db: Session, organization_id: UUID, assessment_id: UUID) -> 
 
     items = []
     for link, code, evidence_file in rows:
+        if code not in controls:
+            continue
         role = roles.get(link.linked_by_user_id) if link.linked_by_user_id else None
-        is_expert = role in _EXPERT_ROLES
         items.append(
             EvidenceItem(
                 item_id=f"document_link:{link.id}",
                 source_type="document_link",
-                assurance="expert_verified" if is_expert else "stated",
-                origin="consultant" if is_expert else "representative",
+                assurance="linked",
+                origin="consultant" if role in _EXPERT_ROLES else "representative",
                 organization_id=organization_id,
                 assessment_id=assessment_id,
                 assessment_control_id=link.assessment_control_id,
@@ -290,7 +298,9 @@ def _document_links(db: Session, organization_id: UUID, assessment_id: UUID) -> 
     return items
 
 
-def _document_answers(db: Session, organization_id: UUID, assessment_id: UUID) -> list[EvidenceItem]:
+def _document_answers(
+    db: Session, organization_id: UUID, assessment_id: UUID, controls: dict[str, AssessmentControl]
+) -> list[EvidenceItem]:
     """HU-13 answers: proposed ones stay proposed; confirmed or corrected ones are stated."""
     rows = db.execute(
         select(EvidenceAnswerProposal, AssessmentControl.control_code)
@@ -310,6 +320,8 @@ def _document_answers(db: Session, organization_id: UUID, assessment_id: UUID) -
 
     items = []
     for proposal, code in rows:
+        if code not in controls:
+            continue
         accepted = proposal.state != "proposed"
         locator = proposal.locator or {}
         items.append(
@@ -368,6 +380,8 @@ def _tenant_checks(
     items = []
     for result in results:
         control = controls.get(result.control_code)
+        if control is None:
+            continue  # every source keeps only in-scope controls
         items.append(
             EvidenceItem(
                 item_id=f"tenant_check:{result.id}",
@@ -376,7 +390,7 @@ def _tenant_checks(
                 origin="system",
                 organization_id=organization_id,
                 assessment_id=assessment_id,
-                assessment_control_id=control.id if control is not None else None,
+                assessment_control_id=control.id,
                 control_code=result.control_code,
                 reference=snapshot_reference(snapshot.id),
                 content=result.summary,

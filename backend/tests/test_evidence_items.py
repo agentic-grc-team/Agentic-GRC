@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.api.v1.dependencies import get_db_session
 from app.core.config import Settings
@@ -165,7 +166,7 @@ def test_every_matching_document_passage_is_proposed_evidence_with_its_location(
     assert item.details["matcher_version"] == MATCHER_VERSION
 
 
-def test_a_consultant_link_is_expert_verified_and_a_representative_link_is_stated(db, setup):
+def test_a_link_is_never_verification_whoever_made_it(db, setup):
     by_consultant = document(db, setup.organization, "Access policy.", name="access.pdf", assessment_id=setup.assessment.id)
     by_representative = document(db, setup.organization, "Review log.", name="review.pdf", assessment_id=setup.assessment.id)
     link_evidence_to_control(db, setup.organization.id, by_consultant.id, setup.mfa.id, setup.consultant.id)
@@ -177,13 +178,70 @@ def test_a_consultant_link_is_expert_verified_and_a_representative_link_is_state
         for item in items_of(collect_evidence(db, setup.organization.id, setup.assessment.id), "document_link")
     }
 
-    assert items["access.pdf"].assurance == "expert_verified"
+    assert {item.assurance for item in items.values()} == {"linked"}
     assert items["access.pdf"].origin == "consultant"
+    assert items["access.pdf"].details["linked_by_role"] == "consultant"
     assert items["access.pdf"].author_user_id == setup.consultant.id
     assert items["access.pdf"].reference == f"document_span:{by_consultant.id}"
-    assert items["review.pdf"].assurance == "stated"
     assert items["review.pdf"].origin == "representative"
     assert items["review.pdf"].control_code == "PR.AA-05"
+
+
+def test_a_suspended_linker_and_a_platform_administrator_keep_the_same_assurance(db, setup):
+    suspended = member(db, setup.organization, "consultant")
+    db.scalars(
+        select(OrganizationMembership).where(OrganizationMembership.user_id == suspended.id)
+    ).one().status = "suspended"
+    admin = make_user(db)
+    admin.is_platform_admin = True
+    db.commit()
+    first = document(db, setup.organization, "Access policy.", name="a.pdf", assessment_id=setup.assessment.id)
+    second = document(db, setup.organization, "Review log.", name="b.pdf", assessment_id=setup.assessment.id)
+    link_evidence_to_control(db, setup.organization.id, first.id, setup.mfa.id, suspended.id)
+    link_evidence_to_control(db, setup.organization.id, second.id, setup.mfa.id, admin.id)
+    db.commit()
+
+    items = {
+        item.details["file_name"]: item
+        for item in items_of(collect_evidence(db, setup.organization.id, setup.assessment.id), "document_link")
+    }
+
+    assert items["a.pdf"].assurance == items["b.pdf"].assurance == "linked"
+    assert (items["a.pdf"].origin, items["a.pdf"].details["linked_by_role"]) == ("representative", None)
+    assert (items["b.pdf"].origin, items["b.pdf"].details["linked_by_role"]) == ("consultant", "administrator")
+
+
+def test_every_source_keeps_only_in_scope_controls(db, setup):
+    turn = answer(db, setup, "Neither MFA nor access reviews.", control_codes=("PR.AA-03", "PR.AA-05"))
+    evidence = document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
+    link_evidence_to_control(db, setup.organization.id, evidence.id, setup.review.id, setup.consultant.id)
+    db.commit()
+    collect_snapshot(
+        db, Settings(_env_file=None, ms365_data_mode="sample"), setup.organization.id, setup.assessment.id, None
+    )
+    setup.review.in_scope = False
+    setup.review.scope_rationale = "Access reviews are covered by another assessment."
+    db.commit()
+
+    items = collect_evidence(db, setup.organization.id, setup.assessment.id).items
+
+    assert {item.control_code for item in items} == {"PR.AA-03"}
+    assert all(item.assessment_control_id == setup.mfa.id for item in items)
+    assert f"interview_answer:{turn.id}:PR.AA-03" in {item.item_id for item in items}
+    # The sample tenant also has checks for PR.AA-01 and PR.AA-05, which are not in scope.
+    assert {item.details["check_id"] for item in items if item.source_type == "tenant_check"} == {"mfa_required"}
+
+
+def test_a_newer_snapshot_of_another_assessment_does_not_hide_this_one(db, setup):
+    settings = Settings(_env_file=None, ms365_data_mode="sample")
+    mine = collect_snapshot(db, settings, setup.organization.id, setup.assessment.id, None)
+    sibling = make_assessment(db, setup.organization)
+    collect_snapshot(db, settings, setup.organization.id, sibling.id, None)
+
+    items = items_of(collect_evidence(db, setup.organization.id, setup.assessment.id), "tenant_check")
+
+    assert items
+    assert {item.details["snapshot_id"] for item in items} == {str(mine.id)}
 
 
 def test_document_answers_keep_their_state_and_rejected_ones_are_not_evidence(db, setup):
