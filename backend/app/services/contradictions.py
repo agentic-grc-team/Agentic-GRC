@@ -9,7 +9,7 @@ says about the control and flags the pairs that disagree:
 
 Rules, chosen to avoid false positives:
 
-* "partially implemented", "not applicable", "not available" and an unlinked file say nothing
+* "partially implemented", "not applicable", "not available" and a file that is only linked say nothing
   comparable, so they never take part in a contradiction.
 * A passage with a negation or "optional" ("MFA is not required", "sin MFA") is ambiguous for a lexical
   matcher, so it is left out instead of being read as a requirement.
