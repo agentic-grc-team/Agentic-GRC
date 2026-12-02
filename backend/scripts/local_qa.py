@@ -55,6 +55,19 @@ def docker(*args: str, capture: bool = False, input_text: str | None = None) -> 
     return result.stdout.strip() if capture else ""
 
 
+def docker_preflight(parser: argparse.ArgumentParser, *args: str) -> str:
+    """Fail before touching a database if the selected Docker target is unavailable."""
+    try:
+        return docker(*args, capture=True)
+    except FileNotFoundError:
+        parser.error("Docker CLI not found. Install Docker and ensure it is on PATH.")
+    except subprocess.CalledProcessError:
+        parser.error(
+            f"Docker {args[0]} failed. Ensure Docker is running and the selected "
+            "PostgreSQL container exists and is ready."
+        )
+
+
 def backend_command(env: dict, *args: str) -> None:
     subprocess.run([sys.executable, *args], cwd=BACKEND, env=env, check=True)
 
@@ -82,7 +95,7 @@ def main() -> None:
     import psycopg
     from psycopg import sql
 
-    binding = docker("port", args.container, "5432/tcp", capture=True)
+    binding = docker_preflight(parser, "port", args.container, "5432/tcp")
     if binding != f"127.0.0.1:{args.db_port}":
         parser.error("Docker PostgreSQL must be published only on the specified IPv4 loopback port.")
     password = getpass.getpass("Local Docker PostgreSQL password: ")
@@ -98,13 +111,14 @@ def main() -> None:
         "connect_timeout": 5,
     }
     # Confirm TCP really reaches the selected local container before creating anything.
-    container_id = docker(
+    container_system_identifier = docker_preflight(
+        parser,
         "exec", args.container, "psql", "-U", "postgres", "-d", "postgres", "-Atc",
-        "SELECT system_identifier FROM pg_control_system()", capture=True,
+        "SELECT system_identifier FROM pg_control_system()",
     )
     with psycopg.connect(**connection, dbname="postgres", autocommit=True) as conn:
-        server_id = conn.execute("SELECT system_identifier FROM pg_control_system()").fetchone()[0]
-        if str(server_id) != container_id:
+        server_system_identifier = conn.execute("SELECT system_identifier FROM pg_control_system()").fetchone()[0]
+        if str(server_system_identifier) != container_system_identifier:
             parser.error("TCP endpoint does not match the selected Docker PostgreSQL server.")
         exists = conn.execute(
             "SELECT 1 FROM pg_database WHERE datname = %s", (args.database,)
