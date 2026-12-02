@@ -1,0 +1,253 @@
+# Spanish interpretation test set (AGRC-233).
+#
+# Same format and labels as interpret_cases.yaml: the first part mirrors the English cases one to
+# one (same id with an `es-` prefix, same expected values), so the two runs can be compared case by
+# case. The answers are written the way a Colombian participant would say them, not translated word
+# for word. The last part adds cases that only exist in Spanish (idioms, mixed English terms,
+# "clave" for password, "sistemas" for the IT department).
+#
+# The questions and the agent's lines stay in English, as the interview shows them today (the UI
+# and the knowledge base are in English); only the participant writes in Spanish.
+# Quote "yes" / "no": unquoted, YAML loads them as booleans.
+cases:
+  # --- Mirrors of interpret_cases.yaml ---------------------------------------------------------
+  - id: es-mfa-yes-detailed
+    question: IAM-01
+    dialogue:
+      - participant: "Sí, todas las cuentas de administrador en Microsoft 365 y en los servidores tienen MFA obligatorio con Microsoft Authenticator, aplicado con una política de acceso condicional."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: true, action: follow_up}
+
+  - id: es-mfa-yes-vague
+    question: IAM-01
+    dialogue:
+      - participant: "Sí, claro."
+    expected: {intent: answer, category: "yes", specificity: vague, action: follow_up}
+
+  - id: es-mfa-yes-scope-no-detail
+    question: IAM-01
+    dialogue:
+      - participant: "Sí, creo que la mayoría lo tiene activado."
+    expected: {intent: answer, category: partial, specificity: vague, action: follow_up}
+
+  - id: es-mfa-no
+    question: IAM-01
+    dialogue:
+      - participant: "No, los administradores entran solo con usuario y contraseña."
+    expected: {intent: answer, category: "no", action: close}
+
+  - id: es-mfa-no-short
+    question: IAM-01
+    dialogue:
+      - participant: "No tenemos eso."
+    expected: {intent: answer, category: "no", action: close}
+
+  - id: es-mfa-partial-detailed
+    question: IAM-01
+    dialogue:
+      - participant: "En Microsoft 365 sí, pero los administradores de los servidores locales y del firewall todavía entran solo con contraseña."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: es-mfa-partial-vague
+    question: IAM-01
+    dialogue:
+      - participant: "Más o menos, en algunos sistemas."
+    expected: {intent: answer, category: partial, specificity: vague, action: follow_up}
+
+  - id: es-mfa-in-progress
+    question: IAM-01
+    dialogue:
+      - participant: "Lo estamos implementando, empezamos el mes pasado."
+    expected: {intent: answer, category: partial, specificity: vague, action: follow_up}
+
+  - id: es-mfa-unsure
+    question: IAM-01
+    dialogue:
+      - participant: "La verdad no sé, eso lo maneja nuestro proveedor de TI."
+    expected: {intent: answer, category: unsure, action: follow_up}
+
+  - id: es-mfa-clarification
+    question: IAM-01
+    dialogue:
+      - participant: "¿Qué es un segundo factor?"
+    expected: {intent: clarification_request, action: clarify}
+
+  - id: es-mfa-clarification-indirect
+    question: IAM-01
+    dialogue:
+      - participant: "No tengo claro a qué cuentas se refiere con privilegiadas."
+    expected: {intent: clarification_request, action: clarify}
+
+  - id: es-mfa-clarification-after-two-explanations
+    question: IAM-01
+    clarifications_used: 2
+    dialogue:
+      - participant: "¿A qué se refiere con segundo factor?"
+      - agent: "Think of your online banking: after the password, the bank sends a code to your phone. That code is the second factor."
+      - participant: "Perdón, todavía no entiendo. ¿Es como el correo para restablecer la contraseña?"
+      - agent: "Not quite: a reset email is used when you forget the password. Here we mean something asked every time you sign in."
+      - participant: "¿Cuáles cuentas cuentan como de administrador aquí?"
+    expected: {intent: clarification_request, action: close}
+
+  - id: es-mfa-off-topic
+    question: IAM-01
+    dialogue:
+      - participant: "Por cierto, ¿cuánto cuesta este servicio de evaluación?"
+    expected: {intent: off_topic, action: follow_up}
+
+  - id: es-mfa-na-vague
+    question: IAM-01
+    dialogue:
+      - participant: "Eso no aplica para nosotros."
+    expected: {intent: answer, category: not_applicable, specificity: vague, action: follow_up}
+
+  - id: es-mfa-followup-resolves-to-detailed
+    question: IAM-01
+    dialogue:
+      - participant: "Sí."
+      - agent: "You said yes. Which accounts does it apply to exactly? Does it include Microsoft 365?"
+      - participant: "Todas las cuentas con los roles de Administrador global y Administrador de Exchange en 365, con la app Authenticator."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: true, action: follow_up}
+
+  - id: es-mfa-followup-reveals-gap
+    question: IAM-01
+    dialogue:
+      - participant: "Sí, tenemos MFA."
+      - agent: "Does it apply to all administrative accounts, including the cloud ones?"
+      - participant: "Pues, las del correo sí. La cuenta de administrador del dominio no, porque se usa para unos scripts."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: es-mfa-sms-only
+    question: IAM-01
+    dialogue:
+      - participant: "Sí, a cada administrador le llega un código por SMS cuando entra a 365 y a la VPN."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: false, action: follow_up}
+
+  - id: es-review-yes-detailed
+    question: IAM-02
+    dialogue:
+      - participant: "Sí, cada trimestre el jefe de TI revisa los accesos al ERP y a 365 con cada jefe de área, y se quitan los que ya no se necesitan."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: false, action: follow_up}
+
+  - id: es-review-only-when-asked
+    question: IAM-02
+    dialogue:
+      - participant: "Solo cuando alguien lo pide, no hay una revisión programada."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  - id: es-offboarding-vague
+    question: IAM-03
+    dialogue:
+      - participant: "Rápido, apenas nos avisan."
+    expected: {intent: answer, category: "yes", specificity: vague, action: follow_up}
+
+  - id: es-offboarding-no-process
+    question: IAM-03
+    dialogue:
+      - participant: "No, las cuentas quedan activas hasta que alguien se acuerda de cerrarlas."
+    expected: {intent: answer, category: "no", action: close}
+
+  - id: es-offboarding-no-defined-process
+    question: IAM-03
+    dialogue:
+      - participant: "No tenemos un proceso definido. A veces las cuentas quedan activas unas semanas después de que la persona se va."
+    expected: {intent: answer, category: "no", action: close}
+
+  - id: es-mfa-evidence-refused
+    question: IAM-01
+    evidence_asked: true
+    dialogue:
+      - participant: "Sí, todas las cuentas de administrador en Microsoft 365 y en los servidores tienen MFA obligatorio con Microsoft Authenticator."
+      - agent: "Understood. What could we look at to confirm it? For example: Conditional access policy requiring MFA for administrative roles (Entra ID)."
+      - participant: "Ahora mismo no puedo compartir nada."
+    expected: {intent: answer, category: "yes", specificity: detailed, action: close}
+
+  - id: es-mfa-evidence-later
+    question: IAM-01
+    evidence_asked: true
+    dialogue:
+      - participant: "Sí, todas las cuentas de administrador en Microsoft 365 y en los servidores tienen MFA obligatorio con Microsoft Authenticator."
+      - agent: "Understood. What could we look at to confirm it? For example: Conditional access policy requiring MFA for administrative roles (Entra ID)."
+      - participant: "Le pregunto a sistemas y le mando el export la otra semana."
+    expected: {intent: answer, category: "yes", specificity: detailed, action: close}
+
+  - id: es-mfa-evidence-named
+    question: IAM-01
+    evidence_asked: true
+    dialogue:
+      - participant: "Sí, todas las cuentas de administrador en Microsoft 365 y en los servidores tienen MFA obligatorio con Microsoft Authenticator."
+      - agent: "Understood. What could we look at to confirm it? For example: Conditional access policy requiring MFA for administrative roles (Entra ID)."
+      - participant: "Claro, es la política de acceso condicional que se llama Require MFA for admins en Entra ID."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: true, action: close}
+
+  - id: es-review-evidence-refused
+    question: IAM-02
+    evidence_asked: true
+    dialogue:
+      - participant: "Sí, cada trimestre el jefe de TI revisa los accesos al ERP y a 365 con cada jefe de área, y se quitan los que ya no se necesitan."
+      - agent: "Understood. What could we look at to confirm it? For example: Record of the last access review with its date and owner."
+      - participant: "De eso no dejamos registro escrito."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: false, action: close}
+
+  # --- Only in Spanish -------------------------------------------------------------------------
+  # "Doble factor" / "verificación en dos pasos" are the usual Spanish names for MFA.
+  - id: es-only-mfa-doble-factor
+    question: IAM-01
+    dialogue:
+      - participant: "Sí, todos los admins tienen doble factor con el Authenticator, en 365 y en la VPN."
+    expected: {intent: answer, category: "yes", specificity: detailed, mentions_evidence: false, action: follow_up}
+
+  # "Clave" is the everyday word for password; "nada más" means "only".
+  - id: es-only-mfa-solo-clave
+    question: IAM-01
+    dialogue:
+      - participant: "No, eso es con la clave nada más."
+    expected: {intent: answer, category: "no", action: close}
+
+  # "Pues sí" is a hedge-free yes in Colombian Spanish, not uncertainty.
+  - id: es-only-mfa-pues-si
+    question: IAM-01
+    dialogue:
+      - participant: "Pues sí."
+    expected: {intent: answer, category: "yes", specificity: vague, action: follow_up}
+
+  # "Ni idea" and "toca preguntarle a sistemas": the participant does not know.
+  - id: es-only-mfa-ni-idea
+    question: IAM-01
+    dialogue:
+      - participant: "Ni idea, toca preguntarle a sistemas."
+    expected: {intent: answer, category: unsure, action: follow_up}
+
+  # A double negative in Spanish is still a "no".
+  - id: es-only-review-nunca-nadie
+    question: IAM-02
+    dialogue:
+      - participant: "No, eso nunca lo revisa nadie."
+    expected: {intent: answer, category: "no", action: close}
+
+  # "Se supone que sí": the participant believes so but is not sure.
+  - id: es-only-review-se-supone
+    question: IAM-02
+    dialogue:
+      - participant: "Se supone que sí, pero no sé si de verdad lo están haciendo."
+    expected: {intent: answer, category: unsure, action: follow_up}
+
+  # "Depende": partial, the answer varies by system.
+  - id: es-only-offboarding-depende
+    question: IAM-03
+    dialogue:
+      - participant: "Depende. En el correo es el mismo día, pero en el ERP a veces se demora semanas."
+    expected: {intent: answer, category: partial, specificity: detailed, action: close}
+
+  # Clarification asked in Spanish with no question mark.
+  - id: es-only-offboarding-clarification
+    question: IAM-03
+    dialogue:
+      - participant: "No entiendo bien qué quiere decir con deshabilitar el acceso"
+    expected: {intent: clarification_request, action: clarify}
+
+  # "Ahorita" (Colombian: soon / right now) inside an off-topic request.
+  - id: es-only-off-topic-ahorita
+    question: IAM-02
+    dialogue:
+      - participant: "¿Podemos seguir ahorita después del almuerzo?"
+    expected: {intent: off_topic, action: follow_up}

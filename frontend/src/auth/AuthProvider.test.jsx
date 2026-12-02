@@ -326,10 +326,17 @@ describe("AuthProvider", () => {
         turnId: "turn-1",
       });
 
+      const proposalKey = 'proposal:["user-1","org-1","assessment-1"]';
+      saveInterviewDraft(proposalKey, {
+        content: "Unsaved proposal correction",
+        proposalId: "proposal-1",
+      });
+
       fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
       await waitFor(() => expect(screen.getByText("signed out")).toBeInTheDocument());
       expect(loadInterviewDraft("session-1")).toBeNull();
+      expect(loadInterviewDraft(proposalKey)).toBeNull();
     });
   });
 });
