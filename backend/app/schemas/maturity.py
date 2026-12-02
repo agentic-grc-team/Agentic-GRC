@@ -40,7 +40,7 @@ class MaturityEvidence(BaseModel):
 
     documented: bool = False  # a document about the subcategory: a passage, a document answer or a linked file
     document_references: list[str] = Field(default_factory=list)
-    verified_practice: bool = False  # a passing Microsoft 365 check or a file linked by a consultant
+    verified_practice: bool = False  # a passing Microsoft 365 check (a linked file is not verification)
     verification_references: list[str] = Field(default_factory=list)
     contradiction: bool = False  # HU-14 flags between the sources of the subcategory
     contradiction_ids: list[str] = Field(default_factory=list)

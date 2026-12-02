@@ -196,32 +196,37 @@ def setup(db):
     return make_setup(db)
 
 
-def test_a_document_and_a_consultant_link_make_a_verified_documented_practice(db, setup):
-    policy = document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
-    screenshot = document(db, setup.organization, "Admin console export.", name="console-export.pdf")
-    link_evidence_to_control(db, setup.organization.id, screenshot.id, setup.mfa.id, setup.consultant.id)
-    db.commit()
-
-    evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id)["PR.AA-03"]
-
-    assert evidence.documented is True
-    assert f"document_span:{policy.id}#page=2" in evidence.document_references
-    assert evidence.verified_practice is True
-    assert evidence.verification_references == [f"document_span:{screenshot.id}"]
-    assert evidence.contradiction is False
-
-
-def test_a_representative_link_or_a_failing_check_is_not_verification(db, setup):
-    screenshot = document(db, setup.organization, "Admin console export.", name="console-export.pdf")
-    link_evidence_to_control(db, setup.organization.id, screenshot.id, setup.mfa.id, setup.representative.id)
-    db.commit()
-    collect_snapshot(
+def sample_snapshot(db, setup):
+    """The sample tenant: the MFA check (PR.AA-03) fails and the Global Administrator count (PR.AA-05) passes."""
+    return collect_snapshot(
         db, Settings(_env_file=None, ms365_data_mode="sample"), setup.organization.id, setup.assessment.id, None
     )
+
+
+def test_a_document_documents_and_a_passing_check_verifies(db, setup):
+    policy = document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
+    snapshot = sample_snapshot(db, setup)
+
+    evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id)
+
+    assert evidence["PR.AA-03"].documented is True
+    assert f"document_span:{policy.id}#page=2" in evidence["PR.AA-03"].document_references
+    assert evidence["PR.AA-03"].verified_practice is False  # the MFA check fails
+    assert evidence["PR.AA-05"].verified_practice is True
+    assert evidence["PR.AA-05"].verification_references == [f"tenant_configuration:{snapshot.id}/"]
+    assert evidence["PR.AA-03"].contradiction is False
+
+
+@pytest.mark.parametrize("linker", ["consultant", "representative"])
+def test_a_linked_file_is_never_verification(db, setup, linker):
+    screenshot = document(db, setup.organization, "Admin console export.", name="console-export.pdf")
+    link_evidence_to_control(db, setup.organization.id, screenshot.id, setup.mfa.id, getattr(setup, linker).id)
+    db.commit()
 
     evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id).get("PR.AA-03", MaturityEvidence())
 
     assert evidence.verified_practice is False
+    assert evidence.documented is False
 
 
 def test_a_negated_passage_does_not_document_the_practice(db, setup):
@@ -247,19 +252,23 @@ def test_a_contradiction_between_sources_is_carried_to_maturity(db, setup):
 
 def test_the_report_carries_maturity_from_final_results_and_evidence(db, setup):
     document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
-    screenshot = document(db, setup.organization, "Admin console export.", name="console-export.pdf")
-    link_evidence_to_control(db, setup.organization.id, screenshot.id, setup.mfa.id, setup.consultant.id)
-    db.commit()
+    sample_snapshot(db, setup)
     accepted = make_result(db, setup.organization, setup.mfa, control_status="implemented")
     make_review(db, setup.organization, accepted, setup.consultant)
-    make_result(db, setup.organization, setup.review, control_status="not_implemented")  # not reviewed yet
+    make_result(db, setup.organization, setup.review, control_status="implemented")  # not reviewed yet
 
     view = build_report_view(DbReportSource().load(db, setup.organization.id, setup.assessment.id), REVIEWED_AT)
 
     controls = {control.code: control for control in view.maturity.controls}
-    assert (controls["PR.AA-03"].current, controls["PR.AA-03"].target, controls["PR.AA-03"].gap) == (3, 3, 0)
+    mfa = controls["PR.AA-03"]
+    # Documented by the policy; the failing MFA check means it is not verified, so not Managed.
+    assert (mfa.current, mfa.current_label, mfa.target, mfa.gap) == (2, "Documented", 3, 1)
+    assert mfa.current_basis == "rule" and mfa.target_basis == "provisional_default"
+    assert any("no independent verification" in reason for reason in mfa.reasons)
+    # PR.AA-05 has a passing check but no final result yet, so it gets no level.
     assert controls["PR.AA-05"].state == "pending_review"
     assert controls["PR.AA-05"].current is None
+    assert view.maturity.average_current == 2
 
     exported = ReportExport(report=view).model_dump(mode="json")
     assert exported["export_version"] == "1.4"
@@ -268,8 +277,30 @@ def test_the_report_carries_maturity_from_final_results_and_evidence(db, setup):
 
     text = extract_pdf_text(render_report_pdf(view))
     assert "8. Maturity (provisional)" in text
-    assert "3 Managed" in text
+    assert "2 Documented" in text
     assert "Pending review" in text
+
+
+def test_a_consultant_level_on_the_final_version_reaches_the_report(db, setup):
+    agent = make_result(db, setup.organization, setup.mfa, control_status="implemented")
+    make_result(
+        db,
+        setup.organization,
+        setup.mfa,
+        version_no=2,
+        based_on_result_id=agent.id,
+        author_actor="aligo_consultant",
+        author_user_id=setup.consultant.id,
+        control_status="implemented",
+        explanation="Consultant version.",
+        maturity_current=4,
+        maturity_target=5,
+    )
+
+    view = build_report_view(DbReportSource().load(db, setup.organization.id, setup.assessment.id), REVIEWED_AT)
+
+    mfa = next(control for control in view.maturity.controls if control.code == "PR.AA-03")
+    assert (mfa.current, mfa.current_basis, mfa.target, mfa.target_basis, mfa.gap) == (4, "consultant", 5, "consultant", 1)
 
 
 def test_the_existing_compliance_figure_is_unchanged(db, setup):

@@ -10,9 +10,9 @@ Rules (rule:maturity-0.1, provisional until Aligo confirms them; docs/design/mat
     0 Not performed  the final status is Not implemented
     1 Performed      Implemented or Partially implemented (partial never goes higher)
     2 Documented     Implemented, and a document of the organization is about the subcategory
-    3 Managed        Documented, and the practice is verified independently (a passing Microsoft 365
-                     check or a file linked by a consultant), with no evidence pending and no
-                     contradiction between sources
+    3 Managed        Documented, and the practice is observed independently (a passing Microsoft 365
+                     check), with no evidence pending and no contradiction between sources.
+                     Linking a file is not verifying it, so a link never raises the level.
   Levels 4 and 5 need measurement and continuous-improvement evidence that the assessment does not
   collect, so only a consultant sets them.
 * The target is the consultant's target on the final result, or the provisional default (3).
@@ -60,9 +60,8 @@ def maturity_evidence(db: Session, organization_id: UUID, assessment_id: UUID) -
             if not is_negated(text):
                 entry.documented = True
                 _add(entry.document_references, item.reference)
-        elif (item.source_type == "tenant_check" and item.outcome == "pass") or (
-            item.source_type == "document_link" and item.assurance == "expert_verified"
-        ):
+        elif item.source_type == "tenant_check" and item.outcome == "pass":
+            # A linked file is attached, not verified (AGRC-182 review), so it never counts here.
             entry.verified_practice = True
             _add(entry.verification_references, item.reference)
 
@@ -186,7 +185,7 @@ def _derived_level(status: str, evidence_pending: bool, evidence: MaturityEviden
     references += evidence.document_references
     blockers = []
     if not evidence.verified_practice:
-        blockers.append("no independent verification (passing Microsoft 365 check or consultant-linked file)")
+        blockers.append("no independent verification (a passing Microsoft 365 check)")
     if evidence_pending:
         blockers.append("requested evidence is still pending")
     if evidence.contradiction:
