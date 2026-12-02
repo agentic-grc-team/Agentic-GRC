@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { addMember, listMembers, removeMember, updateMember } from "./api.js";
+import { createInvitation, listMembers, removeMember, updateMember } from "./api.js";
 
 const ROLE_OPTIONS = [
   { value: "consultant", label: "Consultant" },
   { value: "representative", label: "Representative" },
   { value: "administrator", label: "Administrator" },
 ];
+// An invitation never grants administrator: promote an accepted member instead.
+const INVITE_ROLE_OPTIONS = ROLE_OPTIONS.filter((option) => option.value !== "administrator");
 
 function describeMemberError(error) {
   if (error?.status === 401) {
@@ -20,14 +22,23 @@ function MemberRow({ member, isCurrentUser, isBusy, onChangeRole, onToggleStatus
   return (
     <li className="invitation-item member-item">
       <div className="invitation-details">
-        <strong>{member.email}{isCurrentUser ? " (you)" : ""}</strong>
-        <span>{member.role} · {isSuspended ? "suspended" : "active"}</span>
+        <strong>
+          {member.email}
+          {isCurrentUser ? " (you)" : ""}
+        </strong>
+        <span>
+          {member.role} · {isSuspended ? "suspended" : "active"}
+        </span>
       </div>
       {isCurrentUser ? (
-        <span className="muted-copy member-self-note">Another administrator manages your access</span>
+        <span className="muted-copy member-self-note">
+          Another administrator manages your access
+        </span>
       ) : (
         <div className="member-actions">
-          <label className="visually-hidden" htmlFor={`member-role-${member.id}`}>Role for {member.email}</label>
+          <label className="visually-hidden" htmlFor={`member-role-${member.id}`}>
+            Role for {member.email}
+          </label>
           <select
             id={`member-role-${member.id}`}
             value={member.role}
@@ -35,13 +46,25 @@ function MemberRow({ member, isCurrentUser, isBusy, onChangeRole, onToggleStatus
             onChange={(event) => onChangeRole(member, event.target.value)}
           >
             {ROLE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
             ))}
           </select>
-          <button className="secondary-button" type="button" disabled={isBusy} onClick={() => onToggleStatus(member)}>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={isBusy}
+            onClick={() => onToggleStatus(member)}
+          >
             {isSuspended ? "Reactivate" : "Suspend"}
           </button>
-          <button className="secondary-button" type="button" disabled={isBusy} onClick={() => onRemove(member)}>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={isBusy}
+            onClick={() => onRemove(member)}
+          >
             Remove
           </button>
         </div>
@@ -115,7 +138,11 @@ export default function MemberManagement({ organizationId, accessToken, currentU
   }
 
   function remove(member) {
-    if (!window.confirm(`Remove ${member.email} from this organization? They lose access immediately.`)) {
+    if (
+      !window.confirm(
+        `Remove ${member.email} from this organization? They lose access immediately.`,
+      )
+    ) {
       return;
     }
     void runChange(
@@ -131,10 +158,13 @@ export default function MemberManagement({ organizationId, accessToken, currentU
     setNotice("");
     setIsAdding(true);
     try {
-      const added = await addMember(organizationId, email.trim(), role, accessToken);
+      const invitation = await createInvitation(organizationId, email.trim(), role, accessToken, {
+        delivery: "in_app",
+      });
       setEmail("");
-      await loadMembers();
-      setNotice(`${added.email} was added as ${added.role === "administrator" ? "an" : "a"} ${added.role}.`);
+      setNotice(
+        `Invitation created for ${invitation.email}. If they have an account, they can accept it from their workspace after signing in. It expires in seven days.`,
+      );
     } catch (addError) {
       setError(describeMemberError(addError));
     } finally {
@@ -152,15 +182,28 @@ export default function MemberManagement({ organizationId, accessToken, currentU
         <span className="count-pill">{members.length}</span>
       </div>
       <p className="muted-copy">
-        Add people who already have an account, change their role, or suspend and remove their access.
-        Changes apply to their next request.
+        Change a member's role, or suspend and remove their access. Changes apply to their next
+        request. To add someone without sending an email, create an in-app invitation: they accept
+        it from their workspace.
       </p>
 
-      {error && <div className="alert alert-error member-alert" role="alert"><span aria-hidden="true">!</span>{error}</div>}
-      {notice && <div className="alert alert-success member-alert" role="status"><span aria-hidden="true">✓</span>{notice}</div>}
+      {error && (
+        <div className="alert alert-error member-alert" role="alert">
+          <span aria-hidden="true">!</span>
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="alert alert-success member-alert" role="status">
+          <span aria-hidden="true">✓</span>
+          {notice}
+        </div>
+      )}
 
       {isLoading ? (
-        <p className="muted-copy" role="status">Loading members…</p>
+        <p className="muted-copy" role="status">
+          Loading members…
+        </p>
       ) : (
         <ul className="invitation-list" aria-label="Members">
           {members.map((member) => (
@@ -178,25 +221,31 @@ export default function MemberManagement({ organizationId, accessToken, currentU
       )}
 
       <form className="invite-form" onSubmit={submitMember}>
-        <label className="visually-hidden" htmlFor="member-email">Existing user email address</label>
+        <label className="visually-hidden" htmlFor="member-email">
+          Email address for an in-app invitation
+        </label>
         <input
           id="member-email"
           type="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          placeholder="existing.user@company.com"
+          placeholder="name@company.com"
           autoComplete="off"
           maxLength={254}
           required
         />
-        <label className="visually-hidden" htmlFor="member-role">Role for the new member</label>
+        <label className="visually-hidden" htmlFor="member-role">
+          Role for the in-app invitation
+        </label>
         <select id="member-role" value={role} onChange={(event) => setRole(event.target.value)}>
-          {ROLE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
+          {INVITE_ROLE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
           ))}
         </select>
         <button className="secondary-button" type="submit" disabled={isAdding}>
-          {isAdding ? "Adding…" : "Add member"}
+          {isAdding ? "Inviting…" : "Invite in app"}
         </button>
       </form>
     </section>

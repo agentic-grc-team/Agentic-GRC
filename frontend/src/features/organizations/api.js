@@ -1,7 +1,9 @@
 import { apiRequest } from "../../api/client.js";
 
 export function listOrganizations(accessToken, { activeMembershipsOnly = false } = {}) {
-  const path = activeMembershipsOnly ? "/organizations?active_memberships_only=true" : "/organizations";
+  const path = activeMembershipsOnly
+    ? "/organizations?active_memberships_only=true"
+    : "/organizations";
   return apiRequest(path, { accessToken });
 }
 
@@ -9,7 +11,14 @@ export function getOrganization(organizationId, accessToken) {
   return apiRequest(`/organizations/${encodeURIComponent(organizationId)}`, { accessToken });
 }
 
-export function uploadEvidence(organizationId, file, accessToken, signal, assessmentId = "", interviewContext,) {
+export function uploadEvidence(
+  organizationId,
+  file,
+  accessToken,
+  signal,
+  assessmentId = "",
+  interviewContext,
+) {
   const body = new FormData();
   body.append("organization_id", organizationId);
   if (assessmentId) {
@@ -39,11 +48,17 @@ export function createOrganization(payload, accessToken) {
   });
 }
 
-export function createInvitation(organizationId, email, role, accessToken) {
+export function createInvitation(
+  organizationId,
+  email,
+  role,
+  accessToken,
+  { delivery = "email" } = {},
+) {
   return apiRequest(`/organizations/${encodeURIComponent(organizationId)}/invitations`, {
     method: "POST",
     accessToken,
-    body: JSON.stringify({ email, role }),
+    body: JSON.stringify({ email, role, delivery }),
   });
 }
 
@@ -59,14 +74,8 @@ export function acceptInvitation(invitationId, accessToken) {
 }
 
 export function listMembers(organizationId, accessToken) {
-  return apiRequest(`/organizations/${encodeURIComponent(organizationId)}/members`, { accessToken });
-}
-
-export function addMember(organizationId, email, role, accessToken) {
   return apiRequest(`/organizations/${encodeURIComponent(organizationId)}/members`, {
-    method: "POST",
     accessToken,
-    body: JSON.stringify({ email, role }),
   });
 }
 

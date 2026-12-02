@@ -21,7 +21,6 @@ from app.schemas.organizations import (
     InvitationCreate,
     InvitationCreated,
     InvitationSummary,
-    MembershipCreate,
     MembershipSummary,
     MembershipUpdate,
     OrganizationCreate,
@@ -347,7 +346,8 @@ def create_invitation(
         )
         if pending:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A pending invitation already exists for this email.")
-        token, token_hash = create_invitation_token()
+        send_email = payload.delivery == "email"
+        token, token_hash = create_invitation_token() if send_email else (None, None)
         invitation = OrganizationInvitation(
             organization_id=organization_id,
             email=email,
@@ -359,16 +359,17 @@ def create_invitation(
         )
         db.add(invitation)
         db.flush()
-        organization = db.get(Organization, organization_id)
-        assert organization is not None
-        send_invitation_email(
-            settings,
-            recipient=email,
-            organization_name=organization.name,
-            role=payload.role,
-            token=token,
-            expires_at=invitation.expires_at,
-        )
+        if send_email:
+            organization = db.get(Organization, organization_id)
+            assert organization is not None
+            send_invitation_email(
+                settings,
+                recipient=email,
+                organization_name=organization.name,
+                role=payload.role,
+                token=token,
+                expires_at=invitation.expires_at,
+            )
         db.commit()
         db.refresh(invitation)
         return InvitationCreated(
@@ -378,7 +379,7 @@ def create_invitation(
             role=payload.role,
             status="pending",
             expires_at=invitation.expires_at,
-            delivery_status="sent",
+            delivery_status="sent" if send_email else "not_sent",
         )
     except HTTPException:
         db.rollback()
@@ -485,57 +486,6 @@ def list_members(
         .order_by(OrganizationMembership.status, func.lower(User.email))
     ).all()
     return [_membership_summary(membership, email) for membership, email in rows]
-
-
-@router.post(
-    "/{organization_id}/members",
-    response_model=MembershipSummary,
-    status_code=status.HTTP_201_CREATED,
-)
-def add_member(
-    organization_id: UUID,
-    payload: MembershipCreate,
-    db: Session = Depends(get_db_session),
-    user: User = Depends(get_current_user),
-) -> MembershipSummary:
-    try:
-        _require_organization_administrator(db, organization_id, user)
-        member = db.scalar(select(User).where(func.lower(func.btrim(User.email)) == payload.email))
-        if member is None or member.deactivated_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No active account uses this email. Send an invitation instead.",
-            )
-        existing = db.scalar(
-            select(OrganizationMembership.id).where(
-                OrganizationMembership.organization_id == organization_id,
-                OrganizationMembership.user_id == member.id,
-            )
-        )
-        if existing is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This user already has a membership in the organization.",
-            )
-        membership = OrganizationMembership(
-            organization_id=organization_id,
-            user_id=member.id,
-            role=payload.role,
-            status="active",
-        )
-        db.add(membership)
-        db.commit()
-        db.refresh(membership)
-        return _membership_summary(membership, member.email)
-    except HTTPException:
-        db.rollback()
-        raise
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This user already has a membership in the organization.",
-        ) from exc
 
 
 @router.patch("/{organization_id}/members/{membership_id}", response_model=MembershipSummary)

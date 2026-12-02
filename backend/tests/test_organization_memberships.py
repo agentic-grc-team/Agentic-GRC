@@ -1,7 +1,8 @@
-"""AGRC-243: organization membership management (list, add, change, suspend, remove)."""
+"""AGRC-243: organization membership management (list, invite in-app, change, suspend, remove)."""
 
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -11,9 +12,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints import organizations as org
-from app.db.models import IndustrySector, OrganizationMembership, OrganizationSize, User
+from app.core.config import Settings
+from app.db.models import (
+    IndustrySector,
+    OrganizationInvitation,
+    OrganizationMembership,
+    OrganizationSize,
+    User,
+)
 from app.db.session import get_engine
-from app.schemas.organizations import MembershipCreate, MembershipUpdate, OrganizationCreate
+from app.schemas.organizations import InvitationCreate, MembershipUpdate, OrganizationCreate
 
 
 class OrganizationMembershipManagementTests(unittest.TestCase):
@@ -117,12 +125,7 @@ class OrganizationMembershipManagementTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     self._status_code(
-                        lambda: org.add_member(
-                            self.organization_id,
-                            MembershipCreate(email=self.outsider.email, role="consultant"),
-                            self.session,
-                            actor,
-                        )
+                        lambda: self._invite_in_app(self.outsider.email, actor=actor)
                     ),
                     403,
                 )
@@ -178,71 +181,59 @@ class OrganizationMembershipManagementTests(unittest.TestCase):
             404,
         )
 
-    # Adding existing users
+    # In-app invitations (no email, no consent bypass)
 
-    def test_administrator_adds_existing_user_with_role(self) -> None:
-        added = org.add_member(
-            self.organization_id,
-            MembershipCreate(email=f"  {self.outsider.email.upper()} ", role="representative"),
-            self.session,
-            self.org_admin,
+    def _invite_in_app(self, email: str, *, actor: User | None = None, role: str = "consultant"):
+        with patch.object(org, "send_invitation_email") as send_email:
+            created = org.create_invitation(
+                self.organization_id,
+                InvitationCreate(email=email, role=role, delivery="in_app"),
+                self.session,
+                actor or self.org_admin,
+                Settings(),
+            )
+        send_email.assert_not_called()
+        return created
+
+    def test_in_app_invitation_needs_acceptance_before_access(self) -> None:
+        invitation = self._invite_in_app(f"  {self.outsider.email.upper()} ", role="representative")
+        self.assertEqual((invitation.status, invitation.delivery_status), ("pending", "not_sent"))
+        # No membership until the invited user accepts.
+        self.assertIsNone(
+            self.session.scalar(
+                select(OrganizationMembership).where(
+                    OrganizationMembership.organization_id == self.organization_id,
+                    OrganizationMembership.user_id == self.outsider.id,
+                )
+            )
         )
-        self.assertEqual((added.user_id, added.role, added.status), (self.outsider.id, "representative", "active"))
+        stored = self.session.get(OrganizationInvitation, invitation.id)
+        self.assertIsNone(stored.token_hash)
+
+        pending = org.list_my_invitations(self.session, self.outsider)
+        self.assertIn(invitation.id, {item.id for item in pending})
+        accepted = org.accept_invitation(invitation.id, self.session, self.outsider)
+        self.assertEqual(accepted.role, "representative")
         self.assertIsNotNone(org._active_membership(self.session, self.organization_id, self.outsider.id))
 
-    def test_adding_unknown_or_deactivated_account_is_rejected(self) -> None:
-        self.assertEqual(
-            self._status_code(
-                lambda: org.add_member(
-                    self.organization_id,
-                    MembershipCreate(email=f"nobody-{uuid4()}@example.com"),
-                    self.session,
-                    self.org_admin,
-                )
-            ),
-            404,
-        )
-        self.outsider.deactivated_at = datetime.now(timezone.utc)
-        self.session.commit()
-        self.assertEqual(
-            self._status_code(
-                lambda: org.add_member(
-                    self.organization_id,
-                    MembershipCreate(email=self.outsider.email),
-                    self.session,
-                    self.org_admin,
-                )
-            ),
-            404,
-        )
+    def test_in_app_invitation_response_does_not_reveal_whether_an_account_exists(self) -> None:
+        existing = self._invite_in_app(self.outsider.email)
+        unknown = self._invite_in_app(f"nobody-{uuid4()}@example.com")
+        ignored = {"id", "email", "expires_at"}
+        self.assertEqual(existing.model_dump(exclude=ignored), unknown.model_dump(exclude=ignored))
 
-    def test_duplicate_membership_is_rejected_even_when_suspended(self) -> None:
-        self.assertEqual(
-            self._status_code(
-                lambda: org.add_member(
-                    self.organization_id,
-                    MembershipCreate(email=self.consultant.email, role="administrator"),
-                    self.session,
-                    self.org_admin,
-                )
-            ),
-            409,
-        )
-        self.assertEqual(
-            self._status_code(
-                lambda: org.add_member(
-                    self.organization_id,
-                    MembershipCreate(email=self.platform_admin.email),
-                    self.session,
-                    self.org_admin,
-                )
-            ),
-            409,
-        )
+    def test_in_app_invitation_cannot_grant_administrator(self) -> None:
+        with self.assertRaises(ValidationError):
+            InvitationCreate(email=self.outsider.email, role="administrator", delivery="in_app")
+
+    def test_in_app_invitation_for_a_current_member_or_pending_invite_conflicts(self) -> None:
+        self.assertEqual(self._status_code(lambda: self._invite_in_app(self.consultant.email)), 409)
+        self._invite_in_app(self.outsider.email)
+        self.assertEqual(self._status_code(lambda: self._invite_in_app(self.outsider.email)), 409)
 
     def test_invalid_role_or_status_is_rejected_by_the_schema(self) -> None:
         with self.assertRaises(ValidationError):
-            MembershipCreate(email=self.outsider.email, role="owner")
+            MembershipUpdate(role="owner")
         with self.assertRaises(ValidationError):
             MembershipUpdate(status="deleted")
         self.assertEqual(

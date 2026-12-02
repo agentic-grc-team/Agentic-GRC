@@ -65,6 +65,9 @@ class OrganizationCreated(OrganizationSummary):
 class InvitationCreate(BaseModel):
     email: EmailStr
     role: InviteeRole = "consultant"
+    # "in_app" sends no email: a user who already has an account sees the invitation in their
+    # workspace and accepts it there. Useful where outbound SMTP is blocked.
+    delivery: Literal["email", "in_app"] = "email"
 
     @field_validator("email", mode="after")
     @classmethod
@@ -105,16 +108,6 @@ class MembershipSummary(BaseModel):
     status: MembershipStatus
     created_at: datetime
     updated_at: datetime
-
-
-class MembershipCreate(BaseModel):
-    email: EmailStr
-    role: MembershipRole = "consultant"
-
-    @field_validator("email", mode="after")
-    @classmethod
-    def normalize_email(cls, value: EmailStr) -> str:
-        return str(value).strip().lower()
 
 
 class MembershipUpdate(BaseModel):
