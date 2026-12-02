@@ -54,7 +54,7 @@ Every runtime setting can be configured in `backend/.env` (or via environment va
 | `AGRC_LLM_KEEP_ALIVE` | `30m` | Duration to keep the model loaded in memory between turns. |
 | `AGRC_LLM_NUM_PREDICT` | `320` | Maximum token cap for generated outputs to constrain latency (32 to 2048). |
 | `AGRC_MAX_FOLLOW_UPS` | `3` | Maximum adaptive follow-up questions per control before closing (HU-06). |
-| `AGRC_KB_PATH` | `None` (`backend/app/agent/data/kb_demo.yaml`) | Path to the YAML knowledge base file. |
+| `AGRC_KB_PATH` | `None` (`backend/app/agent/data/kb_demo.yaml` in the scripts) | Development override: a YAML knowledge-base file. The backend uses it only for assessments of the `kb_version` written in the file; the scripts load it instead of the demo file. |
 
 ### Remote model host
 

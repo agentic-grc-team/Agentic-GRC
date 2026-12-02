@@ -15,8 +15,9 @@ prompt_id "rule:risk-classification" (docs/design/trace-schema.md), so every pri
 and risk can be traced back to this rule and its version.
 
 The per-control priorities and risk selections are provisional until Aligo or the
-Product Owner confirms them. A test checks that every control in the knowledge-base
-scope has a rule, so a new control cannot be left unclassified by mistake.
+Product Owner confirms them. A test checks that every control in a knowledge-base scope
+has a rule or is listed in CONTROLS_AWAITING_RULES (app/services/assessment_scope.py), so a
+new control cannot be left unclassified by mistake.
 """
 
 from dataclasses import dataclass
