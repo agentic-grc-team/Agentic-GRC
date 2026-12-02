@@ -76,8 +76,17 @@ class ContradictionReport:
         }
 
 
+# Phrases with a negation word that still state a requirement ("without exception", "no later than").
+# They are removed before the negation check so those passages keep counting (review of #117).
+_NOT_A_NEGATION = re.compile(
+    r"\b(without (any )?exceptions?|with no exceptions?|no exceptions?|(no|not) (later|more|less|fewer) than|"
+    r"no matter|sin (ninguna )?excepci[oó]n(es)?|no m[aá]s (tarde )?de|no menos de|a m[aá]s tardar)\b",
+    re.IGNORECASE,
+)
+
+
 def is_negated(text: str | None) -> bool:
-    return bool(text and _NEGATION.search(text))
+    return bool(text and _NEGATION.search(_NOT_A_NEGATION.sub(" ", text)))
 
 
 def detect_contradictions(
@@ -129,8 +138,7 @@ def _control_consistency(control: AssessmentControl, items: list[EvidenceItem]) 
                         control.control_code,
                         (answer, answer_stance),
                         (document, "in_place"),
-                        "The organization answered that the control is not implemented, "
-                        "but its document requires it: a written policy that may not be applied in practice.",
+                        _answer_vs_document_summary(document),
                     )
                 )
         for check, check_stance in checks:
@@ -159,7 +167,13 @@ def _control_consistency(control: AssessmentControl, items: list[EvidenceItem]) 
                         control.control_code,
                         (document, "in_place"),
                         (check, check_stance),
-                        "The document requires the control, but the Microsoft 365 configuration does not enforce it.",
+                        (
+                            "The document requires the control, but the Microsoft 365 configuration does not "
+                            "enforce it."
+                            if document.assurance == "stated"
+                            else "A document passage about the control (an unconfirmed match) appears to "
+                            "require it, but the Microsoft 365 configuration does not enforce it."
+                        ),
                     )
                 )
 
@@ -185,6 +199,18 @@ def _control_consistency(control: AssessmentControl, items: list[EvidenceItem]) 
         compared_sources=compared,
         contradictions=contradictions,
         note=note,
+    )
+
+
+def _answer_vs_document_summary(document: EvidenceItem) -> str:
+    if document.assurance == "stated":
+        return (
+            "The organization answered that the control is not implemented, but its confirmed document "
+            "answer says the policy requires it: a written policy that may not be applied in practice."
+        )
+    return (
+        "The organization answered that the control is not implemented, but a document passage about the "
+        "control (an unconfirmed match) appears to require it: check whether the policy is applied in practice."
     )
 
 
