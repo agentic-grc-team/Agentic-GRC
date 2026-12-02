@@ -1,4 +1,4 @@
-﻿"""Ensure row-level security on previously migrated signed reports.
+"""Ensure row-level security on previously migrated signed reports.
 
 Revision ID: 20261201_0018
 Revises: 20261201_0017

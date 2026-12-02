@@ -1565,6 +1565,9 @@ describe("ReportWorkspace", () => {
   });
 
   it("download uses the selected assessment id", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:test-selected-assessment");
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     listAssessments.mockResolvedValueOnce([
       {
         id: "assess-1",
@@ -1594,7 +1597,12 @@ describe("ReportWorkspace", () => {
     const downloadBtn = screen.getByRole("button", { name: "Download PDF" });
     fireEvent.click(downloadBtn);
 
+    await screen.findByText("Report downloaded.");
     expect(downloadReportPdf).toHaveBeenCalledWith("org-1", "assess-2", "test-token");
+    expect(clickSpy).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test-selected-assessment"),
+    );
   });
 
   it("demo option: with VITE_SHOW_DEMO_REPORT='true' and 0 real assessments -> demo assessment shown and preview requested; unset -> empty message and no demo", async () => {
