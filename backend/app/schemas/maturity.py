@@ -38,7 +38,7 @@ TargetBasis = Literal["consultant", "provisional_default"]
 class MaturityEvidence(BaseModel):
     """What the assessment's evidence shows about one subcategory, read from the evidence items."""
 
-    documented: bool = False  # a document about the subcategory: a passage, a document answer or a linked file
+    documented: bool = False  # a non-negated document passage or document answer about the subcategory
     document_references: list[str] = Field(default_factory=list)
     verified_practice: bool = False  # a passing Microsoft 365 check (a linked file is not verification)
     verification_references: list[str] = Field(default_factory=list)
