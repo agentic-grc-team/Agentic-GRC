@@ -568,6 +568,41 @@ class FrameworkVersion(Base):
     )
 
 
+class FrameworkElement(Base):
+    """One NIST CSF outcome (function, category or subcategory) of a framework version (AGRC-173).
+
+    Loaded from app/data/nist_csf_2_0/core.csv by `python -m app.cli import-csf`. Shared catalog data:
+    it holds no organization data, so it has no organization_id.
+    """
+
+    __tablename__ = "framework_elements"
+    __table_args__ = (
+        UniqueConstraint("framework_version_id", "code", name="uq_framework_elements_version_code"),
+        CheckConstraint("level IN ('function', 'category', 'subcategory')", name="level"),
+        CheckConstraint("(level = 'function') = (parent_code IS NULL)", name="parent_matches_level"),
+        CheckConstraint("length(btrim(description)) > 0", name="description_not_blank"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    framework_version_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("framework_versions.id"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(20), nullable=False)
+    level: Mapped[str] = mapped_column(String(16), nullable=False)
+    parent_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
 class KBVersion(Base):
     __tablename__ = "kb_versions"
     __table_args__ = (

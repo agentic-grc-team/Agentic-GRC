@@ -33,7 +33,7 @@ From the agent package the service uses only:
 
 | Agent API | Purpose |
 | --- | --- |
-| `load_kb(path)` | Read the knowledge base (`app/agent/data/kb_demo.yaml` until E0-03) |
+| `load_kb(path)` | Read one knowledge-base file. The service calls it through `load_knowledge_base(kb_version)` in `app/services/knowledge_bases.py`, which picks the file of the assessment's version and checks it against the NIST CSF 2.0 catalog (until E0-03) |
 | `initial_state(organization_id, assessment_id, question_codes, in_scope_control_codes, kb_version)` | First state of a session |
 | `Deps(llm, kb, tracer, max_follow_ups)` and `build_graph(deps, checkpointer)` | Build the graph |
 | `OllamaLLM(model, host, timeout_s, retries)` | The model client; tests replace it with `FakeLLM` |
@@ -59,7 +59,7 @@ Before resuming a saved session, the API checks that the checkpoint still matche
 | `question_codes` | The questions selected for the session |
 | `in_scope_control_codes` | The assessment's in-scope controls |
 
-`results` and `pending_message` are internal to the agent; the API does not read them.
+`results`, `answer_sources` and `pending_message` are internal to the agent; the API does not read them.
 
 The API maps the agent's identifiers to database identifiers when it saves them:
 
@@ -67,7 +67,7 @@ The API maps the agent's identifiers to database identifiers when it saves them:
 | --- | --- |
 | `turn:<seq>` in trace sources | `interview_turn:<id>` |
 | `question_code` | `questions.id` of the assessment's knowledge-base version |
-| A `status_assessed` trace | `AgentControlResult.from_agent_output(trace.output)` → `save_agent_result()` |
+| A `status_assessed` trace | `AgentControlResult.from_agent_output(trace.output)` → `save_agent_result()`. A question closes with one such trace per group of its controls: a control that earlier questions of the session already assessed gets a combined result (`rule:combined_answers`, AGRC-172) |
 
 ## 4. Checkpoints
 
