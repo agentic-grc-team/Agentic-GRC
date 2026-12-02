@@ -83,12 +83,12 @@ Conclusions:
 
 Documents reach the interview in two steps: the passage matcher (HU-12) finds the passages about each control, and HU-13 turns a match with confidence 0.65 or more into a proposal the representative confirms, corrects or rejects. Neither step uses the language model, so this part is measured with a labelled set and tests, not the benchmark.
 
-**Matcher.** [`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml) has 29 Spanish policy passages: 17 about PR.AA-01, PR.AA-03 or PR.AA-05, and 12 that must match nothing, including traps such as "permisos de vacaciones", "retiro de cesantías" and equipment "dado de baja".
+**Matcher.** [`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml) has 35 Spanish policy passages: 18 about PR.AA-01, PR.AA-03 or PR.AA-05, and 17 that must match nothing, including traps such as "permisos de vacaciones", "retiro de cesantías", "retiro de personal" for severance, "recertificación de competencias" and equipment "dado de baja".
 
 | Matcher | Relevant passages found | Wrong matches |
 | --- | --- | --- |
-| `lexical-0.1` | 8 / 17 | 0 / 12 |
-| `lexical-0.2` (#112) | 16 / 17 | 0 / 12 |
+| `lexical-0.1` | 9 / 18 | 2 / 17 |
+| `lexical-0.2` (#112) | 17 / 18 | 0 / 17 |
 
 `lexical-0.2` allows a plural on every word of a term (Spanish pluralises the whole phrase: "deshabilitar las cuentas") and adds the missing Spanish phrasings. Details and the ambiguous words are in [`design/hu12-passage-matching.md`](../design/hu12-passage-matching.md). The one miss describes MFA without naming it ("un código que llega a su celular").
 
