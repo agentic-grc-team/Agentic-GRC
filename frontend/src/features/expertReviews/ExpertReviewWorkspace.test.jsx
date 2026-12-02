@@ -675,4 +675,56 @@ describe("ExpertReviewWorkspace", () => {
     expect(screen.getByLabelText("Review comment")).toHaveValue("Checking the trace first.");
     expect(listPendingReviews).toHaveBeenCalledTimes(1);
   });
+
+  it("submits the maturity levels the consultant changes", async () => {
+    submitReviewDecision.mockResolvedValueOnce({
+      result_id: pendingReview.result_id,
+      outcome: "modified",
+      comment: "Maturity set after the evidence review.",
+      message: "Review decision received successfully.",
+    });
+
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    expect(screen.getByText("Target maturity:").parentElement).toHaveTextContent("Not available");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit result" }));
+
+    expect(screen.getByLabelText("Current maturity")).toHaveValue("2");
+    expect(screen.getByLabelText("Target maturity")).toHaveValue("");
+
+    fireEvent.change(screen.getByLabelText("Target maturity"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Review comment"), {
+      target: { value: "Maturity set after the evidence review." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit modified result" }));
+
+    await waitFor(() => {
+      expect(submitReviewDecision).toHaveBeenCalledWith(
+        pendingReview.result_id,
+        "modified",
+        "Maturity set after the evidence review.",
+        "test-token",
+        {
+          control_status: "partially_implemented",
+          explanation: pendingReview.explanation,
+          maturity_target: 4,
+        },
+      );
+    });
+  });
+
+  it("hides the maturity levels for a not applicable result", async () => {
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit result" }));
+    fireEvent.change(screen.getByLabelText("Modified status"), {
+      target: { value: "not_applicable" },
+    });
+
+    expect(screen.queryByLabelText("Current maturity")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Target maturity")).not.toBeInTheDocument();
+  });
 });

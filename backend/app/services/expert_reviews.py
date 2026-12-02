@@ -196,6 +196,21 @@ def save_review_decision(
         if modified.control_status == "not_assessed":
             not_assessed_reason = modified.not_assessed_reason
 
+        # AGRC-192: the consultant's levels; a level left empty keeps the reviewed version's value.
+        # A not applicable result has no maturity.
+        maturity_current = maturity_target = None
+        if modified.control_status != "not_applicable":
+            maturity_current = (
+                modified.maturity_current
+                if modified.maturity_current is not None
+                else result.maturity_current
+            )
+            maturity_target = (
+                modified.maturity_target
+                if modified.maturity_target is not None
+                else result.maturity_target
+            )
+
         new_result = ControlResult(
             id=resulting_result_id,
             organization_id=result.organization_id,
@@ -209,8 +224,8 @@ def save_review_decision(
             explanation=modified.explanation,
             justification=justification,
             not_assessed_reason=not_assessed_reason,
-            maturity_current=result.maturity_current,
-            maturity_target=result.maturity_target,
+            maturity_current=maturity_current,
+            maturity_target=maturity_target,
             confidence=None,
             requires_human_review=False,
             evidence_pending=result.evidence_pending,
@@ -326,6 +341,7 @@ def list_pending_reviews(
                 control_title=control.control_title,
                 control_status=result.control_status,
                 maturity_current=result.maturity_current,
+                maturity_target=result.maturity_target,
                 confidence=result.confidence,
                 explanation=result.explanation,
                 evidence_summary=result.evidence_summary or "",

@@ -55,6 +55,14 @@ The gap is `max(target − current, 0)`, over subcategories that have a level.
 
 So missing information never looks like a low score. The model doesn't depend on the number of subcategories in scope: it works on whatever the assessment has. The csf-0.3 MVP has 22.
 
+## Setting levels in expert review
+
+When a consultant **modifies** a result in expert review, they can set the current and the target level (1–5) on the new consultant version. The `human_review` trace records both levels.
+
+- A level left on "Derive by rule" or "Default target" keeps the reviewed version's value. Agent versions never have one, so the rule and the default target apply.
+- A not applicable result has no maturity.
+- Level 0 is never stored. The database scale is 1–5, and 0 only comes from the rule.
+
 ## Where it shows
 
 - `ReportView.maturity` in the preview, `report.maturity` in the JSON export (export version **1.4**), and section **"8. Maturity (provisional)"** in the PDF. The comparison section is now 9.
@@ -64,5 +72,5 @@ So missing information never looks like a low score. The model doesn't depend on
 
 - "Documented" relies on the lexical HU-12 matcher. A passage can be about the subcategory without being a formal, approved policy. The evidence rubric says approval and currency matter, and the matcher can't see either.
 - Verification only covers the three Microsoft 365 checks. Most subcategories cannot reach level 3 without a consultant. When consultant verification of evidence is recorded (the reserved `expert_verified` assurance), it can count too.
-- The consultant cannot yet set `maturity_current` or `maturity_target` from the review UI. The columns exist, and the rules already honour them.
+- A consultant sets levels only when modifying a result in expert review, not when accepting it. Accepting keeps the agent version, which never has a level.
 - Findings that explain the gap (classification guide §7) are not linked yet.
