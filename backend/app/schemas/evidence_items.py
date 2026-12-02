@@ -23,9 +23,10 @@ EvidenceSourceType = Literal[
 # How much the item can be relied on. It never says the control is implemented.
 #   proposed         found automatically, nobody has confirmed it
 #   stated           said or confirmed by the assessed organization
+#   linked           a file attached to the control by a member; nobody has verified its content
 #   observed         read from the organization's own configuration
-#   expert_verified  attached to the control by an Aligo consultant or administrator
-EvidenceAssurance = Literal["proposed", "stated", "observed", "expert_verified"]
+#   expert_verified  reserved for when an Aligo consultant verifies the evidence (not recorded yet)
+EvidenceAssurance = Literal["proposed", "stated", "linked", "observed", "expert_verified"]
 
 EvidenceOrigin = Literal["representative", "consultant", "agent", "system"]
 
@@ -40,8 +41,8 @@ class EvidenceItem(BaseModel):
     origin: EvidenceOrigin
     organization_id: UUID
     assessment_id: UUID
-    # Null only for a tenant check whose control is not in the assessment's scope.
-    assessment_control_id: UUID | None = None
+    # Every source keeps only the assessment's in-scope controls.
+    assessment_control_id: UUID
     control_code: str
     # Trace-schema reference to the original source (interview_turn:, document_span:, tenant_configuration:).
     reference: str
