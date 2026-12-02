@@ -28,6 +28,7 @@ from app.main import app
 from app.security.auth import get_current_user
 from app.services import answer_proposals
 from app.services.answer_proposals import proposal_text
+from app.services.knowledge_bases import InvalidKnowledgeBase, load_knowledge_base
 from tests.agent.helpers import KB_PATH
 from tests.test_assessments_db import make_assessment, make_control, make_organization, make_user
 from tests.test_evidence_db import store
@@ -255,6 +256,56 @@ def test_an_unknown_question_is_refused_instead_of_guessed(api, setup, db):
 
     assert (response.status_code, response.json()) == (409, UNIDENTIFIED)
     assert api(setup.representative).get(setup.url).json() == []
+
+
+def test_questions_are_identified_in_the_knowledge_base_version_of_the_assessment(api, setup, db):
+    # PWD-01 is a csf-0.3 question about PR.AA-03 that the demo does not have (AGRC-172).
+    password_question = load_knowledge_base("csf-0.3").get("PWD-01").text
+    csf = make_assessment(db, setup.organization, kb_version="csf-0.3")
+    make_control(db, setup.organization, csf, control_code="PR.AA-03")
+    csf_setup = SimpleNamespace(
+        organization=setup.organization,
+        assessment=csf,
+        representative=setup.representative,
+        url=f"/api/v1/organizations/{setup.organization.id}/assessments/{csf.id}/answer-proposals",
+    )
+    document(db, setup.organization, MFA_POLICY)
+    [proposal] = generate(api, csf_setup)
+    ask(db, setup, password_question)
+    ask(db, csf_setup, password_question)
+
+    demo_response = api(setup.representative).post(f"{setup.url}:generate")
+
+    assert (demo_response.status_code, demo_response.json()) == (409, UNIDENTIFIED)
+    # The csf-0.3 assessment knows the question, so its MFA control is no longer open.
+    assert proposal["control_code"] == "PR.AA-03"
+    assert [item["state"] for item in generate(api, csf_setup)] == ["superseded"]
+
+
+def test_an_assessment_of_an_unregistered_version_gets_no_proposals(api, setup, db):
+    unknown = make_assessment(db, setup.organization, kb_version="custom-9.9")
+    url = f"/api/v1/organizations/{setup.organization.id}/assessments/{unknown.id}/answer-proposals"
+
+    response = api(setup.representative).post(f"{url}:generate")
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": "The assessment's knowledge-base version is not configured."},
+    )
+
+
+def test_an_invalid_question_file_gives_no_proposals(api, setup, db, monkeypatch):
+    def invalid(kb_version, override_path=None):
+        raise InvalidKnowledgeBase("Knowledge base demo-0.2 maps to codes that are not NIST CSF 2.0 subcategories.")
+
+    monkeypatch.setattr(answer_proposals, "load_knowledge_base", invalid)
+
+    response = api(setup.representative).post(f"{setup.url}:generate")
+
+    assert (response.status_code, response.json()) == (
+        503,
+        {"detail": "The assessment knowledge base is unavailable."},
+    )
 
 
 def test_existing_proposals_survive_an_unknown_question(api, setup, db):

@@ -95,6 +95,19 @@ def warm_up_model() -> int:
     return 1
 
 
+def import_csf() -> int:
+    from app.services.framework_catalog import import_csf_core
+
+    with Session(get_engine()) as session:
+        with session.begin():
+            result = import_csf_core(session)
+    print(
+        "NIST CSF 2.0 Core imported: "
+        f"{result.created} created, {result.updated} updated, {result.unchanged} unchanged."
+    )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Manage Agentic GRC platform profiles.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -113,6 +126,10 @@ def main() -> int:
         help="Pre-load the configured Ollama model into memory before an interview.",
     )
     subparsers.add_parser(
+        "import-csf",
+        help="Load the NIST CSF 2.0 Core (functions, categories, 106 subcategories) into framework_elements.",
+    )
+    subparsers.add_parser(
         "generate-report-signing-key",
         help="Generate a new Ed25519 report-signing secret for the local environment file.",
     )
@@ -129,6 +146,8 @@ def main() -> int:
         return 0
     if args.command == "warm-up-model":
         return warm_up_model()
+    if args.command == "import-csf":
+        return import_csf()
     if args.command == "generate-report-signing-key":
         return generate_report_signing_key()
     return 2

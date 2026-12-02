@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.decision_trace import TraceSource
-from app.services.assessment_scope import KB_SCOPES
+from app.services.assessment_scope import CONTROLS_AWAITING_RULES, KB_SCOPES
 from app.services.risk_classification import (
     CONTROL_RULES,
     PRIORITY_ORDER,
@@ -36,10 +36,12 @@ def make_gap(code, status="not_implemented", priority="High", risks=(("Unauthori
 # --- The rules themselves -------------------------------------------------------------------
 
 
-def test_every_control_in_the_kb_scope_has_a_rule():
+def test_every_control_in_the_kb_scope_has_a_rule_or_is_awaiting_one():
     in_scope = {code for codes in KB_SCOPES.values() for code in codes}
 
-    assert set(CONTROL_RULES) == in_scope
+    assert set(CONTROL_RULES) | CONTROLS_AWAITING_RULES == in_scope
+    # A control that gets a rule must leave the awaiting list (AGRC-202).
+    assert not set(CONTROL_RULES) & CONTROLS_AWAITING_RULES
 
 
 def test_risk_severities_are_the_ones_from_aligo_materials():

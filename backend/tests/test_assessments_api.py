@@ -126,6 +126,15 @@ def test_consultant_can_start_assessment(api):
     assert captured["data"].kb_version == "demo-0.2"
 
 
+def test_consultant_can_start_an_assessment_with_the_mvp_question_set(api):
+    api.setattr("app.api.v1.endpoints.assessments._active_membership", membership("consultant"))
+
+    response = client.post(URL, json={"title": "MVP scope", "kb_version": "csf-0.3"})
+
+    assert response.status_code == 201
+    assert response.json()["kb_version"] == "csf-0.3"
+
+
 def test_administrator_can_start_assessment(api):
     api.setattr("app.api.v1.endpoints.assessments._active_membership", membership("administrator"))
     response = client.post(URL, json={"title": "Admin Assessment"})

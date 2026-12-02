@@ -6,21 +6,62 @@ rest of the code never parses free text.
 
 from __future__ import annotations
 
+import re
+from datetime import date
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
-# Knowledge base (provisional, loaded from YAML until E0-03 exists)
+# Knowledge base: versioned YAML files (app/services/knowledge_bases.py) until E0-03 exists
 # ---------------------------------------------------------------------------
+
+
+# Same pattern as CSF_CODE_REGEX in app/db/models.py (the agent package does not import the app).
+CSF_SUBCATEGORY_CODE = re.compile(r"^(GV|ID|PR|DE|RS|RC)\.[A-Z]{2}-[0-9]{2}$")
+
+# Aligo groups its topical modules into six blocks by who can answer them (handover,
+# 02_assessment_process: A identity and workstation, B infrastructure and cloud, C detection,
+# response and data, D governance and continuity, E people and assets, F development and AI).
+InterviewBlock = Literal["A", "B", "C", "D", "E", "F"]
 
 
 class ControlMapping(BaseModel):
+    """One question-to-subcategory link. A question can map to several subcategories, and a
+    subcategory can be mapped from several questions (many-to-many, AGRC-172).
+
+    A mapping is provisional until the client confirms it; a confirmed one records the date.
+    """
+
     node_code: str  # NIST CSF 2.0 subcategory, e.g. PR.AA-03
-    justification: str
+    justification: str  # why an answer to the question tells us something about the outcome
     confidence: float = Field(ge=0, le=1)
+    confirmation: Literal["provisional", "client_confirmed"] = "provisional"
+    confirmed_on: date | None = None
+
+    @field_validator("node_code")
+    @classmethod
+    def check_node_code(cls, value: str) -> str:
+        if not CSF_SUBCATEGORY_CODE.fullmatch(value):
+            raise ValueError(f"{value!r} is not a NIST CSF 2.0 subcategory code (e.g. PR.AA-03).")
+        return value
+
+    @field_validator("justification")
+    @classmethod
+    def check_justification(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Every mapping needs a justification.")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def check_confirmation(self) -> ControlMapping:
+        if self.confirmation == "client_confirmed" and self.confirmed_on is None:
+            raise ValueError(f"The client-confirmed mapping to {self.node_code} needs confirmed_on.")
+        if self.confirmation == "provisional" and self.confirmed_on is not None:
+            raise ValueError(f"The provisional mapping to {self.node_code} cannot have confirmed_on.")
+        return self
 
 
 class Question(BaseModel):
@@ -31,7 +72,21 @@ class Question(BaseModel):
     detail_needed: str  # what makes an affirmative answer "detailed"
     clarification: str  # static fallback explanation
     evidence_examples: list[str] = []
-    mappings: list[ControlMapping]
+    mappings: list[ControlMapping] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_mappings(self) -> Question:
+        codes = [mapping.node_code for mapping in self.mappings]
+        if len(codes) != len(set(codes)):
+            raise ValueError(f"Question {self.code} maps to the same subcategory more than once.")
+        return self
+
+
+class KBModule(BaseModel):
+    """A topical module of the questionnaire (Aligo's interview axis) and the block it belongs to."""
+
+    name: str
+    block: InterviewBlock
 
 
 class DocumentAnswer(BaseModel):
@@ -53,15 +108,54 @@ class DocumentAnswer(BaseModel):
 
 class KnowledgeBase(BaseModel):
     kb_version: str
+    title: str | None = None  # shown when the knowledge base of a new assessment is chosen
     is_provisional: bool = True
     language_code: str = "en"
-    questions: list[Question]
+    # The topical modules, in interview order. Optional: without them a question's module is free text.
+    modules: list[KBModule] = []
+    questions: list[Question] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_structure(self) -> KnowledgeBase:
+        codes = [question.code for question in self.questions]
+        repeated = sorted({code for code in codes if codes.count(code) > 1})
+        if repeated:
+            raise ValueError(f"Question codes must be unique: {', '.join(repeated)}.")
+        if self.modules:
+            names = [module.name for module in self.modules]
+            if len(names) != len(set(names)):
+                raise ValueError("Module names must be unique.")
+            unknown = sorted({q.module for q in self.questions} - set(names))
+            if unknown:
+                raise ValueError(f"Questions use modules that are not declared: {', '.join(unknown)}.")
+            unused = [name for name in names if name not in {q.module for q in self.questions}]
+            if unused:
+                raise ValueError(f"Declared modules without questions: {', '.join(unused)}.")
+        if not self.is_provisional:
+            provisional = sorted(
+                {
+                    f"{question.code} -> {mapping.node_code}"
+                    for question in self.questions
+                    for mapping in question.mappings
+                    if mapping.confirmation != "client_confirmed"
+                }
+            )
+            if provisional:
+                raise ValueError(
+                    "A knowledge base marked as not provisional cannot contain provisional mappings: "
+                    f"{', '.join(provisional)}."
+                )
+        return self
 
     def get(self, code: str) -> Question:
         for q in self.questions:
             if q.code == code:
                 return q
         raise KeyError(code)
+
+    def subcategory_codes(self) -> set[str]:
+        """Every NIST CSF 2.0 subcategory that at least one question maps to."""
+        return {mapping.node_code for question in self.questions for mapping in question.mappings}
 
 
 # ---------------------------------------------------------------------------
