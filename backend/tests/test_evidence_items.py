@@ -24,6 +24,7 @@ from app.services.decision_traces import record_interview_trace
 from app.services.evidence_items import collect_evidence
 from app.services.evidence_links import link_evidence_to_control
 from app.services.m365.snapshots import collect_snapshot
+from app.services.passage_matching import MATCHER_VERSION
 from tests.test_answer_proposals import MFA, MFA_POLICY, db, document
 from tests.test_assessments_db import make_assessment, make_control, make_organization, make_user
 from tests.test_review_evidence_db import add_turn
@@ -161,7 +162,7 @@ def test_every_matching_document_passage_is_proposed_evidence_with_its_location(
     start, end = item.details["char_start"], item.details["char_end"]
     assert MFA_POLICY[start:end] == MFA
     assert item.details["linked"] is False
-    assert item.details["matcher_version"] == "lexical-0.1"
+    assert item.details["matcher_version"] == MATCHER_VERSION
 
 
 def test_a_consultant_link_is_expert_verified_and_a_representative_link_is_stated(db, setup):
