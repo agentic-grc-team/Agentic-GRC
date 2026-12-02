@@ -83,6 +83,31 @@ describe("App sign-in options", () => {
     }
   });
 
+  it("pauses health polling in a hidden tab and checks immediately when visible", async () => {
+    vi.useFakeTimers();
+    const originalHidden = Object.getOwnPropertyDescriptor(document, "hidden");
+    try {
+      Object.defineProperty(document, "hidden", { configurable: true, value: false });
+      const { unmount } = render(<App />);
+      await act(async () => {});
+      expect(checkApiHealth).toHaveBeenCalledTimes(1);
+
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => vi.advanceTimersByTimeAsync(45000));
+      expect(checkApiHealth).toHaveBeenCalledTimes(1);
+
+      Object.defineProperty(document, "hidden", { configurable: true, value: false });
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => {});
+      expect(checkApiHealth).toHaveBeenCalledTimes(2);
+      unmount();
+    } finally {
+      if (originalHidden) Object.defineProperty(document, "hidden", originalHidden);
+      vi.useRealTimers();
+    }
+  });
+
   it("shows Google sign-in as pending and prevents starting OAuth", () => {
     render(<App />);
 

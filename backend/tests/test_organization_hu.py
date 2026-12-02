@@ -110,6 +110,16 @@ class OrganizationInvitationFlowTests(unittest.TestCase):
         self.assertEqual(created.size_code, size.code)
         self.assertEqual(created.size, size.label)
 
+    def test_size_order_survives_a_translated_label(self) -> None:
+        self.session.execute(
+            text("UPDATE public.organization_sizes SET label = 'Pequeña' WHERE code = 'small'")
+        )
+        self.session.flush()
+        sizes = reference_data.list_organization_sizes(self.session, self.admin)
+        codes = [size.code for size in sizes]
+        assert codes.index("micro") < codes.index("small") < codes.index("medium")
+        assert codes[-1] == "unknown"
+
     def test_duplicate_organization_name_requires_explicit_confirmation(self) -> None:
         name = f"Client {uuid4()}"
         self._create_organization(name)

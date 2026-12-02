@@ -292,29 +292,49 @@ function App() {
     let nextCheck;
     let timeout;
     let controller;
+    let generation = 0;
 
     async function check() {
+      if (document.hidden) return;
+      const checkGeneration = generation;
       controller = new AbortController();
-      timeout = setTimeout(() => controller.abort(), 5000);
+      const currentController = controller;
+      const timeoutId = setTimeout(() => currentController.abort(), 5000);
+      timeout = timeoutId;
       try {
-        await checkApiHealth({ signal: controller.signal });
-        if (active) setApiStatus("online");
+        await checkApiHealth({ signal: currentController.signal });
+        if (active && !document.hidden && checkGeneration === generation) setApiStatus("online");
       } catch {
-        if (active) setApiStatus("offline");
+        if (active && !document.hidden && checkGeneration === generation) setApiStatus("offline");
       } finally {
-        clearTimeout(timeout);
-        if (active) nextCheck = setTimeout(check, 15000);
+        clearTimeout(timeoutId);
+        if (active && !document.hidden && checkGeneration === generation)
+          nextCheck = setTimeout(check, 15000);
       }
     }
 
+    function onVisibilityChange() {
+      generation += 1;
+      if (document.hidden) {
+        clearTimeout(nextCheck);
+        clearTimeout(timeout);
+        controller?.abort();
+      } else {
+        clearTimeout(nextCheck);
+        void check();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
     void check();
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       clearTimeout(nextCheck);
       clearTimeout(timeout);
       controller?.abort();
     };
-  }, [currentView, pathname, healthRetry]);
+  }, [healthRetry]);
 
   useEffect(() => {
     if (currentAppPath() === "/auth/callback" && !isLoading && user) {
