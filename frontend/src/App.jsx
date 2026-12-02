@@ -9,6 +9,7 @@ import { getOrganization } from "./features/organizations/api.js";
 import ExpertReviewWorkspace from "./features/expertReviews/ExpertReviewWorkspace.jsx";
 import InterviewWorkspace from "./features/interviews/InterviewWorkspace.jsx";
 import ReportWorkspace from "./features/reports/ReportWorkspace.jsx";
+import ReportVerification from "./features/reports/ReportVerification.jsx";
 import AssessmentWorkspace from "./features/assessments/AssessmentWorkspace.jsx";
 import { currentAppPath, toBrowserPath } from "./basePath.js";
 
@@ -332,6 +333,11 @@ function App() {
     setReviewOrganizationId("");
     setInterviewAssessmentId("");
     signOut();
+  }
+
+  const verificationMatch = currentAppPath().match(/^\/verify-report\/([0-9a-f-]{36})$/i);
+  if (verificationMatch) {
+    return <ReportVerification reportId={verificationMatch[1]} />;
   }
 
   if (currentAppPath() === "/invite/accept") {

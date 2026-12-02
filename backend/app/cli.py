@@ -1,4 +1,5 @@
 import argparse
+import base64
 from uuid import UUID
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -9,14 +10,25 @@ from app.db.models import User
 from app.db.session import get_engine
 
 
+def generate_report_signing_key() -> int:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    raw_key = Ed25519PrivateKey.generate().private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    print(f"REPORT_SIGNING_PRIVATE_KEY={base64.b64encode(raw_key).decode('ascii')}")
+    return 0
+
+
 def bootstrap_platform_admin(user_id: UUID, email: EmailStr) -> int:
     normalized_email = str(email).strip().lower()
     with Session(get_engine()) as session:
         with session.begin():
             auth_user = session.execute(
-                text(
-                    "SELECT email, email_confirmed_at FROM auth.users WHERE id = :user_id"
-                ),
+                text("SELECT email, email_confirmed_at FROM auth.users WHERE id = :user_id"),
                 {"user_id": user_id},
             ).one_or_none()
             if auth_user is None or auth_user.email_confirmed_at is None:
@@ -26,9 +38,7 @@ def bootstrap_platform_admin(user_id: UUID, email: EmailStr) -> int:
                 print("The supplied email does not match the Supabase Auth user.")
                 return 1
 
-            existing_admin = session.scalar(
-                select(User.id).where(User.is_platform_admin.is_(True)).limit(1)
-            )
+            existing_admin = session.scalar(select(User.id).where(User.is_platform_admin.is_(True)).limit(1))
             if existing_admin is not None:
                 print("A platform administrator already exists. No changes were made.")
                 return 1
@@ -79,13 +89,23 @@ def warm_up_model() -> int:
     )
     load_time = llm.warm_up()
     if load_time is not None:
-        print(
-            f"Model {settings.agrc_llm_model} loaded in {load_time} ms "
-            f"(keep-alive {settings.agrc_llm_keep_alive})."
-        )
+        print(f"Model {settings.agrc_llm_model} loaded in {load_time} ms (keep-alive {settings.agrc_llm_keep_alive}).")
         return 0
     print(f"Could not reach the model at {settings.agrc_ollama_host}. Is Ollama running?")
     return 1
+
+
+def import_csf() -> int:
+    from app.services.framework_catalog import import_csf_core
+
+    with Session(get_engine()) as session:
+        with session.begin():
+            result = import_csf_core(session)
+    print(
+        "NIST CSF 2.0 Core imported: "
+        f"{result.created} created, {result.updated} updated, {result.unchanged} unchanged."
+    )
+    return 0
 
 
 def main() -> int:
@@ -105,17 +125,31 @@ def main() -> int:
         "warm-up-model",
         help="Pre-load the configured Ollama model into memory before an interview.",
     )
+    subparsers.add_parser(
+        "import-csf",
+        help="Load the NIST CSF 2.0 Core (functions, categories, 106 subcategories) into framework_elements.",
+    )
+    subparsers.add_parser(
+        "generate-report-signing-key",
+        help="Generate a new Ed25519 report-signing secret for the local environment file.",
+    )
     args = parser.parse_args()
     if args.command == "bootstrap-admin":
         return bootstrap_platform_admin(args.user_id, args.email)
     if args.command == "init-interview-checkpointer":
-        from app.services.langgraph_checkpointer import initialize_interview_checkpointer
+        from app.services.langgraph_checkpointer import (
+            initialize_interview_checkpointer,
+        )
 
         initialize_interview_checkpointer()
         print("LangGraph interview checkpoint schema is ready.")
         return 0
     if args.command == "warm-up-model":
         return warm_up_model()
+    if args.command == "import-csf":
+        return import_csf()
+    if args.command == "generate-report-signing-key":
+        return generate_report_signing_key()
     return 2
 
 

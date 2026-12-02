@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-migration = import_module("migrations.versions.20261202_agrc258_organization_catalogs")
+migration = import_module("migrations.versions.20261202_0020_organization_catalogs")
 
 
 @pytest.fixture

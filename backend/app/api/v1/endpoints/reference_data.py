@@ -1,11 +1,13 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db_session
 from app.db.models import IndustrySector, OrganizationSize, User
+from app.schemas.assessments import DEFAULT_KB_VERSION, KnowledgeBaseOption
 from app.schemas.organizations import CatalogOption
 from app.security.auth import get_current_user
+from app.services.knowledge_bases import knowledge_base_summaries
 
 
 router = APIRouter(prefix="/reference-data", tags=["reference data"])
@@ -47,3 +49,28 @@ def list_organization_sizes(
         select(OrganizationSize).order_by(size_order, OrganizationSize.label, OrganizationSize.code)
     ).all()
     return [CatalogOption(code=row.code, label=row.label) for row in rows]
+
+
+@router.get("/knowledge-bases", response_model=list[KnowledgeBaseOption])
+def list_knowledge_bases(
+    _user: User = Depends(get_current_user),
+) -> list[KnowledgeBaseOption]:
+    """The question sets an assessment can be started with (AGRC-172), in registration order."""
+    try:
+        summaries = knowledge_base_summaries()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The assessment knowledge bases are unavailable.",
+        ) from exc
+    return [
+        KnowledgeBaseOption(
+            kb_version=summary.kb_version,
+            title=summary.title,
+            is_default=summary.kb_version == DEFAULT_KB_VERSION,
+            is_provisional=summary.is_provisional,
+            question_count=summary.question_count,
+            control_count=summary.control_count,
+        )
+        for summary in summaries
+    ]

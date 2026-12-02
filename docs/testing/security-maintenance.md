@@ -78,16 +78,29 @@ branches). Four `generic-api-key` findings were checked against their original c
 The four historical fingerprints in `.gitleaksignore` are narrow, reviewed exceptions.
 Repeating the scan with those exceptions reported no leaks. This is not proof that no
 secrets exist outside the scanned refs or that the scanner detects every possible secret.
-The separate Secret scanning workflow checks fetched history and HEAD on pull requests,
-main pushes, weekly and manually, with redacted output and a read-only repository mount.
-No secret reports are uploaded. Keep exceptions fingerprint-specific; do not globally
-exclude a rule or a file. Existing required CI check names remain unchanged.
+Following PR #113 review, the Secret scanning workflow uses separate scan scopes:
+
+- Pull requests: the immutable event base SHA through checked-out HEAD (`base..HEAD`),
+  excluding unrelated branch history. A missing base fails the check.
+- Pushes to main: all history reachable from HEAD, including newly reachable commits.
+- Weekly and manual runs: all fetched refs and HEAD (`--all HEAD`).
+
+Every scan keeps redacted output, a read-only repository mount, a digest-pinned scanner,
+no container network and the existing check name. No secret reports are uploaded.
+The four existing fingerprint exceptions remain unchanged. A rebase or squash can change
+an exception's commit SHA: review any new finding at its new commit, confirm it is a false
+positive, and only then add a new narrow fingerprint. Never blindly copy an exception to
+another commit, globally exclude a rule or file, or suppress a real credential. A stable
+content-and-path allowlist may be considered separately after validating its exact scope.
 
 ### Deployment checks
 - Verify actual deployed API responses carry `Cache-Control: no-store`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and
-  `X-Frame-Options: DENY`. These headers apply to application API responses; verify reverse
-  proxy behavior and HTML headers with the deployment owner. Check HSTS and CSP at the actual
+  `X-Frame-Options: DENY`. Verify effective headers with the deployment owner: nginx may
+  append `SAMEORIGIN` instead of replacing `DENY`. `Referrer-Policy` primarily governs
+  document navigation and has limited effect on JSON responses. Unhandled exceptions may
+  bypass the API middleware, so generic 500 responses are not guaranteed to include its
+  headers; check error responses separately at the reverse proxy. Check HSTS and CSP at the actual
   HTTPS termination point, not blindly on the HTTP-only internal VM. Keep the same-origin
   Vite/reverse proxy architecture; do not enable unrestricted CORS to fix local preflights.
 - Confirm app DB role grants, auth, RLS and tenant isolation separately with AGRC-239/241 and
@@ -199,3 +212,7 @@ Remaining considerations:
 - Cross-origin rejection and preflight behavior were not tested.
 - Verify effective API headers after redeployment.
 - Coordinate reverse-proxy policy changes with the deployment owner.
+
+Track deployment-specific verification under AGRC-196. This baseline is intended for the
+private team repository; review and move sensitive deployment observations to a restricted
+issue or document before making the repository public.

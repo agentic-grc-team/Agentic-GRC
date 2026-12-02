@@ -1,10 +1,15 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../api/client.js";
 import { getReportPreview } from "../reports/api.js";
 import { listOrganizations } from "../organizations/api.js";
-import { createAssessment, getAssessmentScope, listAssessments } from "./api.js";
+import {
+  createAssessment,
+  getAssessmentScope,
+  listAssessments,
+  listKnowledgeBases,
+} from "./api.js";
 import AssessmentWorkspace from "./AssessmentWorkspace.jsx";
 
 vi.mock("../organizations/api.js", () => ({
@@ -29,6 +34,7 @@ vi.mock("./api.js", () => ({
   listAssessments: vi.fn(),
   createAssessment: vi.fn(),
   getAssessmentScope: vi.fn(),
+  listKnowledgeBases: vi.fn(),
 }));
 
 function deferred() {
@@ -41,6 +47,25 @@ function deferred() {
   promise.catch(() => {});
   return { promise, resolve, reject };
 }
+
+const knowledgeBases = [
+  {
+    kb_version: "demo-0.2",
+    title: "Demo: identity and access",
+    is_default: true,
+    is_provisional: true,
+    question_count: 3,
+    control_count: 3,
+  },
+  {
+    kb_version: "csf-0.3",
+    title: "NIST CSF 2.0 MVP scope",
+    is_default: false,
+    is_provisional: true,
+    question_count: 35,
+    control_count: 22,
+  },
+];
 
 const organizations = [
   { id: "org-1", name: "Halverston Community Bank", role: "consultant" },
@@ -119,6 +144,8 @@ describe("AssessmentWorkspace", () => {
       exclusions: [],
     });
     listOrganizations.mockResolvedValue(organizations);
+    listKnowledgeBases.mockReset();
+    listKnowledgeBases.mockResolvedValue(knowledgeBases);
     listAssessments.mockImplementation((organizationId) =>
       Promise.resolve(organizationId === "org-1" ? [assessment("assess-1", "Q3 baseline")] : []),
     );
@@ -447,6 +474,7 @@ describe("AssessmentWorkspace", () => {
     await screen.findByRole("heading", { name: "Q3 baseline" });
     listAssessments.mockResolvedValue([created, assessment("assess-1", "Q3 baseline")]);
     getAssessmentScope.mockResolvedValue(scopeFor(created));
+    await screen.findByRole("combobox", { name: "Knowledge base" });
 
     fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
       target: { value: "  Q4 identity review  " },
@@ -454,7 +482,12 @@ describe("AssessmentWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
 
     expect(await screen.findByRole("heading", { name: "Q4 identity review" })).toBeInTheDocument();
-    expect(createAssessment).toHaveBeenCalledWith("org-1", "Q4 identity review", "token-a");
+    expect(createAssessment).toHaveBeenCalledWith(
+      "org-1",
+      "Q4 identity review",
+      "demo-0.2",
+      "token-a",
+    );
     expect(getAssessmentScope).toHaveBeenLastCalledWith("org-1", "assess-2", "token-a");
     expect(screen.getByRole("combobox", { name: "Assessment" })).toHaveValue("assess-2");
     expect(screen.getByText(/"Q4 identity review" was created/)).toBeInTheDocument();
@@ -467,6 +500,90 @@ describe("AssessmentWorkspace", () => {
 
     expect(await screen.findByRole("heading", { name: "Q3 baseline" })).toBeInTheDocument();
     expect(screen.queryByText(/was created/)).not.toBeInTheDocument();
+  });
+
+  it("starts a new assessment with the server's default knowledge base selected", async () => {
+    renderWorkspace();
+
+    const select = await screen.findByRole("combobox", { name: "Knowledge base" });
+    expect(select).toHaveValue("demo-0.2");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Demo: identity and access · 3 controls · provisional",
+      "NIST CSF 2.0 MVP scope · 22 controls · provisional",
+    ]);
+    expect(listKnowledgeBases).toHaveBeenCalledWith("token-a");
+  });
+
+  it("selects the server's default knowledge base wherever it is in the list", async () => {
+    listKnowledgeBases.mockResolvedValue([
+      { ...knowledgeBases[0], is_default: false },
+      { ...knowledgeBases[1], is_default: true },
+    ]);
+    renderWorkspace();
+
+    expect(await screen.findByRole("combobox", { name: "Knowledge base" })).toHaveValue("csf-0.3");
+  });
+
+  it("creates the assessment with the knowledge base the consultant chose", async () => {
+    createAssessment.mockResolvedValue({
+      ...assessment("assess-2", "MVP review"),
+      kb_version: "csf-0.3",
+    });
+    renderWorkspace();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Knowledge base" }), {
+      target: { value: "csf-0.3" },
+    });
+
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "MVP review" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
+
+    expect(await screen.findByText(/"MVP review" was created/)).toBeInTheDocument();
+    expect(createAssessment).toHaveBeenCalledWith("org-1", "MVP review", "csf-0.3", "token-a");
+    // The choice stays for the next assessment.
+    expect(screen.getByRole("combobox", { name: "Knowledge base" })).toHaveValue("csf-0.3");
+  });
+
+  it("offers no choice when only one knowledge base is available", async () => {
+    listKnowledgeBases.mockResolvedValue([knowledgeBases[0]]);
+    createAssessment.mockResolvedValue(assessment("assess-2", "Q4"));
+    renderWorkspace();
+    await screen.findByRole("heading", { name: "Q3 baseline" });
+    await waitFor(() => expect(listKnowledgeBases).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "Q4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
+
+    expect(await screen.findByText(/"Q4" was created/)).toBeInTheDocument();
+    expect(createAssessment).toHaveBeenCalledWith("org-1", "Q4", "demo-0.2", "token-a");
+    expect(screen.queryByRole("combobox", { name: "Knowledge base" })).not.toBeInTheDocument();
+  });
+
+  it("still creates an assessment with the server's default when the knowledge bases cannot be loaded", async () => {
+    listKnowledgeBases.mockRejectedValue(
+      new ApiError(503, { detail: "The assessment knowledge bases are unavailable." }),
+    );
+    createAssessment.mockResolvedValue(assessment("assess-2", "Q4"));
+    renderWorkspace();
+    await screen.findByRole("heading", { name: "Q3 baseline" });
+    await waitFor(() => expect(listKnowledgeBases).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
+      target: { value: "Q4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
+
+    expect(await screen.findByText(/"Q4" was created/)).toBeInTheDocument();
+    expect(createAssessment).toHaveBeenCalledWith("org-1", "Q4", undefined, "token-a");
+    expect(screen.queryByRole("combobox", { name: "Knowledge base" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("does not submit a blank title", async () => {
@@ -523,6 +640,7 @@ describe("AssessmentWorkspace", () => {
 
     expect(await screen.findByRole("heading", { name: "Existing" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "New assessment title" })).not.toBeInTheDocument();
+    expect(listKnowledgeBases).not.toHaveBeenCalled();
     expect(
       screen.getByText(/An administrator or consultant creates assessments/),
     ).toBeInTheDocument();
@@ -642,6 +760,7 @@ describe("AssessmentWorkspace", () => {
     await screen.findByRole("heading", { name: "Q3 baseline" });
     const callsBefore = listAssessments.mock.calls.length;
 
+    await screen.findByRole("combobox", { name: "Knowledge base" });
     rerender(<AssessmentWorkspace accessToken="token-b" sessionId="user-a" />);
     createAssessment.mockResolvedValue(assessment("assess-2", "After refresh"));
     fireEvent.change(screen.getByRole("textbox", { name: "New assessment title" }), {
@@ -650,7 +769,12 @@ describe("AssessmentWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create assessment" }));
 
     await waitFor(() =>
-      expect(createAssessment).toHaveBeenCalledWith("org-1", "After refresh", "token-b"),
+      expect(createAssessment).toHaveBeenCalledWith(
+        "org-1",
+        "After refresh",
+        "demo-0.2",
+        "token-b",
+      ),
     );
     await waitFor(() => expect(listAssessments.mock.calls.length).toBe(callsBefore + 1));
     expect(listAssessments).toHaveBeenLastCalledWith("org-1", "token-b");

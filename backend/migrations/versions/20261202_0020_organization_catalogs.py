@@ -1,7 +1,7 @@
 """Populate baseline organization reference data (AGRC-258).
 
-Revision ID: 20261202_agrc258_catalogs
-Revises: 20261130_0015
+Revision ID: 20261202_0020
+Revises: 20261201_0019
 Create Date: 2026-12-02
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import insert
 
-revision: str = "20261202_agrc258_catalogs"
-down_revision: Union[str, None] = "20261130_0015"
+revision: str = "20261202_0020"
+down_revision: Union[str, None] = "20261201_0019"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

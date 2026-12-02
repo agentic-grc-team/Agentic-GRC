@@ -5,7 +5,12 @@ import ReadRecovery from "../../components/ReadRecovery.jsx";
 import { listOrganizations } from "../organizations/api.js";
 import { getReportPreview } from "../reports/api.js";
 import ComplianceSummary from "../reports/ComplianceSummary.jsx";
-import { createAssessment, getAssessmentScope, listAssessments } from "./api.js";
+import {
+  createAssessment,
+  getAssessmentScope,
+  listAssessments,
+  listKnowledgeBases,
+} from "./api.js";
 import AssessmentEvidence from "./AssessmentEvidence.jsx";
 import AssessmentScope from "./AssessmentScope.jsx";
 import AssessmentTenantEvidence from "./AssessmentTenantEvidence.jsx";
@@ -27,6 +32,18 @@ function describeError(error) {
     return detail[0].msg.replace(/^Value error, /, "");
   }
   return error?.message || "Something went wrong. Please try again.";
+}
+
+function plural(count, singular, pluralForm) {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+// e.g. "NIST CSF 2.0 MVP scope · 22 controls · provisional"
+function knowledgeBaseLabel(item) {
+  const parts = [item.title, plural(item.control_count, "control", "controls")];
+  // Provisional until Aligo confirms the questions and their mappings.
+  if (item.is_provisional) parts.push("provisional");
+  return parts.join(" · ");
 }
 
 // Create an assessment and see what it covers before the interview starts (HU-04, AGRC-62).
@@ -61,6 +78,10 @@ export default function AssessmentWorkspace({
   const [complianceReload, setComplianceReload] = useState(0);
 
   const [title, setTitle] = useState("");
+  // The question sets a new assessment can use (AGRC-172). Empty until loaded, and if loading fails
+  // the form still works: without a chosen version the server uses its default one.
+  const [knowledgeBases, setKnowledgeBases] = useState([]);
+  const [kbVersion, setKbVersion] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [notice, setNotice] = useState("");
@@ -211,6 +232,29 @@ export default function AssessmentWorkspace({
     selectedOrganization && (isPlatformAdmin || CREATOR_ROLES.includes(selectedOrganization.role)),
   );
 
+  useEffect(() => {
+    if (!canCreate) return undefined;
+    let active = true;
+
+    listKnowledgeBases(accessTokenRef.current)
+      .then((items) => {
+        if (!active) return;
+        const list = Array.isArray(items) ? items : [];
+        setKnowledgeBases(list);
+        // Start with the version the server gives new assessments by default.
+        setKbVersion((list.find((item) => item.is_default) ?? list[0])?.kb_version || "");
+      })
+      .catch(() => {
+        if (!active) return;
+        setKnowledgeBases([]);
+        setKbVersion("");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [canCreate, sessionKey]);
+
   function selectOrganization(organizationId) {
     selectedOrganizationIdRef.current = organizationId;
     setSelectedOrganizationId(organizationId);
@@ -235,7 +279,12 @@ export default function AssessmentWorkspace({
     setCreateError("");
     setNotice("");
     try {
-      const created = await createAssessment(organizationId, trimmedTitle, accessTokenRef.current);
+      const created = await createAssessment(
+        organizationId,
+        trimmedTitle,
+        kbVersion || undefined,
+        accessTokenRef.current,
+      );
       if (selectedOrganizationIdRef.current !== organizationId) return;
       setTitle("");
       setNotice(`"${created.title}" was created. Its scope is shown below.`);
@@ -300,6 +349,18 @@ export default function AssessmentWorkspace({
               required
             />
           </label>
+          {knowledgeBases.length > 1 && (
+            <label className="assessment-field">
+              Knowledge base
+              <select value={kbVersion} onChange={(event) => setKbVersion(event.target.value)}>
+                {knowledgeBases.map((item) => (
+                  <option key={item.kb_version} value={item.kb_version}>
+                    {knowledgeBaseLabel(item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button className="primary-button" type="submit" disabled={isCreating || !title.trim()}>
             {isCreating ? "Creating…" : "Create assessment"}
           </button>
