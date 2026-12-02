@@ -6,7 +6,12 @@ import { getOrganization } from "./features/organizations/api.js";
 
 const { authMock } = vi.hoisted(() => ({
   authMock: {
-    user: { id: "user-a", email: "admin@example.com", accessToken: "token-a", is_platform_admin: false },
+    user: {
+      id: "user-a",
+      email: "admin@example.com",
+      accessToken: "token-a",
+      is_platform_admin: false,
+    },
     isLoading: false,
     authError: "",
     signIn: vi.fn(),
@@ -17,19 +22,30 @@ const { authMock } = vi.hoisted(() => ({
 
 vi.mock("./auth/AuthProvider.jsx", () => ({ useAuth: () => authMock }));
 vi.mock("./api/client.js", () => ({ checkApiHealth: vi.fn().mockResolvedValue({}) }));
-vi.mock("./features/organizations/api.js", () => ({ getOrganization: vi.fn().mockResolvedValue(null) }));
+vi.mock("./features/organizations/api.js", () => ({
+  getOrganization: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("./features/organizations/OrganizationWorkspace.jsx", () => ({
-  default: ({ onOrganizationChange }) => <div>Organizations view
-    <button type="button" onClick={() => onOrganizationChange("org-1")}>Select organization</button>
-    <button type="button" onClick={() => onOrganizationChange("org-2")}>Switch organization</button>
-  </div>,
+  default: ({ onOrganizationChange }) => (
+    <div>
+      Organizations view
+      <button type="button" onClick={() => onOrganizationChange("org-1")}>
+        Select organization
+      </button>
+      <button type="button" onClick={() => onOrganizationChange("org-2")}>
+        Switch organization
+      </button>
+    </div>
+  ),
 }));
 vi.mock("./features/expertReviews/ExpertReviewWorkspace.jsx", () => ({
   default: () => <div>Expert reviews view</div>,
 }));
 vi.mock("./features/interviews/InterviewWorkspace.jsx", () => ({
   default: ({ initialOrganizationId, initialAssessmentId }) => (
-    <div>Interview view {initialOrganizationId}/{initialAssessmentId}</div>
+    <div>
+      Interview view {initialOrganizationId}/{initialAssessmentId}
+    </div>
   ),
 }));
 vi.mock("./features/reports/ReportWorkspace.jsx", () => ({
@@ -39,7 +55,9 @@ vi.mock("./features/assessments/AssessmentWorkspace.jsx", () => ({
   default: ({ onStartInterview }) => (
     <div>
       Assessments view
-      <button type="button" onClick={() => onStartInterview("org-1", "assessment-1")}>Go to interview</button>
+      <button type="button" onClick={() => onStartInterview("org-1", "assessment-1")}>
+        Go to interview
+      </button>
     </div>
   ),
 }));
@@ -47,7 +65,9 @@ vi.mock("./features/organizations/EvidencePage.jsx", () => ({
   default: ({ onNavigate }) => (
     <div>
       Evidence view
-      <button type="button" onClick={() => onNavigate("/")}>Back</button>
+      <button type="button" onClick={() => onNavigate("/")}>
+        Back
+      </button>
     </div>
   ),
 }));
@@ -83,7 +103,10 @@ describe("App navigation", () => {
 
     expect(screen.getByText("Organizations view")).toBeInTheDocument();
     expect(breadcrumb()).toBe("Organization setup");
-    expect(screen.getByRole("button", { name: "Client onboarding" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Client onboarding" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("opens the Assessments workspace from the rail", () => {
@@ -94,8 +117,13 @@ describe("App navigation", () => {
     expect(screen.getByText("Assessments view")).toBeInTheDocument();
     expect(screen.queryByText("Organizations view")).not.toBeInTheDocument();
     expect(breadcrumb()).toBe("Assessments");
-    expect(screen.getByRole("button", { name: "Assessments" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("button", { name: "Assessments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("opens the Expert reviews workspace from the rail", () => {
@@ -106,8 +134,13 @@ describe("App navigation", () => {
     expect(screen.getByText("Expert reviews view")).toBeInTheDocument();
     expect(screen.queryByText("Organizations view")).not.toBeInTheDocument();
     expect(breadcrumb()).toBe("Expert reviews");
-    expect(screen.getByRole("button", { name: "Expert reviews" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("button", { name: "Expert reviews" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("opens the Interview screen from the rail", () => {
@@ -118,8 +151,13 @@ describe("App navigation", () => {
     expect(screen.getByText(/Interview view/)).toBeInTheDocument();
     expect(screen.queryByText("Organizations view")).not.toBeInTheDocument();
     expect(breadcrumb()).toBe("Interview");
-    expect(screen.getByRole("button", { name: "Interview" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("button", { name: "Interview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("opens the interview of an assessment chosen on the Assessments screen", () => {
@@ -130,7 +168,10 @@ describe("App navigation", () => {
 
     expect(screen.getByText("Interview view org-1/assessment-1")).toBeInTheDocument();
     expect(breadcrumb()).toBe("Interview");
-    expect(screen.getByRole("button", { name: "Interview" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Interview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("keeps the legacy evidence URL available without a navigation tab", () => {
@@ -168,7 +209,9 @@ describe("App navigation", () => {
     expect(screen.queryByText("Organizations view")).not.toBeInTheDocument();
     expect(breadcrumb()).toBe("Reports");
     expect(screen.getByRole("button", { name: "Reports" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("button", { name: "Client onboarding" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("navigates back to / and opens the Reports view when clicking Reports from the evidence page", async () => {
@@ -188,12 +231,15 @@ describe("App navigation", () => {
 
   it("uses the selected organization's role for navigation and theme", async () => {
     getOrganization.mockImplementation(async (id) => ({
-      id, name: id === "org-1" ? "Alpha" : "Beta",
+      id,
+      name: id === "org-1" ? "Alpha" : "Beta",
       role: id === "org-1" ? "representative" : "consultant",
     }));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Select organization" }));
-    await waitFor(() => expect(document.querySelector(".app-shell")).toHaveClass("role-representative"));
+    await waitFor(() =>
+      expect(document.querySelector(".app-shell")).toHaveClass("role-representative"),
+    );
     expect(screen.queryByRole("button", { name: "Expert reviews" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Client onboarding" })).not.toBeInTheDocument();
     expect(breadcrumb()).toBe("Organizations");
@@ -202,7 +248,9 @@ describe("App navigation", () => {
     expect(screen.getByRole("button", { name: "Reports" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch organization" }));
-    await waitFor(() => expect(document.querySelector(".app-shell")).not.toHaveClass("role-representative"));
+    await waitFor(() =>
+      expect(document.querySelector(".app-shell")).not.toHaveClass("role-representative"),
+    );
     expect(screen.getByRole("button", { name: "Expert reviews" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Client onboarding" })).toBeInTheDocument();
   });
@@ -251,7 +299,9 @@ describe("App navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Select organization" }));
     expect(screen.queryByRole("button", { name: "Expert reviews" })).not.toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Expert reviews" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Expert reviews" })).toBeInTheDocument(),
+    );
     expect(screen.getByRole("button", { name: "Client onboarding" })).toBeInTheDocument();
   });
 });

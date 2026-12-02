@@ -47,18 +47,24 @@ describe("OrganizationWorkspace", () => {
     createOrganization
       .mockRejectedValueOnce({
         status: 409,
-        body: { detail: { code: "duplicate_name_requires_confirmation", matches: [existingOrganization] } },
+        body: {
+          detail: { code: "duplicate_name_requires_confirmation", matches: [existingOrganization] },
+        },
       })
       .mockResolvedValueOnce({ ...existingOrganization, id: "new-org-id" });
-    listOrganizations.mockResolvedValueOnce([]).mockResolvedValueOnce([
-      { ...existingOrganization, id: "new-org-id" },
-    ]);
+    listOrganizations
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ...existingOrganization, id: "new-org-id" }]);
 
     render(<OrganizationWorkspace accessToken="test-token" isPlatformAdmin />);
     await screen.findByRole("heading", { name: "Set up an organization" });
-    fireEvent.change(screen.getByLabelText(/Organization name/), { target: { value: "Northstar Health" } });
+    fireEvent.change(screen.getByLabelText(/Organization name/), {
+      target: { value: "Northstar Health" },
+    });
     fireEvent.change(screen.getByLabelText(/Sector/), { target: { value: "healthcare" } });
-    fireEvent.change(screen.getByLabelText(/Organization size/), { target: { value: "mid-market" } });
+    fireEvent.change(screen.getByLabelText(/Organization size/), {
+      target: { value: "mid-market" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Create workspace/ }));
 
     const confirmButton = await screen.findByRole("button", {
@@ -68,12 +74,15 @@ describe("OrganizationWorkspace", () => {
 
     fireEvent.click(confirmButton);
     await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(2));
-    expect(createOrganization).toHaveBeenLastCalledWith({
-      name: "Northstar Health",
-      sector_code: "healthcare",
-      size_code: "mid-market",
-      confirm_duplicate_of: "existing-org-id",
-    }, "test-token");
+    expect(createOrganization).toHaveBeenLastCalledWith(
+      {
+        name: "Northstar Health",
+        sector_code: "healthcare",
+        size_code: "mid-market",
+        confirm_duplicate_of: "existing-org-id",
+      },
+      "test-token",
+    );
     expect(await screen.findByText(/starts empty/)).toBeInTheDocument();
   });
 
@@ -92,9 +101,15 @@ describe("OrganizationWorkspace", () => {
 
     render(<OrganizationWorkspace accessToken="test-token" />);
 
-    expect(await screen.findByRole("region", { name: "Organization overview" })).toBeInTheDocument();
-    expect(screen.getByText(/answer interview questions, provide requested evidence/i)).toBeInTheDocument();
-    expect(screen.getByText(/continue its interview or view an available report/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Organization overview" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/answer interview questions, provide requested evidence/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/continue its interview or view an available report/i),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Create an assessment in Assessments/i)).not.toBeInTheDocument();
   });
 
@@ -115,7 +130,9 @@ describe("OrganizationWorkspace", () => {
       "consultant",
       "test-token",
     );
-    expect(await screen.findByText(/invitation email was sent.*expires in seven days/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/invitation email was sent.*expires in seven days/i),
+    ).toBeInTheDocument();
   });
 
   it("offers a retry instead of an empty workspace when loading fails", async () => {
@@ -128,7 +145,9 @@ describe("OrganizationWorkspace", () => {
     expect(screen.queryByRole("button", { name: /Create workspace/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry loading workspaces" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Northstar Health" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Northstar Health" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(listOrganizations).toHaveBeenCalledTimes(2);
   });
@@ -142,16 +161,24 @@ describe("OrganizationWorkspace", () => {
 
     render(<OrganizationWorkspace accessToken="test-token" isPlatformAdmin />);
     await screen.findByRole("heading", { name: "Set up an organization" });
-    fireEvent.change(screen.getByLabelText(/Organization name/), { target: { value: "Northstar Health" } });
+    fireEvent.change(screen.getByLabelText(/Organization name/), {
+      target: { value: "Northstar Health" },
+    });
     fireEvent.change(screen.getByLabelText(/Sector/), { target: { value: "healthcare" } });
-    fireEvent.change(screen.getByLabelText(/Organization size/), { target: { value: "mid-market" } });
+    fireEvent.change(screen.getByLabelText(/Organization size/), {
+      target: { value: "mid-market" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Create workspace/ }));
 
-    expect(await screen.findByText(/was created successfully. Do not create it again/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/was created successfully. Do not create it again/),
+    ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Refresh failed");
     expect(screen.queryByRole("button", { name: /Create workspace/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry loading workspaces" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Northstar Health" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Northstar Health" }),
+    ).toBeInTheDocument();
     expect(createOrganization).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -175,7 +202,9 @@ describe("OrganizationWorkspace", () => {
     expect(await screen.findByText(/joined the organization successfully/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry loading workspaces" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Northstar Health" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Northstar Health" }),
+    ).toBeInTheDocument();
     expect(acceptInvitation).toHaveBeenCalledTimes(1);
   });
 
@@ -203,7 +232,11 @@ describe("OrganizationWorkspace", () => {
       expect(acceptInvitation).toHaveBeenCalledWith(invitation.id, "test-token");
       expect(listOrganizations).toHaveBeenCalledTimes(2);
     });
-    expect(await screen.findByText("You joined the organization. It is now available in your workspace list.")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "You joined the organization. It is now available in your workspace list.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Invited Client" })).toBeInTheDocument();
   });
 });

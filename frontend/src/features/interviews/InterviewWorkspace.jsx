@@ -380,9 +380,14 @@ export default function InterviewWorkspace({
       {organizationsLoaded && !organizationsError && !error && organizations.length === 0 && (
         <p className="interview-hint">You are not a member of any organization yet.</p>
       )}
-      {organizationId && assessmentsLoaded && !organizationsError && !assessmentsError && !error && assessments.length === 0 && (
-        <p className="interview-hint">This organization has no assessments yet.</p>
-      )}
+      {organizationId &&
+        assessmentsLoaded &&
+        !organizationsError &&
+        !assessmentsError &&
+        !error &&
+        assessments.length === 0 && (
+          <p className="interview-hint">This organization has no assessments yet.</p>
+        )}
       {selectedAssessment && !acceptsInterviews(selectedAssessment) && (
         <p className="interview-hint">
           {selectedAssessment.status === "completed"

@@ -57,18 +57,26 @@ describe("App sign-in options", () => {
   it("refreshes the API indicator periodically and recovers without reloading", async () => {
     vi.useFakeTimers();
     try {
-      checkApiHealth.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("offline"))
+      checkApiHealth
+        .mockResolvedValueOnce({})
+        .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce({});
       const { unmount } = render(<App />);
       await act(async () => {});
       expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
-      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000);
+      });
       expect(screen.getAllByRole("button", { name: "API unavailable" }).length).toBeGreaterThan(0);
-      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000);
+      });
       expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
       unmount();
       const calls = checkApiHealth.mock.calls.length;
-      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000);
+      });
       expect(checkApiHealth).toHaveBeenCalledTimes(calls);
     } finally {
       vi.useRealTimers();
@@ -127,19 +135,30 @@ describe("App sign-in options", () => {
     }));
     render(<App />);
 
-    expect(screen.getByText("member@example.com", { selector: ".account-email" })).toBeInTheDocument();
-    expect(await screen.findByText("Consultant", { selector: ".account-role" })).toBeInTheDocument();
+    expect(
+      screen.getByText("member@example.com", { selector: ".account-email" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Consultant", { selector: ".account-role" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole("button", { name: /Beta/ }));
-    expect(await screen.findByText("Representative", { selector: ".account-role" })).toBeInTheDocument();
+    expect(
+      await screen.findByText("Representative", { selector: ".account-role" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Consultant", { selector: ".account-role" })).not.toBeInTheDocument();
-    expect(screen.getByText("Beta", { selector: ".organization-context-name" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Beta", { selector: ".organization-context-name" }),
+    ).toBeInTheDocument();
 
     window.history.pushState({}, "", "/evidence?organization_id=beta");
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(await screen.findByRole("combobox")).toHaveValue("beta");
     fireEvent.click(screen.getByRole("button", { name: "Change organization" }));
-    expect(await screen.findByRole("button", { name: /Beta/ })).toHaveAttribute("aria-current", "true");
+    expect(await screen.findByRole("button", { name: /Beta/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
   });
 
   it("requires organization selection when opening evidence without context", async () => {
@@ -147,6 +166,9 @@ describe("App sign-in options", () => {
     authMock.user = { accessToken: "token", email: "member@example.com" };
     render(<App />);
     expect(await screen.findByRole("combobox")).toHaveValue("");
-    expect(screen.getByRole("button", { name: /Drag and drop a file here/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /Drag and drop a file here/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });

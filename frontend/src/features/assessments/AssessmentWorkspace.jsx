@@ -373,7 +373,11 @@ export default function AssessmentWorkspace({
         </p>
       )}
       {createError && <p role="alert">{createError}</p>}
-      {notice && <p role="status" className="assessment-success">{notice}</p>}
+      {notice && (
+        <p role="status" className="assessment-success">
+          {notice}
+        </p>
+      )}
 
       {isLoadingAssessments && <p role="status">Loading assessments…</p>}
       {selectedOrganization && assessmentsError && (
