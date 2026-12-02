@@ -207,6 +207,43 @@ describe("App navigation", () => {
     expect(screen.getByRole("button", { name: "Client onboarding" })).toBeInTheDocument();
   });
 
+  it("switches between administrator and representative themes without mixing roles", async () => {
+    getOrganization.mockImplementation(async (id) => ({
+      id,
+      name: id === "org-1" ? "Alpha" : "Beta",
+      role: id === "org-1" ? "administrator" : "representative",
+    }));
+    render(<App />);
+    const shell = document.querySelector(".app-shell");
+    fireEvent.click(screen.getByRole("button", { name: "Select organization" }));
+    await waitFor(() => expect(shell).toHaveClass("role-administrator"));
+    expect(shell).not.toHaveClass("role-representative");
+    expect(screen.getByRole("button", { name: "Expert reviews" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch organization" }));
+    await waitFor(() => expect(shell).toHaveClass("role-representative"));
+    expect(shell).not.toHaveClass("role-administrator");
+    expect(screen.queryByRole("button", { name: "Expert reviews" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the administrator theme for platform administrators", async () => {
+    const originalUser = authMock.user;
+    authMock.user = { ...originalUser, is_platform_admin: true };
+    try {
+      getOrganization.mockResolvedValue({ id: "org-1", name: "Alpha", role: "representative" });
+      render(<App />);
+      const shell = document.querySelector(".app-shell");
+      expect(shell).toHaveClass("role-administrator");
+      fireEvent.click(screen.getByRole("button", { name: "Select organization" }));
+      await screen.findByText("Alpha");
+      expect(shell).toHaveClass("role-administrator");
+      expect(shell).not.toHaveClass("role-representative");
+      expect(screen.getByRole("button", { name: "Expert reviews" })).toBeInTheDocument();
+    } finally {
+      authMock.user = originalUser;
+    }
+  });
+
   it("restores default navigation if the organization role request fails", async () => {
     getOrganization.mockRejectedValueOnce(new Error("Network unavailable"));
     render(<App />);

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints import auth as auth_endpoint
 from app.api.v1.endpoints import organizations as organization_endpoints
+from app.api.v1.endpoints import reference_data
 from app.core.config import Settings
 from app.db.models import IndustrySector, OrganizationMembership, OrganizationSize, User
 from app.db.session import get_engine
@@ -78,6 +79,36 @@ class OrganizationInvitationFlowTests(unittest.TestCase):
             self.session,
             self.admin,
         )
+
+    def test_baseline_catalogs_are_listed_and_can_be_used_to_create_organizations(self) -> None:
+        sectors = reference_data.list_industry_sectors(self.session, self.admin)
+        sizes = reference_data.list_organization_sizes(self.session, self.admin)
+        sector_by_label = {item.label.strip().lower(): item for item in sectors}
+        size_by_label = {item.label.strip().lower(): item for item in sizes}
+        sector = sector_by_label["healthcare"]
+        size = size_by_label["small (10–49 employees)"]
+        self.assertEqual(sectors[-1].code, "other")
+        self.assertEqual(sizes[-1].code, "unknown")
+        bands = [
+            "micro (1–9 employees)",
+            "small (10–49 employees)",
+            "medium (50–249 employees)",
+            "large (250–999 employees)",
+            "enterprise (1,000+ employees)",
+        ]
+        self.assertEqual(
+            [item.label.strip().lower() for item in sizes if item.label.strip().lower() in bands],
+            bands,
+        )
+        created = organization_endpoints.create_organization(
+            OrganizationCreate(name=f"Catalog QA {uuid4()}", sector_code=sector.code, size_code=size.code),
+            self.session,
+            self.admin,
+        )
+        self.assertEqual(created.sector_code, sector.code)
+        self.assertEqual(created.sector, sector.label)
+        self.assertEqual(created.size_code, size.code)
+        self.assertEqual(created.size, size.label)
 
     def test_duplicate_organization_name_requires_explicit_confirmation(self) -> None:
         name = f"Client {uuid4()}"

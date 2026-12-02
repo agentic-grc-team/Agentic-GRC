@@ -51,6 +51,20 @@ describe("ExpertReviewWorkspace", () => {
     });
   });
 
+  it("recovers from a failed queue read without submitting a review", async () => {
+    listPendingReviews.mockRejectedValueOnce(
+      new Error("The server is temporarily unavailable. Please try again."),
+    );
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server is temporarily unavailable.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading reviews" }));
+    expect(await screen.findByRole("heading", { name: "PR.AA-03" })).toBeInTheDocument();
+    expect(listPendingReviews).toHaveBeenCalledTimes(2);
+    expect(submitReviewDecision).not.toHaveBeenCalled();
+  });
+
   it("loads and displays a pending AI result", async () => {
     render(<ExpertReviewWorkspace accessToken="test-token" />);
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import ReadRecovery from "../../components/ReadRecovery.jsx";
+
 import { listPendingReviews, submitReviewDecision } from "./api.js";
 
 import ReviewEvidence from "./ReviewEvidence.jsx";
@@ -24,6 +26,8 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   const [selectedResultId, setSelectedResultId] = useState("");
   const [comment, setComment] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [reviewsReload, setReviewsReload] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -81,6 +85,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     setSelectedResultId("");
     setComment("");
     setError("");
+    setLoadFailed(false);
     setNotice("");
     setNoticeExiting(false);
     setIsCoolingDown(false);
@@ -104,6 +109,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         }
       } catch (requestError) {
         if (isActive) {
+          setLoadFailed(true);
           setError(requestError.message || "Unable to load pending reviews.");
         }
       } finally {
@@ -123,7 +129,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         sessionRef.current = null;
       }
     };
-  }, [sessionKey]);
+  }, [sessionKey, reviewsReload]);
 
   const review = completedAssessment
     ? null
@@ -289,7 +295,21 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   }
 
   if (isLoading) {
-    return <p>Loading pending reviews...</p>;
+    return <p role="status">Loading pending reviews...</p>;
+  }
+
+  if (loadFailed) {
+    return (
+      <section className="expert-review-workspace">
+        <p className="eyebrow">EXPERT REVIEW</p>
+        <h1>Unable to load pending reviews</h1>
+        <ReadRecovery
+          message={error}
+          label="Retry loading reviews"
+          onRetry={() => setReviewsReload((count) => count + 1)}
+        />
+      </section>
+    );
   }
 
   if (error && reviews.length === 0) {

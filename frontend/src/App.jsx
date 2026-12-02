@@ -211,6 +211,7 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
 function App() {
   const { user, isLoading, authError, signIn, signOut, isSupabaseConfigured } = useAuth();
   const [apiStatus, setApiStatus] = useState("checking");
+  const [healthRetry, setHealthRetry] = useState(0);
   const [currentView, setCurrentView] = useState("organizations");
   const [pathname, setPathname] = useState(currentAppPath);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
@@ -223,6 +224,16 @@ function App() {
   const organization =
     organizationContext?.id === headerOrganizationId ? organizationContext.data : null;
   const isRepresentative = !user?.is_platform_admin && organization?.role === "representative";
+  const isAdministrator = Boolean(
+    user && (user.is_platform_admin || organization?.role === "administrator"),
+  );
+  const roleClass = isAdministrator
+    ? "role-administrator"
+    : isRepresentative
+      ? "role-representative"
+      : user && organization?.role === "consultant"
+        ? "role-consultant"
+        : "";
   const isRoleLoading = Boolean(
     headerOrganizationId &&
     organizationContext?.id !== headerOrganizationId &&
@@ -270,19 +281,39 @@ function App() {
     }
   }
 
-  async function refreshApiStatus() {
+  function refreshApiStatus() {
     setApiStatus("checking");
-    try {
-      await checkApiHealth();
-      setApiStatus("online");
-    } catch {
-      setApiStatus("offline");
-    }
+    setHealthRetry((count) => count + 1);
   }
 
   useEffect(() => {
-    void refreshApiStatus();
-  }, []);
+    let active = true;
+    let nextCheck;
+    let timeout;
+    let controller;
+
+    async function check() {
+      controller = new AbortController();
+      timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        await checkApiHealth({ signal: controller.signal });
+        if (active) setApiStatus("online");
+      } catch {
+        if (active) setApiStatus("offline");
+      } finally {
+        clearTimeout(timeout);
+        if (active) nextCheck = setTimeout(check, 15000);
+      }
+    }
+
+    void check();
+    return () => {
+      active = false;
+      clearTimeout(nextCheck);
+      clearTimeout(timeout);
+      controller?.abort();
+    };
+  }, [currentView, pathname, healthRetry]);
 
   useEffect(() => {
     if (currentAppPath() === "/auth/callback" && !isLoading && user) {
@@ -318,7 +349,7 @@ function App() {
 
   return (
     <main
-      className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${isRepresentative ? "role-representative" : ""}`}
+      className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${roleClass}`}
     >
       <aside className="app-rail">
         <a className="brand-lockup" href={toBrowserPath("/")} aria-label="Agentic GRC home">

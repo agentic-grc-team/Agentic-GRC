@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import ReadRecovery from "../../components/ReadRecovery.jsx";
+
 import {
   acceptInvitation,
   createInvitation,
@@ -127,7 +129,11 @@ function OrganizationForm({ onCreate, isSubmitting, duplicateMatches, onConfirmD
                   key={organization.id}
                   type="button"
                   disabled={isSubmitting}
-                  onClick={() => onConfirmDuplicate(organization.id, form)}
+                  onClick={async () => {
+                    if (await onConfirmDuplicate(organization.id, form)) {
+                      setForm(initialOrganization);
+                    }
+                  }}
                 >
                   Confirm separate workspace for {organization.name}
                 </button>
@@ -226,6 +232,7 @@ export default function OrganizationWorkspace({
   const [acceptingId, setAcceptingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadFailure, setLoadFailure] = useState(null);
 
   const selectedOrganization = useMemo(
     () => organizations.find((organization) => organization.id === selectedOrganizationId) || null,
@@ -240,6 +247,7 @@ export default function OrganizationWorkspace({
 
   const refreshWorkspace = useCallback(async (preferredOrganizationId = "") => {
     setError("");
+    setLoadFailure(null);
     try {
       const [nextOrganizations, nextInvitations, nextSectors, nextSizes] = await Promise.all([
         listOrganizations(accessToken),
@@ -256,8 +264,10 @@ export default function OrganizationWorkspace({
         const currentExists = nextOrganizations.some((item) => item.id === currentId);
         return preferredExists ? preferredOrganizationId : currentExists ? currentId : nextOrganizations[0]?.id || "";
       });
+      return true;
     } catch (loadError) {
-      setError(describeApiError(loadError));
+      setLoadFailure({ message: describeApiError(loadError), preferredOrganizationId });
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -283,8 +293,10 @@ export default function OrganizationWorkspace({
 
     try {
       const created = await createOrganization(payload, accessToken);
-      await refreshWorkspace(created.id);
-      setNotice(`${created.name} is ready. Its assessment workspace starts empty.`);
+      const refreshed = await refreshWorkspace(created.id);
+      setNotice(refreshed
+        ? `${created.name} is ready. Its assessment workspace starts empty.`
+        : `${created.name} was created successfully. Do not create it again.`);
       return true;
     } catch (createError) {
       const detail = createError?.body?.detail;
@@ -300,7 +312,7 @@ export default function OrganizationWorkspace({
   }
 
   async function confirmDuplicate(organizationId, form) {
-    await submitOrganization(form, organizationId);
+    return submitOrganization(form, organizationId);
   }
 
   async function submitInvitation(event) {
@@ -327,9 +339,11 @@ export default function OrganizationWorkspace({
     setNotice("");
     setAcceptingId(invitationId);
     try {
-      await acceptInvitation(invitationId, accessToken);
-      await refreshWorkspace();
-      setNotice("You joined the organization. It is now available in your workspace list.");
+      const accepted = await acceptInvitation(invitationId, accessToken);
+      const refreshed = await refreshWorkspace(accepted?.organization_id || "");
+      setNotice(refreshed
+        ? "You joined the organization. It is now available in your workspace list."
+        : "You joined the organization successfully. Do not accept the invitation again.");
     } catch (acceptError) {
       setError(describeApiError(acceptError));
     } finally {
@@ -339,6 +353,25 @@ export default function OrganizationWorkspace({
 
   if (isLoading) {
     return <div className="loading-panel" role="status">Loading your organization workspaces…</div>;
+  }
+
+  if (loadFailure) {
+    return (
+      <div className="workspace-load-recovery">
+        <h2>Unable to load organization workspaces</h2>
+        {notice && <div className="alert alert-success" role="status"><span aria-hidden="true">✓</span>{notice}</div>}
+        <ReadRecovery
+          message={loadFailure.message}
+          label="Retry loading workspaces"
+          onRetry={async () => {
+            setIsLoading(true);
+            if (await refreshWorkspace(loadFailure.preferredOrganizationId)) {
+              setNotice("");
+            }
+          }}
+        />
+      </div>
+    );
   }
 
   return (

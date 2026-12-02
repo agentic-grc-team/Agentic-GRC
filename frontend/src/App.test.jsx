@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App.jsx";
+import { checkApiHealth } from "./api/client.js";
 import { getOrganization, listOrganizations } from "./features/organizations/api.js";
 
 const { authMock } = vi.hoisted(() => ({
@@ -51,6 +52,27 @@ describe("App sign-in options", () => {
       { id: "alpha", name: "Alpha", sector: "Other", size: "Unknown", role: "consultant" },
       { id: "beta", name: "Beta", sector: "Other", size: "Unknown", role: "consultant" },
     ]);
+  });
+
+  it("refreshes the API indicator periodically and recovers without reloading", async () => {
+    vi.useFakeTimers();
+    try {
+      checkApiHealth.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({});
+      const { unmount } = render(<App />);
+      await act(async () => {});
+      expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      expect(screen.getAllByRole("button", { name: "API unavailable" }).length).toBeGreaterThan(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
+      unmount();
+      const calls = checkApiHealth.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      expect(checkApiHealth).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows Google sign-in as pending and prevents starting OAuth", () => {
