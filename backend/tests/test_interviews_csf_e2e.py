@@ -147,6 +147,12 @@ def test_a_csf_0_3_interview_covers_the_mvp_scope_and_starts_with_its_first_ques
     }
     assert [turn["turn_type"] for turn in body["turns"]] == ["question"]
     assert body["turns"][0]["content"] == CSF.questions[0].text
+    assert body["progress"]["total"] == len(CSF.questions)
+    assert body["progress"]["completed"] == 0
+    assert body["progress"]["percentage"] == 0
+    assert [item["code"] for item in body["progress"]["questions"]] == [
+        question.code for question in CSF.questions
+    ]
 
 
 def test_one_answer_drafts_every_subcategory_its_question_maps_to(csf_interview):
@@ -164,6 +170,12 @@ def test_one_answer_drafts_every_subcategory_its_question_maps_to(csf_interview)
     # One question closes with one decision, recorded once for all of its subcategories.
     assert len({draft["trace_id"] for draft in drafts.values()}) == 1
     assert next_question(receipt)["content"].endswith(CSF.questions[1].text)
+    assert receipt["progress"]["completed"] == 1
+    assert receipt["progress"]["remaining"] == len(CSF.questions) - 1
+    assert [item["code"] for item in receipt["progress"]["questions"] if item["completed"]] == [first.code]
+    restored = client.get(base, headers=AUTH, params={"session_id": session_id})
+    assert restored.status_code == 200
+    assert restored.json()["progress"] == receipt["progress"]
 
 
 def test_a_later_answer_to_the_same_subcategory_is_combined_with_the_earlier_one(csf_interview):
@@ -182,6 +194,8 @@ def test_a_later_answer_to_the_same_subcategory_is_combined_with_the_earlier_one
 
     first_receipt = answer(client, base, session_id, opened["turns"][0])
     second_receipt = answer(client, base, session_id, next_question(first_receipt))
+    assert first_receipt["progress"]["completed"] == 1
+    assert second_receipt["progress"]["completed"] == 2
 
     before, after = drafts_by_code(first_receipt), drafts_by_code(second_receipt)
     for code in only_first:

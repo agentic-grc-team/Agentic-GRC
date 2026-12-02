@@ -132,6 +132,20 @@ class InterviewTurnRead(BaseModel):
     evidence_control_code: str | None = None
 
 
+class InterviewQuestionProgress(BaseModel):
+    code: str
+    module: str
+    completed: bool
+
+
+class InterviewProgress(BaseModel):
+    completed: int
+    total: int
+    remaining: int
+    percentage: int
+    questions: list[InterviewQuestionProgress] = Field(default_factory=list)
+
+
 class InterviewRead(BaseModel):
     organization_id: UUID
     organization_name: str
@@ -144,6 +158,7 @@ class InterviewRead(BaseModel):
     turns: list[InterviewTurnRead] = Field(default_factory=list)
     in_scope_controls: list[InterviewControlRead] = Field(default_factory=list)
     draft_results: list[InterviewDraftResultRead] = Field(default_factory=list)
+    progress: InterviewProgress | None = None
     resumed: bool = False
 
 
@@ -151,5 +166,6 @@ class InterviewTurnReceipt(BaseModel):
     turn: InterviewTurnRead
     agent_turns: list[InterviewTurnRead] = Field(default_factory=list)
     draft_results: list[InterviewDraftResultRead] = Field(default_factory=list)
+    progress: InterviewProgress | None = None
     session_closed: bool = False
     idempotent_replay: bool = False
