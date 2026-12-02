@@ -32,9 +32,11 @@ Every control gets one of three verdicts:
 
 The document matcher is lexical, so the detector is conservative:
 
-- A passage with a negation (English or Spanish: not, no, never, without, isn't, optional, nunca, sin, ni, opcional…) is ambiguous, so it is left out. "MFA is not required" is never read as "MFA is required".
+- A passage with a negation (English or Spanish: not, no, never, without, isn't, optional, nunca, sin, ni, opcional…) is ambiguous, so it is left out. "MFA is not required" is never read as "MFA is required". Phrases that only contain a negation word but still state a requirement ("without exception", "no later than", "no more than", "sin excepción", "no más tarde de") are not treated as negations.
 - Each document is compared once per control, through its strongest item. That item is an accepted document answer, then a proposed answer, then the passage with the highest confidence. So one policy with five matching sentences gives one flag, not five.
 - Only the newest interview decision counts, so an answer the organization later corrected does not keep raising flags.
+
+The flag text says whether the document side is a confirmed document answer or an unconfirmed passage match.
 
 Known limitation: the passage still comes from the lexical matcher. A passage can be about the control without requiring it ("MFA was discussed in the meeting"). The consultant decides, and the reference is in the flag.
 

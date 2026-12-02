@@ -22,13 +22,11 @@ Generating and deciding both lock the assessment row, so they run one at a time.
 
 import hashlib
 from datetime import datetime, timezone
-from pathlib import Path
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent.knowledge import load_kb
 from app.agent.schemas import KnowledgeBase
 from app.core.config import get_settings
 from app.db.models import (
@@ -48,6 +46,7 @@ from app.schemas.passage_matches import PassageLocator
 from app.services.assessment_status import accepts_interviews
 from app.services.decision_traces import record_trace
 from app.services.evidence_links import document_reference
+from app.services.knowledge_bases import UnknownKnowledgeBaseVersion, load_knowledge_base
 from app.services.passage_matching import MATCHER_VERSION, PassageMatch, find_passage_matches
 
 PROMPT_ID = "rule:evidence-answer-proposal"
@@ -56,7 +55,6 @@ PROMPT_VERSION = "0.1"
 # One core term alone scores 0.55 in HU-12, so 0.65 asks for a core term and one more signal.
 MIN_PROPOSAL_CONFIDENCE = 0.65
 
-_DEFAULT_KB_PATH = Path(__file__).resolve().parents[1] / "agent" / "data" / "kb_demo.yaml"
 _STATE_BY_ACTION = {"confirm": "confirmed", "correct": "corrected", "reject": "rejected"}
 
 
@@ -108,13 +106,13 @@ def _lock_open_assessment(db: Session, organization_id: UUID, assessment_id: UUI
 
 
 def _knowledge_base(assessment: Assessment) -> KnowledgeBase:
+    """The questions of the version the assessment was started with (AGRC-172)."""
     try:
-        knowledge_base = load_kb(get_settings().agrc_kb_path or _DEFAULT_KB_PATH)
+        return load_knowledge_base(assessment.kb_version, get_settings().agrc_kb_path)
+    except UnknownKnowledgeBaseVersion as exc:
+        raise ProposalConflictError("The assessment's knowledge-base version is not configured.") from exc
     except (OSError, ValueError) as exc:
         raise KnowledgeBaseUnavailableError("The assessment knowledge base is unavailable.") from exc
-    if knowledge_base.kb_version != assessment.kb_version:
-        raise ProposalConflictError("The assessment's knowledge-base version is not configured.")
-    return knowledge_base
 
 
 def _controls_reached_by_interviews(

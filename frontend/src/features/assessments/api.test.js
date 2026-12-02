@@ -9,6 +9,7 @@ import {
   listAssessmentEvidence,
   listAssessments,
   listEvidenceLinks,
+  listKnowledgeBases,
   unlinkEvidence,
 } from "./api.js";
 
@@ -31,7 +32,7 @@ describe("assessments api", () => {
       expect.objectContaining({
         credentials: "omit",
         headers: expect.any(Headers),
-      })
+      }),
     );
     const [, options] = fetch.mock.calls[0];
     expect(options.headers.get("Authorization")).toBe("Bearer test-token");
@@ -51,14 +52,14 @@ describe("assessments api", () => {
     expect(error.message).toBe("Unauthorized");
   });
 
-  it("creates an assessment with a POST that sends only the title", async () => {
+  it("creates an assessment with a POST that sends only the title when no version is chosen", async () => {
     fetch.mockResolvedValueOnce({
       status: 201,
       ok: true,
       json: async () => ({ id: "assess-2", title: "Q4 review" }),
     });
 
-    const result = await createAssessment("org 1", "Q4 review", "test-token");
+    const result = await createAssessment("org 1", "Q4 review", undefined, "test-token");
 
     expect(result).toEqual({ id: "assess-2", title: "Q4 review" });
     const [url, options] = fetch.mock.calls[0];
@@ -67,6 +68,27 @@ describe("assessments api", () => {
     expect(JSON.parse(options.body)).toEqual({ title: "Q4 review" });
     expect(options.headers.get("Authorization")).toBe("Bearer test-token");
     expect(options.headers.get("Content-Type")).toBe("application/json");
+  });
+
+  it("creates an assessment with the chosen knowledge-base version", async () => {
+    fetch.mockResolvedValueOnce({ status: 201, ok: true, json: async () => ({ id: "assess-3" }) });
+
+    await createAssessment("org-1", "MVP review", "csf-0.3", "test-token");
+
+    const [, options] = fetch.mock.calls[0];
+    expect(JSON.parse(options.body)).toEqual({ title: "MVP review", kb_version: "csf-0.3" });
+  });
+
+  it("lists the knowledge bases a new assessment can use", async () => {
+    const options = [{ kb_version: "demo-0.2", is_default: true }];
+    fetch.mockResolvedValueOnce({ status: 200, ok: true, json: async () => options });
+
+    const result = await listKnowledgeBases("test-token");
+
+    expect(result).toEqual(options);
+    const [url, request] = fetch.mock.calls[0];
+    expect(url).toBe("/api/v1/reference-data/knowledge-bases");
+    expect(request.headers.get("Authorization")).toBe("Bearer test-token");
   });
 
   it("reads the scope of one assessment", async () => {

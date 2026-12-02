@@ -15,6 +15,7 @@ TABLES_WITHOUT_ORGANIZATION_ID = {
     "organization_sizes",
     "frameworks",
     "framework_versions",
+    "framework_elements",
     "kb_versions",
     "interview_blocks",
     "assessment_modules",
