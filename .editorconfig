@@ -1,0 +1,14 @@
+root = true
+
+[*.{js,jsx,mjs,css,json,html,py,md,yml,yaml,toml,sql,sh,ps1,conf}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.{js,jsx,mjs,css,json,html,yml,yaml}]
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_style = space
+indent_size = 4
