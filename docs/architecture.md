@@ -253,7 +253,8 @@ These are the places to touch:
    an entry still works in the interview and the report, but it gets no proposed passages, its gaps
    are listed as unclassified, and it gets no recommendation. Tests require an entry for every
    control in a KB scope, except the controls listed in `CONTROLS_AWAITING_TERMS` and
-   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`; today these are the 19 controls csf-0.3 adds.
+   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`. Today every csf-0.3 control has terms, and
+   `CONTROLS_AWAITING_RULES` holds the 19 controls csf-0.3 adds.
 5. **A framework other than NIST CSF 2.0.** `start_assessment` in `services/assessments.py` stores
    `framework_code="NIST-CSF"` and `framework_version="2.0"` for every assessment, and the report
    model has `"NIST CSF 2.0"` as the framework name. Both have to change, together with the

@@ -83,14 +83,17 @@ Conclusions:
 
 Documents reach the interview in two steps: the passage matcher (HU-12) finds the passages about each control, and HU-13 turns a match with confidence 0.65 or more into a proposal the representative confirms, corrects or rejects. Neither step uses the language model, so this part is measured with a labelled set and tests, not the benchmark.
 
-**Matcher.** [`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml) has 35 Spanish policy passages: 18 about PR.AA-01, PR.AA-03 or PR.AA-05, and 17 that must match nothing, including traps such as "permisos de vacaciones", "retiro de cesantías", "retiro de personal" for severance, "recertificación de competencias" and equipment "dado de baja".
+**Matcher.** [`backend/evals/passage_cases_es.yaml`](../../backend/evals/passage_cases_es.yaml) had 35 Spanish policy passages when `lexical-0.2` was measured: 18 about PR.AA-01, PR.AA-03 or PR.AA-05, and 17 that must match nothing, including traps such as "permisos de vacaciones", "retiro de cesantías", "retiro de personal" for severance, "recertificación de competencias" and equipment "dado de baja".
 
 | Matcher | Relevant passages found | Wrong matches |
 | --- | --- | --- |
 | `lexical-0.1` | 9 / 18 | 2 / 17 |
 | `lexical-0.2` (#112) | 17 / 18 | 0 / 17 |
+| `lexical-0.3`, csf-0.3 terms | 53 / 54 | 0 / 24 |
 
 `lexical-0.2` allows a plural on every word of a term (Spanish pluralises the whole phrase: "deshabilitar las cuentas") and adds the missing Spanish phrasings. Details and the ambiguous words are in [`design/hu12-passage-matching.md`](../design/hu12-passage-matching.md). The one miss describes MFA without naming it ("un código que llega a su celular").
+
+`lexical-0.3` adds terms for the 19 subcategories csf-0.3 adds. The set grows to 78 passages: 36 about the new controls, and 8 more that must match nothing ("escalada de privilegios", "el respaldo de la gerencia", a URL with "https", a phishing drill). One former trap, "Las copias de seguridad se revisan cada mes", is now a PR.DS-11 passage. Each passage is matched against all 22 controls of csf-0.3 and must match exactly its expected controls, so a term that also catches another control is noticed. The demo results are unchanged: 17 of 18 found, none of the old traps matched.
 
 **Proposals and interview** (`backend/tests/test_spanish_documents.py`, PostgreSQL):
 

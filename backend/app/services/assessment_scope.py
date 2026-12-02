@@ -85,14 +85,15 @@ _CSF_0_3_NEW_CONTROLS = frozenset(KB_SCOPES["csf-0.3"]) - frozenset(KB_SCOPES["d
 # In-scope controls that a per-control table does not cover yet. The tests that check those tables
 # against KB_SCOPES accept these codes as missing and fail when a code is both covered and listed
 # here, so each list can only shrink. Until then a control works in the interview and the report,
-# but its gaps are unclassified and get no recommendation, and documents get no proposed passages
+# but its gaps are unclassified and get no recommendation, or documents get no proposed passages
 # for it (docs/architecture.md, section 7).
 #
 # Risk priority (CONTROL_RULES) and remediation (REMEDIATION_TEMPLATES): AGRC-202, after Aligo
 # confirms the classification rules (decisions form, Q3).
 CONTROLS_AWAITING_RULES = _CSF_0_3_NEW_CONTROLS
-# Passage-matching terms (CONTROL_TERMS, HU-12): the follow-up of AGRC-172.
-CONTROLS_AWAITING_TERMS = _CSF_0_3_NEW_CONTROLS
+# Passage-matching terms (CONTROL_TERMS, HU-12): every control of csf-0.3 has them since matcher
+# lexical-0.3. A knowledge base that adds controls lists them here until their terms are written.
+CONTROLS_AWAITING_TERMS: frozenset[str] = frozenset()
 
 
 def controls_for_kb_version(kb_version: str) -> list[tuple[str, str]]:

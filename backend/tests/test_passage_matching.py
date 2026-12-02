@@ -3,10 +3,12 @@
 import tempfile
 from pathlib import Path
 
+import pytest
 from reportlab.pdfgen import canvas
 
 from app.api.v1.endpoints.evidence import extract_text
 from app.services.assessment_scope import CONTROLS_AWAITING_TERMS, KB_SCOPES
+from app.services.knowledge_bases import load_knowledge_base
 from app.services.passage_matching import (
     CONTROL_TERMS,
     EXCERPT_MAX_CHARS,
@@ -113,7 +115,8 @@ def test_the_same_text_always_gives_the_same_matches():
 
 
 def test_controls_without_terms_are_skipped():
-    assert match_text("MFA is required for every login.", ["DE.CM-01"]) == []
+    # No knowledge base has GV.OC-01 in scope, so it has no terms.
+    assert match_text("MFA is required for every login.", ["GV.OC-01"]) == []
 
 
 def test_at_most_a_few_passages_per_control():
@@ -218,3 +221,120 @@ def test_pdf_extraction_keeps_pages_apart():
 
     assert text.split("\f") == ["Cover page", "MFA is required for all administrator accounts."]
     assert matches_for(text, "PR.AA-03")[0].passage.page == 2
+
+
+# --- The controls csf-0.3 adds (lexical-0.3) -------------------------------------------------
+
+CSF_0_3_CONTROLS = list(KB_SCOPES["csf-0.3"])
+NEW_CONTROLS = sorted(set(KB_SCOPES["csf-0.3"]) - set(KB_SCOPES["demo-0.2"]))
+
+# One English passage per new control, with every control it must match among all of csf-0.3.
+# The Spanish passages are in evals/passage_cases_es.yaml (tests/test_spanish_documents.py).
+ENGLISH_PASSAGES = {
+    "ID.AM-01": ("IT keeps a hardware inventory of every laptop and server, with its owner and serial number.", []),
+    "ID.AM-02": ("The software inventory lists every SaaS subscription with its owner and license.", []),
+    "ID.AM-05": ("The business impact analysis gives each system a criticality rating.", []),
+    "ID.AM-07": ("The data inventory records where customer data is stored and who the data owner is.", []),
+    "PR.AA-02": ("Shared accounts are not allowed: every person signs in with an individual account.", []),
+    "PR.DS-01": (
+        "Laptops use full disk encryption with BitLocker, so data cannot be read if a device is lost or stolen.",
+        [],
+    ),
+    "PR.DS-02": ("Email with external parties is sent over enforced TLS.", []),
+    "PR.DS-11": ("Backups run daily and one immutable copy is kept offline.", []),
+    "DE.CM-01": ("Intrusion detection alerts from the firewall are reviewed every morning.", []),
+    "DE.CM-03": ("The unified audit log is turned on and risky sign-ins raise an alert.", []),
+    "DE.CM-09": ("Every computer runs endpoint protection with EDR, and its alerts are triaged the same day.", []),
+    "GV.PO-01": (
+        "The information security policy is approved by senior management and every employee must "
+        "acknowledge the policy.",
+        [],
+    ),
+    "GV.PO-02": ("This policy will be reviewed at least once a year and after new regulations.", []),
+    "RS.MA-02": ("Staff report security incidents to the service desk, which records each incident ticket.", []),
+    "RS.MA-03": ("The incident severity matrix sets critical, high, medium and low priorities.", []),
+    "RS.MA-04": ("The escalation matrix says which incidents are escalated to management within two hours.", []),
+    "RS.MA-05": ("The incident manager applies the recovery criteria before moving from containment to recovery.", []),
+    "RC.RP-02": ("The disaster recovery plan sets the recovery priorities and the RTO of each critical system.", []),
+    "RC.RP-05": ("Restored systems are scanned for malware before the return to normal operation is confirmed.", []),
+}
+
+# English text that uses a word of a new control in another sense, and must match nothing.
+ENGLISH_TRAPS = [
+    "Penetration tests look for privilege escalation paths.",
+    "The holiday form is at https://intranet.example.com/holidays.",
+    "Do not forward company email to a personal account.",
+    "High severity vulnerabilities are fixed within thirty days.",
+    "All staff take phishing awareness training every year.",
+    "The project has the backing of the board.",
+    "Remote staff connect through the VPN.",
+    "The supplier list is reviewed and updated every year.",
+]
+
+
+def matched_codes(text):
+    return sorted({match.control_code for match in match_text(text, CSF_0_3_CONTROLS)})
+
+
+def test_every_new_control_has_an_english_passage():
+    assert sorted(ENGLISH_PASSAGES) == NEW_CONTROLS
+
+
+@pytest.mark.parametrize("code", sorted(ENGLISH_PASSAGES))
+def test_an_english_passage_matches_exactly_its_control(code):
+    text, also = ENGLISH_PASSAGES[code]
+
+    assert matched_codes(text) == sorted([code, *also])
+
+
+@pytest.mark.parametrize("text", ENGLISH_TRAPS)
+def test_a_word_used_in_another_sense_matches_nothing(text):
+    assert matched_codes(text) == []
+
+
+def test_an_mfa_sign_in_is_not_taken_as_sign_in_monitoring():
+    # "Sign-in" and "Microsoft 365" are only supporting terms of DE.CM-03: an MFA policy names them.
+    assert matched_codes("Every sign-in to Microsoft 365 requires MFA.") == ["PR.AA-03"]
+    assert matched_codes("Inicio de sesión en el directorio activo con doble factor.") == ["PR.AA-03"]
+
+
+def test_round_the_clock_monitoring_matches_the_three_monitoring_controls():
+    # Question LOG-02 maps to DE.CM-01, DE.CM-03 and DE.CM-09.
+    text = "A security operations center handles the alerts 24/7, weekends included."
+
+    assert matched_codes(text) == ["DE.CM-01", "DE.CM-03", "DE.CM-09"]
+
+
+def test_a_generic_asset_inventory_matches_hardware_and_software():
+    # Question AST-03 maps to ID.AM-01 and ID.AM-02.
+    assert matched_codes("The asset inventory is updated every month.") == ["ID.AM-01", "ID.AM-02"]
+    assert matched_codes("Servers and applications are recorded in the CMDB.") == ["ID.AM-01", "ID.AM-02"]
+
+
+def test_a_restored_system_checked_for_malware_is_not_endpoint_protection():
+    text = "Antes del retorno a la operación normal se verifica que el sistema restaurado esté libre de software malicioso."
+
+    [match] = match_text(text, CSF_0_3_CONTROLS)
+
+    assert match.control_code == "RC.RP-05"
+    assert match.matched_terms == ("sistema restaurado", "retorno a la operacion normal", "software malicioso")
+    assert match.confidence == 0.75
+
+
+def test_the_evidence_examples_of_each_question_find_its_controls():
+    """The terms recognise the evidence the knowledge base itself asks for.
+
+    Every question that maps to a new control has an evidence example that matches one of the
+    question's controls, and every new control is matched by an example of one of its questions.
+    """
+    reached = set()
+    for question in load_knowledge_base("csf-0.3").questions:
+        codes = {mapping.node_code for mapping in question.mappings}
+        found = set()
+        for example in question.evidence_examples:
+            found |= set(matched_codes(example)) & codes
+        if codes & set(NEW_CONTROLS):
+            assert found, question.code
+        reached |= found
+
+    assert set(NEW_CONTROLS) <= reached
