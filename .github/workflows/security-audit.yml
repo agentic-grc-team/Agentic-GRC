@@ -1,0 +1,62 @@
+name: Dependency security audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+  pull_request:
+    paths:
+      - "frontend/package*.json"
+      - "backend/requirements.txt"
+      - ".github/workflows/security-audit.yml"
+  push:
+    branches: [main]
+    paths:
+      - "frontend/package*.json"
+      - "backend/requirements.txt"
+      - ".github/workflows/security-audit.yml"
+
+permissions:
+  contents: read
+
+# Separate checks: visible failures, but no changes to the existing required check names.
+jobs:
+  frontend-audit:
+    name: Frontend dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Audit production dependencies
+        run: npm audit --package-lock-only --omit=dev
+      - name: Audit all dependencies, including development tooling
+        if: always()
+        run: npm audit --package-lock-only
+
+  backend-audit:
+    name: Backend dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install audit tool
+        run: python -m pip install pip-audit==2.10.1
+      - name: Audit resolved backend requirements
+        run: python -m pip_audit --strict -r requirements.txt
