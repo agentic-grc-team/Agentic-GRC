@@ -31,6 +31,7 @@ from app.schemas.agent_results import AgentControlResult
 from app.schemas.decision_trace import DecisionTrace, TraceSource
 from app.schemas.interviews import InterviewTurnRead
 from app.services.agent_results import save_agent_result
+from app.services.answer_proposals import hold_document_answers
 from app.services.assessment_status import accepts_interviews
 from app.services.decision_traces import record_interview_trace
 from app.services.knowledge_bases import UnknownKnowledgeBaseVersion, load_knowledge_base
@@ -87,6 +88,13 @@ def _run_interview_graph(
     # Hold the domain session row while invoking the graph. This serializes distinct
     # answer requests for one thread across API workers and protects checkpoint order.
     with db.begin():
+        # Before the session row: hold the accepted document answers for the whole turn, so a
+        # proposal cannot be accepted between loading them and asking the next question (AGRC-227).
+        session_assessment_id = db.scalar(
+            select(AssessmentSession.assessment_id).where(AssessmentSession.id == session_id)
+        )
+        if session_assessment_id is not None:
+            hold_document_answers(db, session_assessment_id, exclusive=False)
         interview_session = db.scalar(
             select(AssessmentSession)
             .where(
