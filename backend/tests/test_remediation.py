@@ -1,14 +1,13 @@
 """Remediation recommendations for gaps (HU-18, part 1). Pure unit tests, no database."""
 
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
-from app.agent.knowledge import load_kb
 from app.schemas.decision_trace import TraceSource
-from app.services.assessment_scope import KB_SCOPES
+from app.services.assessment_scope import CONTROLS_AWAITING_RULES, KB_SCOPES
+from app.services.knowledge_bases import load_knowledge_base
 from app.services.remediation import (
     DEPENDENCIES,
     REMEDIATION_TEMPLATES,
@@ -22,8 +21,6 @@ from app.services.remediation import (
 )
 from app.services.risk_classification import GapClassification, classify_gap
 
-KB_PATH = Path(__file__).resolve().parents[1] / "app" / "agent" / "data" / "kb_demo.yaml"
-
 
 def gap(code, status="not_implemented"):
     return classify_gap(code, status)
@@ -32,10 +29,12 @@ def gap(code, status="not_implemented"):
 # --- The templates themselves ---------------------------------------------------------------
 
 
-def test_every_control_in_the_kb_scope_has_a_template():
+def test_every_control_in_the_kb_scope_has_a_template_or_is_awaiting_one():
     in_scope = {code for codes in KB_SCOPES.values() for code in codes}
 
-    assert set(REMEDIATION_TEMPLATES) == in_scope
+    assert set(REMEDIATION_TEMPLATES) | CONTROLS_AWAITING_RULES == in_scope
+    # A control that gets a template must leave the awaiting list (AGRC-202).
+    assert not set(REMEDIATION_TEMPLATES) & CONTROLS_AWAITING_RULES
 
 
 def test_every_template_uses_aligo_values_and_has_both_sets_of_steps():
@@ -58,14 +57,17 @@ def test_every_template_uses_aligo_values_and_has_both_sets_of_steps():
 
 
 def test_each_template_answers_the_kb_question_mapped_to_its_control():
-    kb = load_kb(KB_PATH)
-    questions = {question.code: question for question in kb.questions}
-
-    for code, template in REMEDIATION_TEMPLATES.items():
-        question = questions[template.question_code]
-        assert code in [mapping.node_code for mapping in question.mappings], code
-        # The proof that closes the gap is the evidence the interview asks for.
-        assert list(template.evidence_to_close) == question.evidence_examples, code
+    # In every knowledge-base version that has the control in scope, so the question a
+    # recommendation cites exists in the assessment's own question set (AGRC-172).
+    for kb_version, scope in KB_SCOPES.items():
+        questions = {question.code: question for question in load_knowledge_base(kb_version).questions}
+        for code, template in REMEDIATION_TEMPLATES.items():
+            if code not in scope:
+                continue
+            question = questions[template.question_code]
+            assert code in [mapping.node_code for mapping in question.mappings], (kb_version, code)
+            # The proof that closes the gap is the evidence the interview asks for.
+            assert list(template.evidence_to_close) == question.evidence_examples, (kb_version, code)
 
 
 # --- recommend_remediation ------------------------------------------------------------------

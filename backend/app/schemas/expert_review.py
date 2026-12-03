@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.contradictions import ControlConsistency
 from app.schemas.evidence import EvidenceFileRead
 
 
@@ -23,6 +24,7 @@ class ReviewItem(BaseModel):
     control_title: str
     control_status: str
     maturity_current: int | None = None
+    maturity_target: int | None = None
     confidence: float | None = None
     explanation: str
     evidence_summary: str
@@ -45,6 +47,8 @@ class ReviewEvidence(BaseModel):
     sources: list[ReviewEvidenceSource] = Field(default_factory=list)
     linked_documents: list[EvidenceFileRead] = Field(default_factory=list)
     skipped_source_count: int = 0
+    # HU-14: whether the sources of this control agree. A flag to review; it never changes the result.
+    consistency: ControlConsistency | None = None
 
 
 class ModifiedResult(BaseModel):
@@ -52,6 +56,10 @@ class ModifiedResult(BaseModel):
     explanation: str
     justification: str | None = None
     not_assessed_reason: str | None = None
+    # AGRC-192: the consultant's maturity on Aligo's 1-5 scale. Left out: keep the reviewed version's
+    # level. null: clear it, so the provisional rule (rule:maturity-0.1) or the default target applies.
+    maturity_current: int | None = Field(default=None, ge=1, le=5)
+    maturity_target: int | None = Field(default=None, ge=1, le=5)
 
     @field_validator(
         "explanation",
@@ -86,6 +94,13 @@ class ModifiedResult(BaseModel):
         ):
             raise ValueError(
                 "A reason is required for not_assessed."
+            )
+
+        if self.control_status == "not_applicable" and (
+            self.maturity_current is not None or self.maturity_target is not None
+        ):
+            raise ValueError(
+                "A not_applicable result has no maturity."
             )
 
         return self

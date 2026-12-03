@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import ReadRecovery from "../../components/ReadRecovery.jsx";
+
 import { listAssessments } from "../assessments/api.js";
 import { acceptsInterviews, assessmentStatusLabel } from "../assessments/statusLabels.js";
 import { listOrganizations } from "../organizations/api.js";
@@ -9,6 +11,13 @@ import InterviewConversation from "./InterviewConversation.jsx";
 import { preloadInterviewAvatar } from "./InterviewAvatar.jsx";
 import { describeInterviewError } from "./errors.js";
 import "./InterviewWorkspace.css";
+
+function describeReadError(error) {
+  if ([502, 503, 504].includes(error?.status)) {
+    return "The server is temporarily unavailable. Please try again.";
+  }
+  return describeInterviewError(error);
+}
 
 export default function InterviewWorkspace({
   accessToken,
@@ -34,6 +43,10 @@ export default function InterviewWorkspace({
   const [isStarting, setIsStarting] = useState(false);
   const [proposalReviewState, setProposalReviewState] = useState(null);
   const [error, setError] = useState("");
+  const [organizationsError, setOrganizationsError] = useState("");
+  const [assessmentsError, setAssessmentsError] = useState("");
+  const [organizationsReload, setOrganizationsReload] = useState(0);
+  const [assessmentsReload, setAssessmentsReload] = useState(0);
 
   useEffect(() => {
     accessTokenRef.current = accessToken;
@@ -46,6 +59,7 @@ export default function InterviewWorkspace({
   useEffect(() => {
     let active = true;
     setOrganizationsLoaded(false);
+    setOrganizationsError("");
     setError("");
     listOrganizations(accessTokenRef.current, { activeMembershipsOnly: true })
       .then((items) => {
@@ -64,7 +78,7 @@ export default function InterviewWorkspace({
       .catch((caught) => {
         if (active) {
           setOrganizations([]);
-          setError(describeInterviewError(caught));
+          setOrganizationsError(describeReadError(caught));
         }
       })
       .finally(() => {
@@ -75,13 +89,14 @@ export default function InterviewWorkspace({
     return () => {
       active = false;
     };
-  }, [sessionId]);
+  }, [sessionId, organizationsReload]);
 
   useEffect(() => {
     if (organizationsLoaded) onOrganizationChange?.(organizationId);
   }, [organizationId, organizationsLoaded, onOrganizationChange]);
 
   useEffect(() => {
+    setAssessmentsError("");
     if (!organizationId) {
       setAssessments([]);
       setAssessmentsLoaded(false);
@@ -107,7 +122,7 @@ export default function InterviewWorkspace({
         if (active) {
           setAssessments([]);
           setAssessmentId("");
-          setError(describeInterviewError(caught));
+          setAssessmentsError(describeReadError(caught));
         }
       })
       .finally(() => {
@@ -118,7 +133,7 @@ export default function InterviewWorkspace({
     return () => {
       active = false;
     };
-  }, [organizationId, sessionId]);
+  }, [organizationId, sessionId, assessmentsReload]);
 
   useEffect(() => {
     startSeqRef.current += 1;
@@ -144,6 +159,8 @@ export default function InterviewWorkspace({
         Boolean(proposalReviewState?.key === selectionKey && !proposalReviewState.blocking)));
   const canOpen =
     !isStarting &&
+    !organizationsError &&
+    !assessmentsError &&
     Boolean(
       selectedAssessment &&
       selectedSession &&
@@ -264,6 +281,20 @@ export default function InterviewWorkspace({
         are saved as you go, and you can come back to continue where you left off.
       </p>
 
+      {organizationsError && (
+        <ReadRecovery
+          message={organizationsError}
+          label="Retry loading organizations"
+          onRetry={() => setOrganizationsReload((count) => count + 1)}
+        />
+      )}
+      {!organizationsError && assessmentsError && (
+        <ReadRecovery
+          message={assessmentsError}
+          label="Retry loading assessments"
+          onRetry={() => setAssessmentsReload((count) => count + 1)}
+        />
+      )}
       {error && (
         <p className="inline-error" role="alert">
           {error}
@@ -294,7 +325,7 @@ export default function InterviewWorkspace({
           <select
             value={organizationId}
             onChange={changeOrganization}
-            disabled={!organizationsLoaded}
+            disabled={!organizationsLoaded || Boolean(organizationsError)}
           >
             <option value="">Select an organization</option>
             {organizations.map((item) => (
@@ -309,7 +340,7 @@ export default function InterviewWorkspace({
           <select
             value={assessmentId}
             onChange={changeAssessment}
-            disabled={!organizationId || !assessmentsLoaded}
+            disabled={!organizationId || !assessmentsLoaded || Boolean(organizationsError)}
           >
             <option value="">Select an assessment</option>
             {assessments.map((item) => (
@@ -334,6 +365,7 @@ export default function InterviewWorkspace({
           key={selectionKey}
           organizationId={organizationId}
           assessmentId={assessmentId}
+          sessionId={sessionId}
           accessToken={accessToken}
           onBlockingChange={(blocking) => {
             setProposalReviewState({ key: selectionKey, blocking });
@@ -345,12 +377,17 @@ export default function InterviewWorkspace({
         <p className="interview-hint">Interview status: {interviewStatus}</p>
       )}
 
-      {organizationsLoaded && !error && organizations.length === 0 && (
+      {organizationsLoaded && !organizationsError && !error && organizations.length === 0 && (
         <p className="interview-hint">You are not a member of any organization yet.</p>
       )}
-      {organizationId && assessmentsLoaded && !error && assessments.length === 0 && (
-        <p className="interview-hint">This organization has no assessments yet.</p>
-      )}
+      {organizationId &&
+        assessmentsLoaded &&
+        !organizationsError &&
+        !assessmentsError &&
+        !error &&
+        assessments.length === 0 && (
+          <p className="interview-hint">This organization has no assessments yet.</p>
+        )}
       {selectedAssessment && !acceptsInterviews(selectedAssessment) && (
         <p className="interview-hint">
           {selectedAssessment.status === "completed"

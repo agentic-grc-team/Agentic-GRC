@@ -5,7 +5,10 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).r
 export class ApiError extends Error {
   constructor(status, body) {
     const detailMessage = typeof body?.detail === "string" ? body.detail : body?.detail?.message;
-    super(typeof detailMessage === "string" ? detailMessage : `Request failed (${status}).`);
+    const fallback = [502, 503, 504].includes(status)
+      ? "The server is temporarily unavailable. Please try again."
+      : `Request failed (${status}).`;
+    super(typeof detailMessage === "string" && detailMessage.trim() ? detailMessage : fallback);
     this.name = "ApiError";
     this.status = status;
     this.body = body;
@@ -103,7 +106,7 @@ async function sendRequest(path, accessToken, options) {
       credentials: "omit",
     });
   } catch {
-    throw new Error("Could not reach the API. Check that the backend is running.");
+    throw new Error("Could not connect to the server. Check your connection and try again.");
   }
 
   if (response.status === 204) {
@@ -117,6 +120,6 @@ async function sendRequest(path, accessToken, options) {
   return body;
 }
 
-export async function checkApiHealth() {
-  return apiRequest("/health");
+export async function checkApiHealth(options = {}) {
+  return apiRequest("/health", options);
 }

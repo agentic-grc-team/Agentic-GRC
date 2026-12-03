@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 
 from app.schemas.report import (
     COMPLIANCE_PARTIAL_WEIGHT,
+    PENDING_REASON_LABELS,
+    STATUS_LABELS,
     ComplianceSummary,
     Exclusion,
     FinalResult,
@@ -23,9 +25,8 @@ from app.schemas.report import (
     ReportSummary,
     ReportView,
     ScopeItem,
-    STATUS_LABELS,
-    PENDING_REASON_LABELS,
 )
+from app.services.maturity import assess_maturity
 
 
 def _utc(ts: datetime) -> datetime:
@@ -121,6 +122,8 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                         evidence=highest.evidence,
                         linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
                         evidence_pending=highest.evidence_pending,
+                        maturity_current=highest.maturity_current,
+                        maturity_target=highest.maturity_target,
                     )
                 )
         elif highest.author_actor == "agent":
@@ -162,6 +165,8 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                             evidence=highest.evidence,
                             linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
                             evidence_pending=highest.evidence_pending,
+                            maturity_current=highest.maturity_current,
+                            maturity_target=highest.maturity_target,
                         )
                     )
             elif highest.review.outcome == "rejected":
@@ -226,4 +231,5 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
         exclusions=exclusions,
         summary=summary,
         tenant_evidence=data.tenant_evidence,
+        maturity=assess_maturity(scope, results, exclusions, pending, data.maturity_evidence),
     )

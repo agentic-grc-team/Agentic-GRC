@@ -185,6 +185,23 @@ def test_start_assessment_adds_the_kb_controls_in_scope(db):
     assert all(c.added_by_user_id == user.id for c in controls)
 
 
+def test_start_assessment_with_csf_0_3_adds_the_22_mvp_controls_with_their_official_titles(db):
+    organization = make_organization(db)
+    user = make_user(db)
+
+    assessment = start_assessment(
+        db, organization.id, user.id, AssessmentCreate(title="MVP scope", kb_version="csf-0.3")
+    )
+
+    controls = list_in_scope_controls(db, organization.id, assessment.id)
+    assert assessment.kb_version == "csf-0.3"
+    assert len(controls) == 22
+    assert [(c.control_code, c.control_title) for c in controls] == sorted(
+        assessment_scope.controls_for_kb_version("csf-0.3")
+    )
+    assert all(c.control_title == assessment_scope.CSF_SUBCATEGORY_TITLES[c.control_code] for c in controls)
+
+
 def test_start_assessment_saves_nothing_when_a_control_cannot_be_added(db, monkeypatch):
     organization = make_organization(db)
     user = make_user(db)

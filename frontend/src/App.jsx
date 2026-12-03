@@ -9,6 +9,7 @@ import { getOrganization } from "./features/organizations/api.js";
 import ExpertReviewWorkspace from "./features/expertReviews/ExpertReviewWorkspace.jsx";
 import InterviewWorkspace from "./features/interviews/InterviewWorkspace.jsx";
 import ReportWorkspace from "./features/reports/ReportWorkspace.jsx";
+import ReportVerification from "./features/reports/ReportVerification.jsx";
 import AssessmentWorkspace from "./features/assessments/AssessmentWorkspace.jsx";
 import { currentAppPath, toBrowserPath } from "./basePath.js";
 
@@ -211,6 +212,7 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
 function App() {
   const { user, isLoading, authError, signIn, signOut, isSupabaseConfigured } = useAuth();
   const [apiStatus, setApiStatus] = useState("checking");
+  const [healthRetry, setHealthRetry] = useState(0);
   const [currentView, setCurrentView] = useState("organizations");
   const [pathname, setPathname] = useState(currentAppPath);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
@@ -223,6 +225,16 @@ function App() {
   const organization =
     organizationContext?.id === headerOrganizationId ? organizationContext.data : null;
   const isRepresentative = !user?.is_platform_admin && organization?.role === "representative";
+  const isAdministrator = Boolean(
+    user && (user.is_platform_admin || organization?.role === "administrator"),
+  );
+  const roleClass = isAdministrator
+    ? "role-administrator"
+    : isRepresentative
+      ? "role-representative"
+      : user && organization?.role === "consultant"
+        ? "role-consultant"
+        : "";
   const isRoleLoading = Boolean(
     headerOrganizationId &&
     organizationContext?.id !== headerOrganizationId &&
@@ -270,19 +282,59 @@ function App() {
     }
   }
 
-  async function refreshApiStatus() {
+  function refreshApiStatus() {
     setApiStatus("checking");
-    try {
-      await checkApiHealth();
-      setApiStatus("online");
-    } catch {
-      setApiStatus("offline");
-    }
+    setHealthRetry((count) => count + 1);
   }
 
   useEffect(() => {
-    void refreshApiStatus();
-  }, []);
+    let active = true;
+    let nextCheck;
+    let timeout;
+    let controller;
+    let generation = 0;
+
+    async function check() {
+      if (document.hidden) return;
+      const checkGeneration = generation;
+      controller = new AbortController();
+      const currentController = controller;
+      const timeoutId = setTimeout(() => currentController.abort(), 5000);
+      timeout = timeoutId;
+      try {
+        await checkApiHealth({ signal: currentController.signal });
+        if (active && !document.hidden && checkGeneration === generation) setApiStatus("online");
+      } catch {
+        if (active && !document.hidden && checkGeneration === generation) setApiStatus("offline");
+      } finally {
+        clearTimeout(timeoutId);
+        if (active && !document.hidden && checkGeneration === generation)
+          nextCheck = setTimeout(check, 15000);
+      }
+    }
+
+    function onVisibilityChange() {
+      generation += 1;
+      if (document.hidden) {
+        clearTimeout(nextCheck);
+        clearTimeout(timeout);
+        controller?.abort();
+      } else {
+        clearTimeout(nextCheck);
+        void check();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    void check();
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      clearTimeout(nextCheck);
+      clearTimeout(timeout);
+      controller?.abort();
+    };
+  }, [healthRetry]);
 
   useEffect(() => {
     if (currentAppPath() === "/auth/callback" && !isLoading && user) {
@@ -303,6 +355,11 @@ function App() {
     signOut();
   }
 
+  const verificationMatch = currentAppPath().match(/^\/verify-report\/([0-9a-f-]{36})$/i);
+  if (verificationMatch) {
+    return <ReportVerification reportId={verificationMatch[1]} />;
+  }
+
   if (currentAppPath() === "/invite/accept") {
     return <InvitationActivation />;
   }
@@ -318,7 +375,7 @@ function App() {
 
   return (
     <main
-      className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${isRepresentative ? "role-representative" : ""}`}
+      className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${roleClass}`}
     >
       <aside className="app-rail">
         <a className="brand-lockup" href={toBrowserPath("/")} aria-label="Agentic GRC home">

@@ -684,6 +684,30 @@ describe("InterviewWorkspace", () => {
     expect(await screen.findByText(/not a member of any organization/)).toBeInTheDocument();
   });
 
+  it("retries the organization list without opening an interview", async () => {
+    listOrganizations.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    const retry = await screen.findByRole("button", { name: "Retry loading organizations" });
+    expect(screen.getByRole("alert")).toHaveTextContent("temporarily unavailable");
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByLabelText("Organization")).toHaveValue("org-1"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(listOrganizations).toHaveBeenCalledTimes(2);
+    expect(openInterview).not.toHaveBeenCalled();
+    expect(submitInterviewTurn).not.toHaveBeenCalled();
+  });
+
+  it("retries the assessment list without opening an interview", async () => {
+    listAssessments.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry loading assessments" }));
+    expect(await screen.findByRole("option", { name: /NIST CSF baseline/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(listAssessments).toHaveBeenCalledTimes(2);
+    expect(openInterview).not.toHaveBeenCalled();
+    expect(submitInterviewTurn).not.toHaveBeenCalled();
+  });
+
   it("shows an error when organizations cannot be loaded", async () => {
     listOrganizations.mockRejectedValue(new ApiError(401, { detail: "Unauthorized" }));
     renderWorkspace();

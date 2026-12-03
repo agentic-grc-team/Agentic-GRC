@@ -1,11 +1,13 @@
-"""Controls in scope of a new assessment, per knowledge-base version (AGRC-73), and the
+"""Controls in scope of a new assessment, per knowledge-base version (AGRC-73, AGRC-172), and the
 NIST CSF 2.0 functions and categories used to group them (AGRC-63).
 
-Until the knowledge base is stored in the database (E0-03), the scope of an
-assessment is the set of NIST CSF 2.0 subcategories that the agent's knowledge
-base asks about. A test checks this list against the mappings in
-app/agent/data/kb_demo.yaml, so the two cannot drift apart.
+Until the knowledge base is stored in the database (E0-03), the scope of an assessment is the set
+of NIST CSF 2.0 subcategories that the questions of its knowledge-base version map to. A test checks
+each scope against the mappings in the version's question file (app/services/knowledge_bases.py),
+so the two cannot drift apart.
 """
+
+from app.services.framework_catalog import csf_subcategory_titles
 
 # Official NIST CSF 2.0 functions and categories (NIST CSWP 29, Appendix A), in framework order.
 CSF_FUNCTIONS = {
@@ -42,24 +44,55 @@ CSF_CATEGORIES = {
     "RC.CO": "Incident Recovery Communication",
 }
 
-# Official NIST CSF 2.0 subcategory wording (NIST CSWP 29). These titles end up in the report and the PDF.
-CSF_SUBCATEGORY_TITLES = {
-    "PR.AA-01": (
-        "Identities and credentials for authorized users, services, and hardware "
-        "are managed by the organization"
-    ),
-    "PR.AA-03": "Users, services, and hardware are authenticated",
-    "PR.AA-05": (
-        "Access permissions, entitlements, and authorizations are defined in a policy, "
-        "managed, enforced, and reviewed, and incorporate the principles of least "
-        "privilege and separation of duties"
+# Official NIST CSF 2.0 subcategory wording, read from the catalog file (AGRC-173), so the wording has
+# one source. These titles are stored with each assessment control and end up in the report and the PDF.
+CSF_SUBCATEGORY_TITLES = csf_subcategory_titles()
+
+# Knowledge-base version -> the subcategory codes its questions map to.
+# csf-0.3 is the 22-subcategory MVP scope the team proposes to Aligo (decisions form, Q1 and Q2),
+# in framework order.
+KB_SCOPES = {
+    "demo-0.2": ("PR.AA-01", "PR.AA-03", "PR.AA-05"),
+    "csf-0.3": (
+        "GV.PO-01",
+        "GV.PO-02",
+        "ID.AM-01",
+        "ID.AM-02",
+        "ID.AM-05",
+        "ID.AM-07",
+        "PR.AA-01",
+        "PR.AA-02",
+        "PR.AA-03",
+        "PR.AA-05",
+        "PR.DS-01",
+        "PR.DS-02",
+        "PR.DS-11",
+        "DE.CM-01",
+        "DE.CM-03",
+        "DE.CM-09",
+        "RS.MA-02",
+        "RS.MA-03",
+        "RS.MA-04",
+        "RS.MA-05",
+        "RC.RP-02",
+        "RC.RP-05",
     ),
 }
 
-# Knowledge-base version -> the subcategory codes its questions map to.
-KB_SCOPES = {
-    "demo-0.2": ("PR.AA-01", "PR.AA-03", "PR.AA-05"),
-}
+# Controls that csf-0.3 adds to the demo scope.
+_CSF_0_3_NEW_CONTROLS = frozenset(KB_SCOPES["csf-0.3"]) - frozenset(KB_SCOPES["demo-0.2"])
+
+# In-scope controls that a per-control table does not cover yet. The tests that check those tables
+# against KB_SCOPES accept these codes as missing and fail when a code is both covered and listed
+# here, so each list can only shrink. Until then a control works in the interview and the report,
+# but its gaps are unclassified and get no recommendation, and documents get no proposed passages
+# for it (docs/architecture.md, section 7).
+#
+# Risk priority (CONTROL_RULES) and remediation (REMEDIATION_TEMPLATES): AGRC-202, after Aligo
+# confirms the classification rules (decisions form, Q3).
+CONTROLS_AWAITING_RULES = _CSF_0_3_NEW_CONTROLS
+# Passage-matching terms (CONTROL_TERMS, HU-12): the follow-up of AGRC-172.
+CONTROLS_AWAITING_TERMS = _CSF_0_3_NEW_CONTROLS
 
 
 def controls_for_kb_version(kb_version: str) -> list[tuple[str, str]]:

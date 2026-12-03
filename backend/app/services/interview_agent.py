@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -35,6 +34,7 @@ from app.services.agent_results import save_agent_result
 from app.services.answer_proposals import hold_document_answers
 from app.services.assessment_status import accepts_interviews
 from app.services.decision_traces import record_interview_trace
+from app.services.knowledge_bases import UnknownKnowledgeBaseVersion, load_knowledge_base
 from app.services.langgraph_checkpointer import (
     interview_thread_config,
     open_interview_checkpointer,
@@ -42,7 +42,6 @@ from app.services.langgraph_checkpointer import (
 from app.services.evidence_links import document_reference, resolve_requested_evidence_control
 
 _TURN_REF = re.compile(r"^turn:(\d+)$")
-_DEFAULT_KB_PATH = Path(__file__).resolve().parents[1] / "agent" / "data" / "kb_demo.yaml"
 
 
 @dataclass(frozen=True)
@@ -230,8 +229,6 @@ def _run_interview_graph(
 
 
 def _load_agent_context(db: Session, interview_session: AssessmentSession) -> _AgentContext:
-    from app.agent.knowledge import load_kb
-
     assessment = db.scalar(
         select(Assessment).where(
             Assessment.id == interview_session.assessment_id,
@@ -260,21 +257,19 @@ def _load_agent_context(db: Session, interview_session: AssessmentSession) -> _A
         )
 
     app_settings = get_settings()
-    kb_path = app_settings.agrc_kb_path or (
-        _DEFAULT_KB_PATH
-    )
+    # The questions of the version the assessment was started with (AGRC-172).
     try:
-        knowledge_base = load_kb(kb_path)
+        knowledge_base = load_knowledge_base(assessment.kb_version, app_settings.agrc_kb_path)
+    except UnknownKnowledgeBaseVersion as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The assessment knowledge-base version is not configured for the interview agent.",
+        ) from exc
     except (OSError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The assessment knowledge base is unavailable.",
         ) from exc
-    if knowledge_base.kb_version != assessment.kb_version:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="The assessment knowledge-base version is not configured for the interview agent.",
-        )
     if knowledge_base.language_code != "en":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

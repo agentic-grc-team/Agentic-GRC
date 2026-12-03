@@ -11,6 +11,34 @@ describe("apiRequest", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([502, 503, 504])("uses a readable fallback for HTTP %s", async (status) => {
+    fetch.mockResolvedValueOnce(reply(status));
+    await expect(apiRequest("/organizations")).rejects.toMatchObject({
+      status,
+      message: "The server is temporarily unavailable. Please try again.",
+      body: {},
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a specific server error and does not replay a failed write", async () => {
+    fetch.mockResolvedValueOnce(reply(503, { detail: "Email delivery is unavailable." }));
+    await expect(apiRequest("/organizations", { method: "POST" })).rejects.toMatchObject({
+      status: 503,
+      message: "Email delivery is unavailable.",
+      body: { detail: "Email delivery is unavailable." },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("describes a network failure without assuming a local backend", async () => {
+    fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(apiRequest("/organizations")).rejects.toThrow(
+      "Could not connect to the server. Check your connection and try again.",
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("sends the access token without including browser credentials", async () => {
     fetch.mockResolvedValueOnce({
       status: 200,

@@ -14,7 +14,7 @@ def apply(state: dict, update: dict) -> dict:
     for k, v in update.items():
         if k in ("turns", "traces"):  # append-only, like operator.add in InterviewState
             new[k] = state.get(k, []) + v
-        elif k == "results":
+        elif k in ("results", "answer_sources"):  # merged per question, like _merge in InterviewState
             new[k] = {**state.get(k, {}), **v}
         else:
             new[k] = v
