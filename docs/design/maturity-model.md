@@ -55,6 +55,16 @@ The gap is `max(target − current, 0)`, over subcategories that have a level.
 
 So missing information never looks like a low score. The model doesn't depend on the number of subcategories in scope: it works on whatever the assessment has. The csf-0.3 MVP has 22.
 
+## Setting levels in expert review
+
+When a consultant **modifies** a result in expert review, they can set the current and the target level (1–5) on the new consultant version. The `human_review` trace records both levels.
+
+- The editor starts from the reviewed version's levels and only sends the ones the consultant changes. A level the request leaves out keeps the reviewed version's value.
+- Choosing "Derive by rule" or "Default target" over a saved level sends `null`, which clears it, so the rule or the default target applies again.
+- Any level is allowed with any status: the consultant decides. The editor warns when a *Not implemented* result gets level 2 or higher, and asks for the reason in the review comment.
+- A not applicable result has no maturity.
+- Level 0 is never stored. The database scale is 1–5, and 0 only comes from the rule.
+
 ## Where it shows
 
 - `ReportView.maturity` in the preview, `report.maturity` in the JSON export (export version **1.4**), and section **"8. Maturity (provisional)"** in the PDF. The comparison section is now 9.
@@ -64,5 +74,5 @@ So missing information never looks like a low score. The model doesn't depend on
 
 - "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.
 - Verification only covers the three Microsoft 365 checks. Most subcategories cannot reach level 3 without a consultant. When consultant verification of evidence is recorded (the reserved `expert_verified` assurance), it can count too.
-- The consultant cannot yet set `maturity_current` or `maturity_target` from the review UI. The columns exist, and the rules already honour them.
+- A consultant sets levels only when modifying a result in expert review, not when accepting it. Accepting keeps the agent version, which never has a level.
 - Findings that explain the gap (classification guide §7) are not linked yet.
