@@ -4,6 +4,7 @@ Every export is validated against Aligo's draft schema (backend/schemas/cynomi),
 module's own rules, because the schema alone accepts an export with no findings.
 """
 
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -19,7 +20,9 @@ from app.services import remediation
 from app.services.decision_traces import record_trace
 from app.services.evidence_links import document_reference, link_evidence_to_control
 from app.services.expert_reviews import save_review_decision
+from app.services.assessment_scope import KB_SCOPES
 from app.services.knowledge_bases import load_knowledge_base
+from app.services.risk_classification import CONTROL_RULES, RISK_SEVERITIES
 from scripts.validate_cynomi_export import validate_payload
 from tests.test_agent_results_db import agent_output, save
 from tests.test_evidence_db import store
@@ -269,6 +272,137 @@ def test_a_consultant_version_is_modified_with_confidence_one_and_a_stated_absen
     )
     assert all(e["artifact_ref"] == "interview_turn:2" for e in corrected["evidence"])
     assert corrected["requires_human_review"] is False
+
+
+def test_the_original_control_status_of_every_finding_is_kept(api, demo):
+    export = api.get(url(demo.organization.id, demo.assessment.id)).json()
+
+    # Partially and not implemented are both "Not started" in Cynomi; the extension tells them apart.
+    assert export["x_agentic_grc"]["control_status_by_finding"] == {
+        f"{demo.assessment.id}/PR.AA-01": "not_implemented",
+        f"{demo.assessment.id}/PR.AA-03": "implemented",
+        f"{demo.assessment.id}/PR.AA-05": "partially_implemented",
+    }
+
+
+def test_a_consultant_judgment_of_not_implemented_is_not_recorded_as_a_stated_absence(db, api):  # noqa: F811
+    # The participant said MFA is in place; the consultant set not implemented, for example after a
+    # failed tenant check. Nobody stated an absence, so no evidence state is invented.
+    organization = make_organization(db)
+    consultant = member(db, organization, "consultant")
+    assessment = make_assessment(db, organization)
+    make_control(db, organization, assessment, control_code="PR.AA-03")
+    mfa = agent_result(db, organization, assessment, "PR.AA-03", "implemented")
+    review(
+        db,
+        mfa,
+        consultant,
+        outcome="modified",
+        comment="The tenant check shows MFA is not enforced.",
+        control_status="not_implemented",
+        explanation="MFA is not enforced for administrators.",
+    )
+    api.as_user(consultant)
+
+    export = api.get(url(organization.id, assessment.id)).json()
+
+    assert validate_payload(export) == []
+    (finding,) = export["findings"]
+    assert finding["status"] == "Not started"
+    assert finding["evidence"] == []
+
+
+def test_an_accepted_agent_absence_cites_the_answer_that_stated_it(api, demo, db):  # noqa: F811
+    organization, assessment = demo.organization, demo.assessment
+    export = api.get(url(organization.id, assessment.id)).json()
+    corrected = next(f for f in export["findings"] if f["id"].endswith("/PR.AA-01"))
+
+    # PR.AA-01: the agent read "not implemented" from the answer and the consultant kept it.
+    assert {e["validation_note"] for e in corrected["evidence"]} == {
+        "The organization stated in the interview that the practice is not in place, and a "
+        "consultant kept not implemented in a corrected result."
+    }
+
+
+def test_a_reviewed_not_applicable_result_is_a_finding_with_its_linked_files(db, api):  # noqa: F811
+    organization = make_organization(db)
+    consultant = member(db, organization, "consultant")
+    assessment = make_assessment(db, organization)
+    control = make_control(db, organization, assessment, control_code="PR.AA-05")
+    note = store(db, organization, original_filename="scope-note.txt", assessment_id=assessment.id)
+    link_evidence_to_control(db, organization.id, note.id, control.id, consultant.id)
+    excluded = agent_result(
+        db,
+        organization,
+        assessment,
+        "PR.AA-05",
+        "not_applicable",
+        evidence_pending=False,
+        summary="The organization has no systems with shared access rights.",
+    )
+    review(db, excluded, consultant)
+    later = store(db, organization, original_filename="added-later.txt", assessment_id=assessment.id)
+    late_link, _ = link_evidence_to_control(db, organization.id, later.id, control.id, consultant.id)
+    # The test runs in one transaction, so now() is the same for the review and the link: date the
+    # second link after the review, as it would be in practice.
+    late_link.created_at = late_link.created_at + timedelta(hours=1)
+    db.commit()
+    api.as_user(consultant)
+
+    export = api.get(url(organization.id, assessment.id)).json()
+
+    assert validate_payload(export) == []
+    assert own_rule_problems(export) == []
+    (finding,) = export["findings"]
+    assert finding["status"] == "Not applicable"
+    assert export["x_agentic_grc"]["control_status_by_finding"] == {finding["id"]: "not_applicable"}
+    assert finding["review"]["outcome"] == "accepted"
+    # The file linked before the review is a source; both are listed as unverified, marked by time.
+    assert {"type": "document_span", "ref": document_reference(note.id)} in finding["sources"]
+    assert {"type": "document_span", "ref": document_reference(later.id)} not in finding["sources"]
+    assert {
+        (item["file_id"], item["added_after_review"]) for item in export["x_agentic_grc"]["unverified_evidence"]
+    } == {(str(note.id), False), (str(later.id), True)}
+
+
+CSF_0_3_QUESTIONS = {
+    code: template.question_code
+    for code, template in remediation.REMEDIATION_TEMPLATES.items()
+}
+
+
+@pytest.mark.parametrize("code", sorted(KB_SCOPES["csf-0.3"]))
+@pytest.mark.parametrize("status", ["not_implemented", "partially_implemented", "implemented"])
+def test_every_csf_0_3_subcategory_gives_a_schema_valid_finding(db, api, code, status):  # noqa: F811
+    organization = make_organization(db)
+    consultant = member(db, organization, "consultant")
+    assessment = make_assessment(db, organization, kb_version="csf-0.3")
+    make_control(db, organization, assessment, control_code=code)
+    row = agent_result(db, organization, assessment, code, status, question_code=CSF_0_3_QUESTIONS[code])
+    review(db, row, consultant)
+    api.as_user(consultant)
+
+    export = api.get(url(organization.id, assessment.id)).json()
+
+    assert validate_payload(export) == []
+    assert own_rule_problems(export) == []
+    assert export["x_agentic_grc"]["not_exported"] == []
+    (finding,) = export["findings"]
+    template = remediation.REMEDIATION_TEMPLATES[code]
+    question = next(q for q in load_knowledge_base("csf-0.3").questions if q.code == template.question_code)
+    mapping = next(m for m in question.mappings if m.node_code == code)
+    rule = CONTROL_RULES[code]
+    assert finding["module"] == question.module
+    assert finding["statement"] == template.statement
+    assert finding["priority"] == rule.priority
+    assert [risk["name"] for risk in finding["risks"]] == [
+        name for name in rule.risks if name in RISK_SEVERITIES
+    ] + [name for name in rule.risks if name not in RISK_SEVERITIES] or not rule.risks
+    assert finding["framework_mapping"] == [
+        {"subcategory": code, "justification": mapping.justification, "confidence": mapping.confidence}
+    ]
+    expected_steps = template.partial_how_to if status == "partially_implemented" else template.how_to
+    assert finding["remediation"]["how_to"] == list(expected_steps)
 
 
 def test_unreviewed_and_not_assessed_controls_are_not_findings_but_are_listed(db, api):  # noqa: F811

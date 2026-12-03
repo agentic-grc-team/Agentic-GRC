@@ -29,7 +29,7 @@ at least one source.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.schemas import Question
 from app.db.models import Assessment, AssessmentControl, ControlResult, DecisionTraceRecord
-from app.schemas.report import FinalResult, ReportInput, ResultVersion
+from app.schemas.report import FinalResult, LinkedEvidenceFile, ReportInput, ResultVersion
 from app.services import remediation, risk_classification
 from app.services.contradictions import detect_contradictions
 from app.services.evidence_links import document_reference
@@ -111,9 +111,13 @@ def build_cynomi_export(
     not_exported: list[dict[str, str]] = []
     not_assessed: list[dict[str, str | None]] = []
     unverified: list[dict[str, Any]] = []
+    control_statuses: dict[str, str] = {}
 
+    linked_by_code = {control.code: control.linked_evidence for control in data.controls}
     final_results = [result for result in view.results] + [
-        _exclusion_as_result(exclusion, versions_by_code.get(exclusion.code, []))
+        _exclusion_as_result(
+            exclusion, versions_by_code.get(exclusion.code, []), linked_by_code.get(exclusion.code, [])
+        )
         for exclusion in view.exclusions
     ]
     for result in sorted(final_results, key=lambda item: item.code):
@@ -133,17 +137,17 @@ def build_cynomi_export(
             not_assessed.append({"control_code": result.code, "reason": result.not_assessed_reason})
             continue
         try:
-            findings.append(
-                _finding(
-                    result,
-                    finals.get(result.code),
-                    versions_by_code.get(result.code, []),
-                    questions,
-                    requested,
-                    consistency.get(result.code),
-                    assessment_id,
-                )
+            finding = _finding(
+                result,
+                finals.get(result.code),
+                versions_by_code.get(result.code, []),
+                questions,
+                requested,
+                consistency.get(result.code),
+                assessment_id,
             )
+            findings.append(finding)
+            control_statuses[finding["id"]] = result.control_status
         except _NotExportable as reason:
             not_exported.append({"control_code": result.code, "reason": str(reason)})
 
@@ -180,6 +184,9 @@ def build_cynomi_export(
                 },
             },
             "status_mapping": FINDING_STATUS,
+            # Cynomi's status is remediation progress, so "Not started" covers both partially and not
+            # implemented. The control status of each finding is kept here, so they stay apart.
+            "control_status_by_finding": control_statuses,
             "pending": [
                 {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
                 for item in view.pending
@@ -262,7 +269,7 @@ def _finding(
                 "confidence": mapping.confidence,
             }
         ],
-        "evidence": _evidence(result, question, sources, code in requested),
+        "evidence": _evidence(result, final, question, code in requested),
         "sources": sources,
         "confidence": confidence,
         # A person still has to look at it when its status rests on evidence nobody validated.
@@ -364,22 +371,40 @@ def _sources(final: _FinalVersion, result: FinalResult) -> list[dict[str, str]]:
 
 
 def _evidence(
-    result: FinalResult, question: Question, sources: list[dict[str, str]], evidence_requested: bool
+    result: FinalResult, final: _FinalVersion, question: Question, evidence_requested: bool
 ) -> list[dict[str, Any]]:
-    """Only what is known: a stated absence, or that no evidence was asked for.
+    """Only what is known: an absence the organization stated, or that no evidence was asked for.
+
+    `documented_absence` means the organization said the practice is not in place (evidence rubric,
+    rule 1). It is used only when the agent decision behind the result read it from an interview
+    answer and also concluded not implemented. A consultant who sets not implemented against an
+    agent decision that said otherwise, for example after a failed Microsoft 365 check or a
+    document, is making a judgment, not recording a statement, so no evidence state is invented.
 
     An uploaded file is never given a verdict (sufficient or insufficient), because nobody has
     verified it yet. It is listed as a source and as unverified evidence in the extension block.
     """
     if result.control_status == "not_implemented":
-        answer = next((source["ref"] for source in sources if source["type"] == INTERVIEW_SOURCE), None)
+        statement = _stated_absence(final)
+        if statement is None:
+            return []
+        if result.basis == "consultant_version":
+            note = (
+                "The organization stated in the interview that the practice is not in place, and a "
+                "consultant kept not implemented in a corrected result."
+            )
+        else:
+            note = (
+                "The organization stated in the interview that the practice is not in place, and a "
+                "consultant accepted the result."
+            )
         return [
             {
                 "requirement": requirement,
                 "state": "documented_absence",
-                "artifact_ref": answer,
+                "artifact_ref": statement,
                 "validated_by": None,
-                "validation_note": "The organization stated that the practice is not in place, and a consultant reviewed the result.",
+                "validation_note": note,
             }
             for requirement in question.evidence_examples
         ]
@@ -395,6 +420,21 @@ def _evidence(
             for requirement in question.evidence_examples
         ]
     return []
+
+
+def _stated_absence(final: _FinalVersion) -> str | None:
+    """The interview answer in which the organization stated the absence, or None if it did not."""
+    trace = final.agent_trace
+    if trace is None or (trace.output or {}).get("status") != "not_implemented":
+        return None
+    return next(
+        (
+            item["ref"]
+            for item in trace.sources or []
+            if item.get("type") == INTERVIEW_SOURCE and item.get("ref")
+        ),
+        None,
+    )
 
 
 def _agent_confidence(versions: list[ResultVersion]) -> float | None:
@@ -434,8 +474,14 @@ def _contradictions(consistency) -> list[dict[str, str]]:
     ]
 
 
-def _exclusion_as_result(exclusion, versions: list[ResultVersion]) -> FinalResult:
-    """A not applicable exclusion, in the shape of a final result, so it becomes a finding too."""
+def _exclusion_as_result(
+    exclusion, versions: list[ResultVersion], linked: list[LinkedEvidenceFile]
+) -> FinalResult:
+    """A not applicable exclusion, in the shape of a final result, so it becomes a finding too.
+
+    The report keeps no linked files on an exclusion, so they are taken from the control and marked
+    the way the report marks them on a final result: added after the review or not.
+    """
     latest = max(versions, key=lambda version: version.version_no) if versions else None
     consultant = latest is None or latest.author_actor == "aligo_consultant"
     return FinalResult(
@@ -447,4 +493,12 @@ def _exclusion_as_result(exclusion, versions: list[ResultVersion]) -> FinalResul
         reviewed_by=exclusion.reviewed_by,
         reviewed_at=exclusion.reviewed_at,
         explanation=exclusion.justification,
+        linked_evidence=[
+            file.model_copy(update={"added_after_review": _utc(file.linked_at) > _utc(exclusion.reviewed_at)})
+            for file in linked
+        ],
     )
+
+
+def _utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
