@@ -115,6 +115,28 @@ describe("GapList", () => {
     expect(within(rows[1]).getByText("PR.AA-01")).toBeInTheDocument();
   });
 
+  it("shows a risk without a severity from Aligo as pending, and a gap with no fitting risk (AGRC-202)", async () => {
+    const pendingRisk = {
+      ...gapList.gaps[0],
+      control_code: "PR.AA-02",
+      risks: [
+        { name: "Unauthorized access", severity: "Extreme" },
+        { name: "Lack of individual accountability", severity: null },
+      ],
+    };
+    const noRisk = { ...gapList.gaps[0], control_code: "RC.RP-02", priority: "Medium", risks: [] };
+    renderGapList({ ...gapList, gaps: [pendingRisk, noRisk] });
+
+    const table = await screen.findByRole("table", { name: "Gaps by criticality" });
+    const [pendingRow, noRiskRow] = within(table).getAllByRole("row").slice(1);
+    expect(within(pendingRow).getByText("Unauthorized access (Extreme)")).toBeInTheDocument();
+    expect(
+      within(pendingRow).getByText("Lack of individual accountability (severity pending Aligo)"),
+    ).toBeInTheDocument();
+    expect(within(pendingRow).queryByText(/null/)).not.toBeInTheDocument();
+    expect(within(noRiskRow).getByText("No risk from Aligo's list fits yet")).toBeInTheDocument();
+  });
+
   it("shows a gap without a rule as not classified, without inventing a priority", async () => {
     renderGapList();
 
