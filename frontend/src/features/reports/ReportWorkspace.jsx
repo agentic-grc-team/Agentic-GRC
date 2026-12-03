@@ -14,6 +14,7 @@ import {
 import GapList from "./GapList.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
+import MaturitySection from "./MaturitySection.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
 import "./ReportWorkspace.css";
 
@@ -890,6 +891,8 @@ export default function ReportWorkspace({
           </div>
 
           <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
+
+          <MaturitySection maturity={preview.maturity} />
         </>
       )}
     </section>

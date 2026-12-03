@@ -1,0 +1,68 @@
+# Maturity model (AGRC-190 to AGRC-193)
+
+Status: **provisional**. The model version is `rule:maturity-0.1`. The scale comes from Aligo, but the derivation rules and the default target are team assumptions until Aligo confirms them.
+
+## Scale
+
+Aligo's five levels come from the handover: `01_nist_csf_template/README.md` and `06_classification/classification_guide.md` §7. They are an industry convention. **NIST does not define per-subcategory maturity**, and CSF Tiers are a different concept. The report says this next to every maturity figure.
+
+| Level | Name | Source |
+|---|---|---|
+| 0 | Not performed | **Provisional extension**: there is no level for a practice that does not exist |
+| 1 | Performed | Aligo |
+| 2 | Documented | Aligo |
+| 3 | Managed | Aligo |
+| 4 | Quantitatively Managed | Aligo |
+| 5 | Optimizing | Aligo |
+
+Control status and maturity remain separate scales and separate columns, as ADR 0001 and the trace schema say. A level uses the reviewed status *and* the evidence. The status alone never sets a level.
+
+## Current maturity
+
+These rules are provisional. They are implemented in `app/services/maturity.py`.
+
+1. **Only final reviewed results count.** A final result is an accepted agent result or a consultant version, the same as for the compliance figure.
+2. **A level set by a consultant always wins** (`control_results.maturity_current`).
+3. Otherwise the level climbs only as far as the evidence supports:
+
+| Level | Needs |
+|---|---|
+| 0 Not performed | The final status is *Not implemented* |
+| 1 Performed | *Implemented* or *Partially implemented*. Partial never goes higher, because the practice does not cover the scope. |
+| 2 Documented | *Implemented*, and a document of the organization supports it: an HU-13 document answer the representative **confirmed or corrected**, or an HU-12 passage from a file **attached to that subcategory**. Negated passages never count. An unconfirmed match from an unattached file does not count: a lexical hit like "we plan to introduce MFA next year" must not make a control Documented in the client report. |
+| 3 Managed | *Documented*, plus all of these: the practice is observed independently (a passing Microsoft 365 check), no evidence is pending, and the HU-14 detector found no contradiction. A linked file never counts as verification, whoever linked it: linking attaches a file, it does not verify it. |
+| 4–5 | Only set by a consultant. They need measurement and continuous-improvement evidence that the assessment does not collect. |
+
+4. Each level comes with its reasons, step by step, and the trace references of the evidence used.
+5. A contradiction or pending evidence also sets `requires_review`.
+
+## Target maturity
+
+- The target is the consultant's target on the final result (`control_results.maturity_target`).
+- If the consultant didn't set one, the **provisional default is 3 Managed** (`DEFAULT_TARGET_LEVEL`), marked `provisional_default`. Aligo should confirm the target-setting rule, for example per sector, per profile priority or per subcategory.
+
+## Gap
+
+The gap is `max(target − current, 0)`, over subcategories that have a level.
+
+## Subcategories without a level
+
+| State | When | Level | In the averages |
+|---|---|---|---|
+| `not_applicable` | Final exclusion | None | No |
+| `insufficient_information` | Final result *Not assessed*, with no consultant level | None | No |
+| `pending_review` | No final result yet | None | No |
+
+So missing information never looks like a low score. The model doesn't depend on the number of subcategories in scope: it works on whatever the assessment has. The csf-0.3 MVP has 22.
+
+## Where it shows
+
+- `ReportView.maturity` in the preview, `report.maturity` in the JSON export (export version **1.4**), and section **"8. Maturity (provisional)"** in the PDF. The comparison section is now 9.
+- Each subcategory has: current, target and gap with labels, the basis (consultant or rule) and the target basis, `requires_review`, the reasons and the references. The summary has counts per state, the averages over assessed subcategories, the number below target, and the averages per CSF function.
+
+## Known limitations
+
+- "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.
+- Verification only covers the three Microsoft 365 checks. Most subcategories cannot reach level 3 without a consultant. When consultant verification of evidence is recorded (the reserved `expert_verified` assurance), it can count too.
+- The consultant cannot yet set `maturity_current` or `maturity_target` from the review UI. The columns exist, and the rules already honour them.
+- Findings that explain the gap (classification guide §7) are not linked yet.
