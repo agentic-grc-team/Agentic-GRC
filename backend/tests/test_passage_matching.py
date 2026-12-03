@@ -269,6 +269,8 @@ ENGLISH_TRAPS = [
     "The project has the backing of the board.",
     "Remote staff connect through the VPN.",
     "The supplier list is reviewed and updated every year.",
+    # "Monitoring service" alone is uptime monitoring too; only a security monitoring service is core.
+    "The provider's monitoring service checks uptime every minute.",
 ]
 
 

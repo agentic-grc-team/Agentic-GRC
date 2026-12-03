@@ -101,11 +101,12 @@ Words that are traps in policy text are supporting terms or are only used in a l
 | "clave" | Also a password; the key terms say they are encryption keys ("claves de cifrado") |
 | "personal account" | Also a private email account; PR.AA-02 uses "individual account", "shared account", "personal e intransferible" |
 | "phishing", "software malicioso" | Also awareness drills and the malware check of a restored system (RC.RP-05); DE.CM-09 uses "anti-phishing", "email filtering", "antivirus", "EDR" |
+| "monitoring service", "servicio de monitoreo" | Also uptime and availability monitoring; DE.CM-01, DE.CM-03 and DE.CM-09 use "security monitoring service", "servicio de monitoreo de seguridad" |
 | "sign-in", "inicio de sesión", "Microsoft 365" | Every MFA policy names them; DE.CM-03 uses "audit log", "sign-in log", "unusual sign-in" |
 | "severity level", "nivel de severidad" | Vulnerabilities and audit findings have them too; RS.MA-03 uses "incident severity", "severidad del incidente" |
 | "reviewed and updated" | Inventories and plans are reviewed and updated too; GV.PO-02 says it is the policy ("la política será revisada") |
 
-Three checks keep the terms honest: every new control has an English passage that matches exactly it (`tests/test_passage_matching.py`); the Spanish set in `evals/passage_cases_es.yaml` now has 36 passages about the new controls and 8 more traps, and each passage must match exactly its expected controls among all 22 controls of csf-0.3; and every question that maps to a new control has an evidence example in the knowledge base that matches one of its controls, so the terms recognise the evidence the questions ask for.
+Three checks keep the terms honest: every new control has an English passage that matches exactly it (`tests/test_passage_matching.py`); the Spanish set in `evals/passage_cases_es.yaml` now has 37 passages about the new controls and 9 more traps, and each passage must match exactly its expected controls among all 22 controls of csf-0.3; and every question that maps to a new control has an evidence example in the knowledge base that matches one of its controls, so the terms recognise the evidence the questions ask for.
 ## Not in this version
 
 - Text inside DOCX tables is not extracted, so passages in tables are not matched yet.

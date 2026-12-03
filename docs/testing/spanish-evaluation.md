@@ -89,11 +89,11 @@ Documents reach the interview in two steps: the passage matcher (HU-12) finds th
 | --- | --- | --- |
 | `lexical-0.1` | 9 / 18 | 2 / 17 |
 | `lexical-0.2` (#112) | 17 / 18 | 0 / 17 |
-| `lexical-0.3`, csf-0.3 terms | 53 / 54 | 0 / 24 |
+| `lexical-0.3`, csf-0.3 terms | 54 / 55 | 0 / 25 |
 
 `lexical-0.2` allows a plural on every word of a term (Spanish pluralises the whole phrase: "deshabilitar las cuentas") and adds the missing Spanish phrasings. Details and the ambiguous words are in [`design/hu12-passage-matching.md`](../design/hu12-passage-matching.md). The one miss describes MFA without naming it ("un código que llega a su celular").
 
-`lexical-0.3` adds terms for the 19 subcategories csf-0.3 adds. The set grows to 78 passages: 36 about the new controls, and 8 more that must match nothing ("escalada de privilegios", "el respaldo de la gerencia", a URL with "https", a phishing drill). One former trap, "Las copias de seguridad se revisan cada mes", is now a PR.DS-11 passage. Each passage is matched against all 22 controls of csf-0.3 and must match exactly its expected controls, so a term that also catches another control is noticed. The demo results are unchanged: 17 of 18 found, none of the old traps matched.
+`lexical-0.3` adds terms for the 19 subcategories csf-0.3 adds. The set grows to 80 passages: 37 about the new controls, and 9 more that must match nothing ("escalada de privilegios", "el respaldo de la gerencia", a URL with "https", a phishing drill, an uptime monitoring service). One former trap, "Las copias de seguridad se revisan cada mes", is now a PR.DS-11 passage. Each passage is matched against all 22 controls of csf-0.3 and must match exactly its expected controls, so a term that also catches another control is noticed. The demo results are unchanged: 17 of 18 found, none of the old traps matched.
 
 **Proposals and interview** (`backend/tests/test_spanish_documents.py`, PostgreSQL):
 

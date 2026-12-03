@@ -221,6 +221,9 @@ cases:
   - id: monitoring-24-7
     text: "El proveedor presta monitoreo 24/7 de las alertas de seguridad."
     expected: [DE.CM-01, DE.CM-03, DE.CM-09]
+  - id: monitoring-servicio-de-seguridad
+    text: "Un servicio de monitoreo de seguridad atiende las alertas fuera del horario laboral."
+    expected: [DE.CM-01, DE.CM-03, DE.CM-09]
 
   # --- GV.PO-01: policy approved and communicated ---------------------------------------------
   - id: policy-aprobada-junta
@@ -290,6 +293,9 @@ cases:
     expected: []
   - id: none-inventario-de-papeleria
     text: "El almacén lleva el control de existencias de papelería y elementos de aseo."
+    expected: []
+  - id: none-monitoreo-de-disponibilidad
+    text: "El servicio de monitoreo del proveedor revisa cada minuto la disponibilidad del sitio web."
     expected: []
   - id: none-informe-de-gestion
     text: "El informe de gestión anual se presenta a la asamblea de accionistas."
