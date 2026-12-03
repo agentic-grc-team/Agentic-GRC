@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import ReadRecovery from "../../components/ReadRecovery.jsx";
+
 import {
   acceptInvitation,
   createInvitation,
@@ -28,16 +30,29 @@ function describeApiError(error) {
 function AssistantMessage({ children, timestamp = "NOW" }) {
   return (
     <div className="message-row assistant-message">
-      <div className="assistant-avatar" aria-hidden="true">A</div>
+      <div className="assistant-avatar" aria-hidden="true">
+        A
+      </div>
       <div className="message-content">
-        <div className="message-meta"><strong>GRC ASSISTANT</strong><span>{timestamp}</span></div>
+        <div className="message-meta">
+          <strong>GRC ASSISTANT</strong>
+          <span>{timestamp}</span>
+        </div>
         <div className="message-bubble">{children}</div>
       </div>
     </div>
   );
 }
 
-function OrganizationForm({ onCreate, isSubmitting, duplicateMatches, onConfirmDuplicate, onDismissDuplicates, sectors, sizes }) {
+function OrganizationForm({
+  onCreate,
+  isSubmitting,
+  duplicateMatches,
+  onConfirmDuplicate,
+  onDismissDuplicates,
+  sectors,
+  sizes,
+}) {
   const [form, setForm] = useState(initialOrganization);
 
   function updateField(event) {
@@ -60,13 +75,18 @@ function OrganizationForm({ onCreate, isSubmitting, duplicateMatches, onConfirmD
         <div>
           <p className="eyebrow">CLIENT PROFILE</p>
           <h2>Set up an organization</h2>
-          <p className="muted-copy">These details create a separate workspace and will be available as future assessment context.</p>
+          <p className="muted-copy">
+            These details create a separate workspace and will be available as future assessment
+            context.
+          </p>
         </div>
       </div>
 
       <form onSubmit={(event) => submit(event)} className="organization-form">
         <label>
-          <span>Organization name <span className="required-mark">*</span></span>
+          <span>
+            Organization name <span className="required-mark">*</span>
+          </span>
           <input
             name="name"
             value={form.name}
@@ -79,33 +99,38 @@ function OrganizationForm({ onCreate, isSubmitting, duplicateMatches, onConfirmD
         </label>
         <div className="form-row">
           <label>
-            <span>Sector <span className="required-mark">*</span></span>
-            <select
-              name="sector_code"
-              value={form.sector_code}
-              onChange={updateField}
-              required
-            >
+            <span>
+              Sector <span className="required-mark">*</span>
+            </span>
+            <select name="sector_code" value={form.sector_code} onChange={updateField} required>
               <option value="">Choose a sector</option>
-              {sectors.map((sector) => <option key={sector.code} value={sector.code}>{sector.label}</option>)}
+              {sectors.map((sector) => (
+                <option key={sector.code} value={sector.code}>
+                  {sector.label}
+                </option>
+              ))}
             </select>
           </label>
           <label>
-            <span>Organization size <span className="required-mark">*</span></span>
-            <select
-              name="size_code"
-              value={form.size_code}
-              onChange={updateField}
-              required
-            >
+            <span>
+              Organization size <span className="required-mark">*</span>
+            </span>
+            <select name="size_code" value={form.size_code} onChange={updateField} required>
               <option value="">Choose organization size</option>
-              {sizes.map((size) => <option key={size.code} value={size.code}>{size.label}</option>)}
+              {sizes.map((size) => (
+                <option key={size.code} value={size.code}>
+                  {size.label}
+                </option>
+              ))}
             </select>
           </label>
         </div>
 
         <div className="form-footer">
-          <p><span className="privacy-dot" />Workspace data is separated by organization.</p>
+          <p>
+            <span className="privacy-dot" />
+            Workspace data is separated by organization.
+          </p>
           <button className="primary-button" type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Creating workspace…" : "Create workspace"}
             {!isSubmitting && <span aria-hidden="true">→</span>}
@@ -115,11 +140,16 @@ function OrganizationForm({ onCreate, isSubmitting, duplicateMatches, onConfirmD
 
       {duplicateMatches.length > 0 && (
         <section className="duplicate-panel" aria-labelledby="duplicate-title" role="alert">
-          <div className="duplicate-icon" aria-hidden="true">!</div>
+          <div className="duplicate-icon" aria-hidden="true">
+            !
+          </div>
           <div className="duplicate-copy">
             <p className="eyebrow">NAME ALREADY IN USE</p>
             <h3 id="duplicate-title">Confirm this is a separate client</h3>
-            <p>Choose the existing organization this new workspace should be linked to. This will not merge their data.</p>
+            <p>
+              Choose the existing organization this new workspace should be linked to. This will not
+              merge their data.
+            </p>
             <div className="duplicate-actions">
               {duplicateMatches.map((organization) => (
                 <button
@@ -127,7 +157,11 @@ function OrganizationForm({ onCreate, isSubmitting, duplicateMatches, onConfirmD
                   key={organization.id}
                   type="button"
                   disabled={isSubmitting}
-                  onClick={() => onConfirmDuplicate(organization.id, form)}
+                  onClick={async () => {
+                    if (await onConfirmDuplicate(organization.id, form)) {
+                      setForm(initialOrganization);
+                    }
+                  }}
                 >
                   Confirm separate workspace for {organization.name}
                 </button>
@@ -161,7 +195,9 @@ function OrganizationSelector({ organizations, selectedId, onSelect }) {
             <strong>{organization.name}</strong>
             <small>{organization.role}</small>
           </span>
-          <span className="organization-chevron" aria-hidden="true">›</span>
+          <span className="organization-chevron" aria-hidden="true">
+            ›
+          </span>
         </button>
       ))}
       {organizations.length === 0 && <p className="sidebar-empty">No workspaces yet</p>}
@@ -188,7 +224,10 @@ function InvitationInbox({ invitations, onAccept, acceptingId }) {
           <li className="invitation-item" key={invitation.id}>
             <div className="invitation-details">
               <strong>{invitation.organization_name}</strong>
-              <span>{invitation.role} access · expires {new Date(invitation.expires_at).toLocaleDateString()}</span>
+              <span>
+                {invitation.role} access · expires{" "}
+                {new Date(invitation.expires_at).toLocaleDateString()}
+              </span>
             </div>
             <button
               type="button"
@@ -201,7 +240,9 @@ function InvitationInbox({ invitations, onAccept, acceptingId }) {
           </li>
         ))}
       </ul>
-      <p className="delivery-note">Accepting creates your profile and grants access to the organization.</p>
+      <p className="delivery-note">
+        Accepting creates your profile and grants access to the organization.
+      </p>
     </section>
   );
 }
@@ -226,42 +267,57 @@ export default function OrganizationWorkspace({
   const [acceptingId, setAcceptingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadFailure, setLoadFailure] = useState(null);
 
   const selectedOrganization = useMemo(
     () => organizations.find((organization) => organization.id === selectedOrganizationId) || null,
     [organizations, selectedOrganizationId],
   );
-  const canCreateOrganization = isPlatformAdmin || organizations.some((organization) => organization.role === "administrator");
-  const isRepresentativeWorkspace = !isPlatformAdmin && selectedOrganization?.role === "representative";
+  const canCreateOrganization =
+    isPlatformAdmin || organizations.some((organization) => organization.role === "administrator");
+  const isRepresentativeWorkspace =
+    !isPlatformAdmin && selectedOrganization?.role === "representative";
 
   useEffect(() => {
     onOrganizationChange?.(selectedOrganizationId);
   }, [onOrganizationChange, selectedOrganizationId]);
 
-  const refreshWorkspace = useCallback(async (preferredOrganizationId = "") => {
-    setError("");
-    try {
-      const [nextOrganizations, nextInvitations, nextSectors, nextSizes] = await Promise.all([
-        listOrganizations(accessToken),
-        listMyInvitations(accessToken),
-        listIndustrySectors(accessToken),
-        listOrganizationSizes(accessToken),
-      ]);
-      setOrganizations(nextOrganizations);
-      setInvitations(nextInvitations);
-      setSectors(nextSectors);
-      setSizes(nextSizes);
-      setSelectedOrganizationId((currentId) => {
-        const preferredExists = nextOrganizations.some((item) => item.id === preferredOrganizationId);
-        const currentExists = nextOrganizations.some((item) => item.id === currentId);
-        return preferredExists ? preferredOrganizationId : currentExists ? currentId : nextOrganizations[0]?.id || "";
-      });
-    } catch (loadError) {
-      setError(describeApiError(loadError));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [accessToken]);
+  const refreshWorkspace = useCallback(
+    async (preferredOrganizationId = "") => {
+      setError("");
+      setLoadFailure(null);
+      try {
+        const [nextOrganizations, nextInvitations, nextSectors, nextSizes] = await Promise.all([
+          listOrganizations(accessToken),
+          listMyInvitations(accessToken),
+          listIndustrySectors(accessToken),
+          listOrganizationSizes(accessToken),
+        ]);
+        setOrganizations(nextOrganizations);
+        setInvitations(nextInvitations);
+        setSectors(nextSectors);
+        setSizes(nextSizes);
+        setSelectedOrganizationId((currentId) => {
+          const preferredExists = nextOrganizations.some(
+            (item) => item.id === preferredOrganizationId,
+          );
+          const currentExists = nextOrganizations.some((item) => item.id === currentId);
+          return preferredExists
+            ? preferredOrganizationId
+            : currentExists
+              ? currentId
+              : nextOrganizations[0]?.id || "";
+        });
+        return true;
+      } catch (loadError) {
+        setLoadFailure({ message: describeApiError(loadError), preferredOrganizationId });
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [accessToken],
+  );
 
   useEffect(() => {
     void refreshWorkspace();
@@ -283,8 +339,12 @@ export default function OrganizationWorkspace({
 
     try {
       const created = await createOrganization(payload, accessToken);
-      await refreshWorkspace(created.id);
-      setNotice(`${created.name} is ready. Its assessment workspace starts empty.`);
+      const refreshed = await refreshWorkspace(created.id);
+      setNotice(
+        refreshed
+          ? `${created.name} is ready. Its assessment workspace starts empty.`
+          : `${created.name} was created successfully. Do not create it again.`,
+      );
       return true;
     } catch (createError) {
       const detail = createError?.body?.detail;
@@ -300,7 +360,7 @@ export default function OrganizationWorkspace({
   }
 
   async function confirmDuplicate(organizationId, form) {
-    await submitOrganization(form, organizationId);
+    return submitOrganization(form, organizationId);
   }
 
   async function submitInvitation(event) {
@@ -312,9 +372,16 @@ export default function OrganizationWorkspace({
     setNotice("");
     setIsInviting(true);
     try {
-      const invitation = await createInvitation(selectedOrganization.id, inviteEmail.trim(), inviteRole, accessToken);
+      const invitation = await createInvitation(
+        selectedOrganization.id,
+        inviteEmail.trim(),
+        inviteRole,
+        accessToken,
+      );
       setInviteEmail("");
-      setNotice(`An invitation email was sent to ${invitation.email}. The link expires in seven days.`);
+      setNotice(
+        `An invitation email was sent to ${invitation.email}. The link expires in seven days.`,
+      );
     } catch (inviteError) {
       setError(describeApiError(inviteError));
     } finally {
@@ -327,9 +394,13 @@ export default function OrganizationWorkspace({
     setNotice("");
     setAcceptingId(invitationId);
     try {
-      await acceptInvitation(invitationId, accessToken);
-      await refreshWorkspace();
-      setNotice("You joined the organization. It is now available in your workspace list.");
+      const accepted = await acceptInvitation(invitationId, accessToken);
+      const refreshed = await refreshWorkspace(accepted?.organization_id || "");
+      setNotice(
+        refreshed
+          ? "You joined the organization. It is now available in your workspace list."
+          : "You joined the organization successfully. Do not accept the invitation again.",
+      );
     } catch (acceptError) {
       setError(describeApiError(acceptError));
     } finally {
@@ -338,7 +409,35 @@ export default function OrganizationWorkspace({
   }
 
   if (isLoading) {
-    return <div className="loading-panel" role="status">Loading your organization workspaces…</div>;
+    return (
+      <div className="loading-panel" role="status">
+        Loading your organization workspaces…
+      </div>
+    );
+  }
+
+  if (loadFailure) {
+    return (
+      <div className="workspace-load-recovery">
+        <h2>Unable to load organization workspaces</h2>
+        {notice && (
+          <div className="alert alert-success" role="status">
+            <span aria-hidden="true">✓</span>
+            {notice}
+          </div>
+        )}
+        <ReadRecovery
+          message={loadFailure.message}
+          label="Retry loading workspaces"
+          onRetry={async () => {
+            setIsLoading(true);
+            if (await refreshWorkspace(loadFailure.preferredOrganizationId)) {
+              setNotice("");
+            }
+          }}
+        />
+      </div>
+    );
   }
 
   return (
@@ -366,32 +465,63 @@ export default function OrganizationWorkspace({
         </div>
       </aside>
 
-      <section className="conversation-panel" aria-label={isRepresentativeWorkspace ? "Organization overview" : "Organization setup conversation"}>
+      <section
+        className="conversation-panel"
+        aria-label={
+          isRepresentativeWorkspace ? "Organization overview" : "Organization setup conversation"
+        }
+      >
         <div className="conversation-heading">
           <div className="conversation-title-wrap">
-            <span className="conversation-orb" aria-hidden="true"><span /></span>
+            <span className="conversation-orb" aria-hidden="true">
+              <span />
+            </span>
             <div>
-              <p className="eyebrow">{isRepresentativeWorkspace ? "YOUR ORGANIZATION" : "WORKSPACE SETUP"}</p>
+              <p className="eyebrow">
+                {isRepresentativeWorkspace ? "YOUR ORGANIZATION" : "WORKSPACE SETUP"}
+              </p>
               <h1>{selectedOrganization ? selectedOrganization.name : "Start with a client"}</h1>
             </div>
           </div>
-          <div className="secure-label"><span /> SECURE SESSION</div>
+          <div className="secure-label">
+            <span /> SECURE SESSION
+          </div>
         </div>
 
         <div className="conversation-scroll">
-          <div className="date-divider"><span>{isRepresentativeWorkspace ? "ORGANIZATION OVERVIEW" : "ORGANIZATION ONBOARDING"}</span></div>
+          <div className="date-divider">
+            <span>
+              {isRepresentativeWorkspace ? "ORGANIZATION OVERVIEW" : "ORGANIZATION ONBOARDING"}
+            </span>
+          </div>
           <AssistantMessage>
-            <p>{isRepresentativeWorkspace
-              ? "You can answer interview questions, provide requested evidence, and read reports for this organization."
-              : "Let’s create a dedicated workspace for your client. I’ll need a few basic details to get started."}</p>
+            <p>
+              {isRepresentativeWorkspace
+                ? "You can answer interview questions, provide requested evidence, and read reports for this organization."
+                : "Let’s create a dedicated workspace for your client. I’ll need a few basic details to get started."}
+            </p>
             <div className="assistant-context-note">
-              <span className="context-icon" aria-hidden="true">↳</span>
-              <span>Sector and size are saved as organization context for future assessment interviews.</span>
+              <span className="context-icon" aria-hidden="true">
+                ↳
+              </span>
+              <span>
+                Sector and size are saved as organization context for future assessment interviews.
+              </span>
             </div>
           </AssistantMessage>
 
-          {error && <div className="alert alert-error" role="alert"><span aria-hidden="true">!</span>{error}</div>}
-          {notice && <div className="alert alert-success" role="status"><span aria-hidden="true">✓</span>{notice}</div>}
+          {error && (
+            <div className="alert alert-error" role="alert">
+              <span aria-hidden="true">!</span>
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="alert alert-success" role="status">
+              <span aria-hidden="true">✓</span>
+              {notice}
+            </div>
+          )}
 
           {canCreateOrganization ? (
             <OrganizationForm
@@ -405,7 +535,9 @@ export default function OrganizationWorkspace({
             />
           ) : organizations.length === 0 ? (
             <div className="empty-state-card access-notice">
-              <div className="empty-state-mark" aria-hidden="true">↗</div>
+              <div className="empty-state-mark" aria-hidden="true">
+                ↗
+              </div>
               <div>
                 <h3>Your account is ready</h3>
                 <p>An organization administrator can invite you to a client workspace.</p>
@@ -416,22 +548,30 @@ export default function OrganizationWorkspace({
           {selectedOrganization && (
             <>
               <div className="workspace-summary-card">
-                <div className="summary-icon" aria-hidden="true">{selectedOrganization.name.slice(0, 1).toUpperCase()}</div>
+                <div className="summary-icon" aria-hidden="true">
+                  {selectedOrganization.name.slice(0, 1).toUpperCase()}
+                </div>
                 <div className="summary-main">
                   <p className="eyebrow">ACTIVE WORKSPACE</p>
                   <h2>{selectedOrganization.name}</h2>
-                  <p>{selectedOrganization.sector} <span>·</span> {selectedOrganization.size}</p>
+                  <p>
+                    {selectedOrganization.sector} <span>·</span> {selectedOrganization.size}
+                  </p>
                 </div>
                 <span className="role-badge">{selectedOrganization.role}</span>
               </div>
 
               <div className="empty-state-card">
-                <div className="empty-state-mark" aria-hidden="true">✳</div>
+                <div className="empty-state-mark" aria-hidden="true">
+                  ✳
+                </div>
                 <div>
                   <h3>This workspace is ready</h3>
-                  <p>{isRepresentativeWorkspace
-                    ? "Open an assessment to continue its interview or view an available report."
-                    : "Create an assessment in Assessments, then run its interview and review the results."}</p>
+                  <p>
+                    {isRepresentativeWorkspace
+                      ? "Open an assessment to continue its interview or view an available report."
+                      : "Create an assessment in Assessments, then run its interview and review the results."}
+                  </p>
                 </div>
                 <span className="empty-state-status">READY</span>
               </div>
@@ -445,9 +585,14 @@ export default function OrganizationWorkspace({
                     </div>
                     <span className="role-badge">ADMIN ONLY</span>
                   </div>
-                  <p className="muted-copy">The invitee creates a password using a single-use email link that expires after seven days.</p>
+                  <p className="muted-copy">
+                    The invitee creates a password using a single-use email link that expires after
+                    seven days.
+                  </p>
                   <form className="invite-form" onSubmit={submitInvitation}>
-                    <label className="visually-hidden" htmlFor="invite-email">Teammate email address</label>
+                    <label className="visually-hidden" htmlFor="invite-email">
+                      Teammate email address
+                    </label>
                     <input
                       id="invite-email"
                       type="email"
@@ -458,7 +603,9 @@ export default function OrganizationWorkspace({
                       maxLength={254}
                       required
                     />
-                    <label className="invite-role-label visually-hidden" htmlFor="invite-role">Role</label>
+                    <label className="invite-role-label visually-hidden" htmlFor="invite-role">
+                      Role
+                    </label>
                     <select
                       id="invite-role"
                       value={inviteRole}
@@ -484,10 +631,14 @@ export default function OrganizationWorkspace({
           />
         </div>
         <div className="conversation-footer">
-          <span className="footer-lock" aria-hidden="true">▣</span>
-          <span>{isRepresentativeWorkspace
-            ? "Organization overview · Open Interview to answer questions"
-            : "Organization setup only · Assessment chat is not part of this flow"}</span>
+          <span className="footer-lock" aria-hidden="true">
+            ▣
+          </span>
+          <span>
+            {isRepresentativeWorkspace
+              ? "Organization overview · Open Interview to answer questions"
+              : "Organization setup only · Assessment chat is not part of this flow"}
+          </span>
         </div>
       </section>
     </div>

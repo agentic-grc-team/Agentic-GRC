@@ -160,6 +160,46 @@ describe("AssessmentWorkspace", () => {
     expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-1:assess-1");
   });
 
+  it("retries a failed organization read without creating an assessment", async () => {
+    listOrganizations.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server is temporarily unavailable.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading organizations" }));
+    expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-1:assess-1");
+    expect(createAssessment).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed assessment list without creating an assessment", async () => {
+    listAssessments.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry loading assessments" }));
+    expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-1:assess-1");
+    expect(createAssessment).not.toHaveBeenCalled();
+  });
+
+  it("retries only a failed scope read", async () => {
+    getAssessmentScope.mockRejectedValueOnce(new ApiError(504, {}));
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry loading scope" }));
+    expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-1:assess-1");
+    expect(createAssessment).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed compliance summary read", async () => {
+    getReportPreview.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry loading compliance summary" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/Could not load compliance summary/)).not.toBeInTheDocument(),
+    );
+    expect(getReportPreview).toHaveBeenCalledTimes(2);
+    expect(createAssessment).not.toHaveBeenCalled();
+  });
+
   it("offers Microsoft 365 collection to a consultant", async () => {
     renderWorkspace();
 

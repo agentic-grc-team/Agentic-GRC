@@ -88,6 +88,12 @@
   font-size: 11px;
 }
 
+.role-administrator .assessment-workspace [role="status"].assessment-success {
+  background: #142118;
+  border-color: #31513d;
+  color: #bce9ca;
+}
+
 .assessment-scope {
   margin-top: 10px;
   padding: 22px;
