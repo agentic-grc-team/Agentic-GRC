@@ -26,7 +26,7 @@ from tests.test_answer_proposals import (  # noqa: F401 (PostgreSQL fixture)
     document,
 )
 from tests.test_contradictions import NEGATED_POLICY, answer
-from tests.test_evidence_items import make_setup
+from tests.test_evidence_items import make_setup, proposal
 from tests.test_report_db_source import make_result, make_review
 from tests.test_reports import extract_pdf_text
 
@@ -203,8 +203,14 @@ def sample_snapshot(db, setup):
     )
 
 
-def test_a_document_documents_and_a_passing_check_verifies(db, setup):
+def attach(db, setup, evidence, user=None):
+    link_evidence_to_control(db, setup.organization.id, evidence.id, setup.mfa.id, (user or setup.representative).id)
+    db.commit()
+
+
+def test_an_attached_document_documents_and_a_passing_check_verifies(db, setup):
     policy = document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
+    attach(db, setup, policy)
     snapshot = sample_snapshot(db, setup)
 
     evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id)
@@ -231,8 +237,35 @@ def test_a_linked_file_is_never_verification(db, setup, linker):
     assert evidence.documented is False
 
 
+def test_an_unconfirmed_match_from_an_unattached_file_does_not_document_the_practice(db, setup):
+    document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
+    # A file attached to another control does not count either.
+    other = document(db, setup.organization, MFA_POLICY, name="other.pdf", assessment_id=setup.assessment.id)
+    link_evidence_to_control(db, setup.organization.id, other.id, setup.review.id, setup.consultant.id)
+    db.commit()
+
+    evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id)["PR.AA-03"]
+
+    assert evidence.documented is False
+    assert evidence.document_references == []
+
+
+@pytest.mark.parametrize("state, documented", [("confirmed", True), ("corrected", True), ("proposed", False)])
+def test_only_a_confirmed_document_answer_documents_the_practice(db, setup, state, documented):
+    evidence_file = document(db, setup.organization, "Unrelated text.", assessment_id=setup.assessment.id)
+    row = proposal(db, setup, evidence_file, state, user=setup.representative if state != "proposed" else None)
+
+    evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id).get("PR.AA-03", MaturityEvidence())
+
+    assert evidence.documented is documented
+    if documented:
+        assert evidence.document_references == [f"document_span:{evidence_file.id}#page=2"]
+    assert row.state == state
+
+
 def test_a_negated_passage_does_not_document_the_practice(db, setup):
-    document(db, setup.organization, NEGATED_POLICY, assessment_id=setup.assessment.id)
+    negated = document(db, setup.organization, NEGATED_POLICY, assessment_id=setup.assessment.id)
+    attach(db, setup, negated)
 
     evidence = maturity_evidence(db, setup.organization.id, setup.assessment.id).get("PR.AA-03", MaturityEvidence())
 
@@ -253,7 +286,7 @@ def test_a_contradiction_between_sources_is_carried_to_maturity(db, setup):
 
 
 def test_the_report_carries_maturity_from_final_results_and_evidence(db, setup):
-    document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id)
+    attach(db, setup, document(db, setup.organization, MFA_POLICY, assessment_id=setup.assessment.id))
     sample_snapshot(db, setup)
     accepted = make_result(db, setup.organization, setup.mfa, control_status="implemented")
     make_review(db, setup.organization, accepted, setup.consultant)

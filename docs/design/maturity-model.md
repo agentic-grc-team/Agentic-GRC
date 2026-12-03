@@ -29,7 +29,7 @@ These rules are provisional. They are implemented in `app/services/maturity.py`.
 |---|---|
 | 0 Not performed | The final status is *Not implemented* |
 | 1 Performed | *Implemented* or *Partially implemented*. Partial never goes higher, because the practice does not cover the scope. |
-| 2 Documented | *Implemented*, and a document of the organization is about the subcategory: an HU-12 passage or an HU-13 document answer, not negated |
+| 2 Documented | *Implemented*, and a document of the organization supports it: an HU-13 document answer the representative **confirmed or corrected**, or an HU-12 passage from a file **attached to that subcategory**. Negated passages never count. An unconfirmed match from an unattached file does not count: a lexical hit like "we plan to introduce MFA next year" must not make a control Documented in the client report. |
 | 3 Managed | *Documented*, plus all of these: the practice is observed independently (a passing Microsoft 365 check), no evidence is pending, and the HU-14 detector found no contradiction. A linked file never counts as verification, whoever linked it: linking attaches a file, it does not verify it. |
 | 4–5 | Only set by a consultant. They need measurement and continuous-improvement evidence that the assessment does not collect. |
 
@@ -62,7 +62,7 @@ So missing information never looks like a low score. The model doesn't depend on
 
 ## Known limitations
 
-- "Documented" relies on the lexical HU-12 matcher. A passage can be about the subcategory without being a formal, approved policy. The evidence rubric says approval and currency matter, and the matcher can't see either.
+- "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.
 - Verification only covers the three Microsoft 365 checks. Most subcategories cannot reach level 3 without a consultant. When consultant verification of evidence is recorded (the reserved `expert_verified` assurance), it can count too.
 - The consultant cannot yet set `maturity_current` or `maturity_target` from the review UI. The columns exist, and the rules already honour them.
 - Findings that explain the gap (classification guide §7) are not linked yet.
