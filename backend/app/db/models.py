@@ -82,6 +82,7 @@ class OrganizationSize(Base):
 
     code: Mapped[str] = mapped_column(String(30), primary_key=True)
     label: Mapped[str] = mapped_column(String(100), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="50")
     organizations: Mapped[list[Organization]] = relationship(back_populates="organization_size")
 
 

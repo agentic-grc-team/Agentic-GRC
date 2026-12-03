@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db_session
@@ -18,7 +18,13 @@ def list_industry_sectors(
     db: Session = Depends(get_db_session),
     _user: User = Depends(get_current_user),
 ) -> list[CatalogOption]:
-    rows = db.scalars(select(IndustrySector).order_by(IndustrySector.label)).all()
+    rows = db.scalars(
+        select(IndustrySector).order_by(
+            case((IndustrySector.code == "other", 1), else_=0),
+            IndustrySector.label,
+            IndustrySector.code,
+        )
+    ).all()
     return [CatalogOption(code=row.code, label=row.label) for row in rows]
 
 
@@ -27,7 +33,13 @@ def list_organization_sizes(
     db: Session = Depends(get_db_session),
     _user: User = Depends(get_current_user),
 ) -> list[CatalogOption]:
-    rows = db.scalars(select(OrganizationSize).order_by(OrganizationSize.label)).all()
+    rows = db.scalars(
+        select(OrganizationSize).order_by(
+            OrganizationSize.sort_order,
+            OrganizationSize.label,
+            OrganizationSize.code,
+        )
+    ).all()
     return [CatalogOption(code=row.code, label=row.label) for row in rows]
 
 

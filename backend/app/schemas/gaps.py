@@ -16,7 +16,9 @@ from app.schemas.report import (
 
 class GapRisk(BaseModel):
     name: str
-    severity: str
+    # Extreme, High, Medium or Low. None for a risk named in Aligo's guide whose severity Aligo has
+    # not given yet: it is shown as pending, never invented (AGRC-202).
+    severity: str | None = None
 
 
 class GapRemediation(BaseModel):
