@@ -20,7 +20,7 @@ The rules are conservative and provisional until Aligo confirms them:
 4. With no assessing answer: not applicable if every answer is not applicable, otherwise not
    assessed.
 5. Answers that differ always go to human review. Detecting and recording contradictions between
-   answers as such is HU-07.
+   answers as such is HU-07 (consistency.py), which uses explicit rules instead of any difference.
 """
 
 from __future__ import annotations

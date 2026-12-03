@@ -100,4 +100,6 @@ To add another language, translate the KB files, `prompts.py` and the eval cases
 
 ## Not in this slice (next steps)
 
-Contradiction detection (HU-07), linking uploaded evidence documents to agent results (E3).
+Linking uploaded evidence documents to agent results (E3). Contradictions between answers of the same
+interview (HU-07) are detected by `consistency.py` from the knowledge base's `consistency_rules`; see
+`docs/design/hu07-answer-contradictions.md`.
