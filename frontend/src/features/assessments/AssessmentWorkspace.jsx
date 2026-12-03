@@ -339,9 +339,16 @@ export default function AssessmentWorkspace({
             />
           </label>
           {knowledgeBases.length > 1 && (
-            <label className="assessment-field">
+            <label className="assessment-field assessment-kb-field">
               Knowledge base
-              <select value={kbVersion} onChange={(event) => setKbVersion(event.target.value)}>
+              <select
+                value={kbVersion}
+                onChange={(event) => setKbVersion(event.target.value)}
+                // The whole label on hover, where a narrow screen still cuts it.
+                title={knowledgeBaseLabel(
+                  knowledgeBases.find((item) => item.kb_version === kbVersion) ?? knowledgeBases[0],
+                )}
+              >
                 {knowledgeBases.map((item) => (
                   <option key={item.kb_version} value={item.kb_version}>
                     {knowledgeBaseLabel(item)}
