@@ -785,11 +785,26 @@ def _interview_progress(
         )
         .order_by(DecisionTraceRecord.created_at, DecisionTraceRecord.id)
     ).all()
-    statuses = {
-        trace.output.get("question_code"): trace.output.get("status")
-        for trace in traces
-        if trace.output.get("question_code")
-    }
+    statuses = {}
+    for trace in traces:
+        output = trace.output
+        code = output.get("question_code")
+        if not code:
+            continue
+        # A combined result's status belongs to the control. Use the status
+        # of this question, which may still be not_assessed.
+        own_status = next(
+            (
+                item.get("status")
+                for item in output.get("combined_from", [])
+                if item.get("question_code") == code
+            ),
+            output.get("status"),
+        )
+        if own_status != "not_assessed":
+            statuses[code] = own_status
+        else:
+            statuses.setdefault(code, own_status)
     questions = [
         InterviewQuestionProgress(
             code=question.code,

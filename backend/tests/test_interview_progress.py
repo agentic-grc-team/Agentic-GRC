@@ -46,3 +46,49 @@ def test_progress_counts_questions_once_across_many_to_many_mappings(monkeypatch
         ("AST-01", True),
         ("AST-02", False),
     ]
+
+
+def test_progress_uses_question_status_in_combined_control_trace(monkeypatch):
+    def question(code):
+        return SimpleNamespace(
+            code=code,
+            module="Access",
+            mappings=[SimpleNamespace(node_code="PR.AA-02")],
+        )
+
+    monkeypatch.setattr(
+        interviews,
+        "load_knowledge_base",
+        lambda *_args: SimpleNamespace(questions=[question("ACC-01"), question("ACC-02")]),
+    )
+
+    class Database:
+        def execute(self, _statement):
+            return SimpleNamespace(all=lambda: [])
+
+        def scalars(self, _statement):
+            return SimpleNamespace(
+                all=lambda: [
+                    SimpleNamespace(output={"question_code": "ACC-01", "status": "implemented"}),
+                    SimpleNamespace(
+                        output={
+                            "question_code": "ACC-02",
+                            "status": "implemented",
+                            "combined_from": [
+                                {"question_code": "ACC-01", "status": "implemented"},
+                                {"question_code": "ACC-02", "status": "not_assessed"},
+                            ],
+                        }
+                    ),
+                ]
+            )
+
+    assessment = SimpleNamespace(organization_id=uuid4(), id=uuid4(), kb_version="csf-0.3")
+    scope = [SimpleNamespace(control_code="PR.AA-02")]
+    progress = interviews._interview_progress(Database(), assessment, scope)
+
+    assert (progress.completed, progress.total, progress.remaining, progress.percentage) == (1, 2, 1, 50)
+    assert [(item.code, item.completed) for item in progress.questions] == [
+        ("ACC-01", True),
+        ("ACC-02", False),
+    ]
