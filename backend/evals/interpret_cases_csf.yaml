@@ -1,4 +1,4 @@
-# csf-0.3 interpretation test set (AGRC-228): the questions that map to more than one NIST CSF 2.0
+# csf-0.3 interpretation test set (AGRC-228): 8 of the 11 questions that map to more than one NIST CSF 2.0
 # subcategory. Same format and rules as interpret_cases.yaml; run it with the csf-0.3 questions:
 #
 #   AGRC_KB_PATH=app/agent/data/kb_csf_0_3.yaml \

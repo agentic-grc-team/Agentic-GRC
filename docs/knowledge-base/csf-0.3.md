@@ -138,9 +138,9 @@ agent's state, so nothing an answer said is lost.
   0.4.0). Each prompt reads one question, its intent and the detail it needs, never its mappings, so a
   question that informs several subcategories is interpreted like any other. The labelled answers in
   [`backend/evals/interpret_cases_csf.yaml`](../../backend/evals/interpret_cases_csf.yaml) cover the
-  csf-0.3 questions with more than one mapping.
+  csf-0.3 questions with more than one mapping (8 of the 11).
 
-Results with `llama3.1:8b` (M4 Mac, 1 December 2026, 16 cases):
+Results with `llama3.1:8b` (M4 Mac, 1 December 2026, 15 cases):
 
 | intent | category | specificity | mentions_evidence | action |
 | --- | --- | --- | --- | --- |
@@ -239,11 +239,14 @@ it otherwise.
 - **Combining answers works within one interview session.** A later session does not ask the
   questions an earlier one answered (section 4), but when it answers another question about an
   already assessed subcategory, it does not combine with the earlier session's answers: its result
-  becomes a new draft version, or only a trace once an expert has reviewed the subcategory.
+  becomes a new draft version, or only a trace once an expert has reviewed the subcategory. So a
+  later "no" can replace an earlier "yes" for the same subcategory without going to review. Seeding a
+  new session with the earlier sessions' results, so it combines with them, is a follow-up (#114
+  review).
 - **Answers are not weighted.** A side mapping counts the same as a direct one when answers are
   combined.
-- **Evaluation cases.** `evals/interpret_cases_csf.yaml` covers the 8 multi-mapping questions with
-  16 answers; the other csf-0.3 questions are only covered by the rules tests.
+- **Evaluation cases.** `evals/interpret_cases_csf.yaml` covers 8 of the 11 multi-mapping questions with
+  15 answers; the other csf-0.3 questions are only covered by the rules tests.
 - **"X, but not Y" answers.** The model can read an answer that covers only one of the things a
   question asks as "no" instead of "partial" (section 4), so the proposed status is more severe than
   the answer. The consultant reviewing the result can correct it; a larger model or a question split in two would

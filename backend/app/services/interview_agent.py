@@ -164,13 +164,7 @@ def _run_interview_graph(
                 from app.agent.nodes import initial_state
 
                 # AGRC-228: a new session does not ask again what an earlier one already answered.
-                answered = _questions_answered_in_assessment(db, context.assessment)
-                remaining = [code for code in context.question_codes if code not in answered]
-                if not remaining:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="Every interview question of this assessment has already been answered.",
-                    )
+                remaining, skipped = _remaining_question_codes(db, context)
                 graph.invoke(
                     initial_state(
                         str(interview_session.organization_id),
@@ -178,7 +172,7 @@ def _run_interview_graph(
                         remaining,
                         in_scope_control_codes=context.control_codes,
                         kb_version=context.knowledge_base.kb_version,
-                        skipped_question_codes=[code for code in context.question_codes if code in answered],
+                        skipped_question_codes=skipped,
                     ),
                     config,
                 )
@@ -364,6 +358,33 @@ def _load_agent_context(db: Session, interview_session: AssessmentSession) -> _A
         question_ids=question_ids,
         document_answers=_accepted_document_answers(db, assessment),
     )
+
+
+ALL_QUESTIONS_ANSWERED = "Every interview question of this assessment has already been answered."
+
+
+def ensure_questions_remain(
+    db: Session, organization_id: UUID, assessment_id: UUID, block_id: UUID | None
+) -> None:
+    """Refuse a new session (409) when earlier sessions already answered every question (AGRC-228).
+
+    Called before a new session is written, so a refused request leaves nothing behind.
+    """
+    # An unsaved session only carries what the context needs: it is never added to the database.
+    probe = AssessmentSession(organization_id=organization_id, assessment_id=assessment_id, block_id=block_id)
+    _remaining_question_codes(db, _load_agent_context(db, probe))
+
+
+def _remaining_question_codes(db: Session, context: _AgentContext) -> tuple[list[str], list[str]]:
+    """The questions a new session asks, and those it skips because an earlier session answered them."""
+    answered = _questions_answered_in_assessment(db, context.assessment)
+    remaining = [code for code in context.question_codes if code not in answered]
+    scope = set(context.control_codes)
+    if not any(
+        mapping.node_code in scope for code in remaining for mapping in context.knowledge_base.get(code).mappings
+    ):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALL_QUESTIONS_ANSWERED)
+    return remaining, [code for code in context.question_codes if code in answered]
 
 
 def _questions_answered_in_assessment(db: Session, assessment: Assessment) -> set[str]:
