@@ -81,7 +81,7 @@ def test_implemented_without_a_document_is_performed():
     control = one(final("PR.AA-03", "implemented"))
 
     assert control.current == 1
-    assert any("No document" in reason for reason in control.reasons)
+    assert any("No confirmed document answer" in reason for reason in control.reasons)
 
 
 def test_implemented_with_a_document_is_documented_but_not_managed_without_verification():
