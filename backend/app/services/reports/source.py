@@ -20,6 +20,9 @@ from app.db.models import (
     TenantConfigurationSnapshot,
 )
 from app.schemas.report import (
+    TENANT_CHECK_OUTCOME_LABELS,
+    TENANT_CHECK_TITLES,
+    TENANT_SOURCE_LABELS,
     AssessmentInfo,
     ControlInScope,
     EvidenceReference,
@@ -28,13 +31,11 @@ from app.schemas.report import (
     ReportInput,
     ResultReview,
     ResultVersion,
-    TENANT_CHECK_OUTCOME_LABELS,
-    TENANT_CHECK_TITLES,
-    TENANT_SOURCE_LABELS,
     TenantCheckEvidence,
     TenantEvidence,
     TenantSettingReference,
 )
+from app.services.maturity import maturity_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -375,6 +376,8 @@ class DbReportSource:
                 evidence_pending=bool(result.evidence_pending),
                 created_at=result.created_at,
                 review=review,
+                maturity_current=result.maturity_current,
+                maturity_target=result.maturity_target,
             )
 
             if result.assessment_control_id in versions_by_control_id:
@@ -401,6 +404,7 @@ class DbReportSource:
             controls=controls_in_scope,
             is_demo_data=False,
             tenant_evidence=_tenant_evidence(db, organization_id, assessment_id),
+            maturity_evidence=maturity_evidence(db, organization_id, assessment_id) if controls else {},
         )
 
 

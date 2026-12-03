@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import ReadRecovery from "../../components/ReadRecovery.jsx";
+
 import { listPendingReviews, submitReviewDecision } from "./api.js";
 
 import ReviewEvidence from "./ReviewEvidence.jsx";
@@ -19,11 +21,22 @@ const DECISION_COOLDOWN_MS = 1000;
 const NOTICE_DURATION_MS = 3000;
 const NOTICE_EXIT_MS = 250;
 
+// Aligo's maturity scale (handover 06_classification, section 7); 0 is never set by a consultant.
+const MATURITY_OPTIONS = [
+  ["1", "Performed"],
+  ["2", "Documented"],
+  ["3", "Managed"],
+  ["4", "Quantitatively Managed"],
+  ["5", "Optimizing"],
+];
+
 export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrganizationChange }) {
   const [reviews, setReviews] = useState([]);
   const [selectedResultId, setSelectedResultId] = useState("");
   const [comment, setComment] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [reviewsReload, setReviewsReload] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -36,6 +49,8 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   const [editedExplanation, setEditedExplanation] = useState("");
   const [justification, setJustification] = useState("");
   const [notAssessedReason, setNotAssessedReason] = useState("");
+  const [maturityCurrent, setMaturityCurrent] = useState("");
+  const [maturityTarget, setMaturityTarget] = useState("");
 
   const sessionRef = useRef(null);
   const accessTokenRef = useRef(accessToken);
@@ -69,6 +84,8 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     setEditedExplanation("");
     setJustification("");
     setNotAssessedReason("");
+    setMaturityCurrent("");
+    setMaturityTarget("");
   }
 
   useEffect(() => {
@@ -81,6 +98,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     setSelectedResultId("");
     setComment("");
     setError("");
+    setLoadFailed(false);
     setNotice("");
     setNoticeExiting(false);
     setIsCoolingDown(false);
@@ -94,6 +112,8 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     setEditedExplanation("");
     setJustification("");
     setNotAssessedReason("");
+    setMaturityCurrent("");
+    setMaturityTarget("");
 
     async function loadReviews() {
       try {
@@ -104,6 +124,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         }
       } catch (requestError) {
         if (isActive) {
+          setLoadFailed(true);
           setError(requestError.message || "Unable to load pending reviews.");
         }
       } finally {
@@ -123,7 +144,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         sessionRef.current = null;
       }
     };
-  }, [sessionKey]);
+  }, [sessionKey, reviewsReload]);
 
   const review = completedAssessment
     ? null
@@ -158,6 +179,8 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     setEditedExplanation(review.explanation);
     setJustification(review.justification || "");
     setNotAssessedReason(review.not_assessed_reason || "");
+    setMaturityCurrent(review.maturity_current == null ? "" : String(review.maturity_current));
+    setMaturityTarget(review.maturity_target == null ? "" : String(review.maturity_target));
     setIsEditing(true);
     setError("");
     clearNotice();
@@ -220,6 +243,17 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
 
       if (editedStatus === "not_assessed") {
         modifiedResult.not_assessed_reason = notAssessedReason.trim();
+      }
+
+      // AGRC-192: only a level the consultant changed is sent, so the server keeps the others.
+      // Choosing "Derive by rule" or "Default target" over a saved level sends null to clear it.
+      if (editedStatus !== "not_applicable") {
+        if (maturityCurrent !== String(review.maturity_current ?? "")) {
+          modifiedResult.maturity_current = maturityCurrent === "" ? null : Number(maturityCurrent);
+        }
+        if (maturityTarget !== String(review.maturity_target ?? "")) {
+          modifiedResult.maturity_target = maturityTarget === "" ? null : Number(maturityTarget);
+        }
       }
     }
 
@@ -289,7 +323,21 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   }
 
   if (isLoading) {
-    return <p>Loading pending reviews...</p>;
+    return <p role="status">Loading pending reviews...</p>;
+  }
+
+  if (loadFailed) {
+    return (
+      <section className="expert-review-workspace">
+        <p className="eyebrow">EXPERT REVIEW</p>
+        <h1>Unable to load pending reviews</h1>
+        <ReadRecovery
+          message={error}
+          label="Retry loading reviews"
+          onRetry={() => setReviewsReload((count) => count + 1)}
+        />
+      </section>
+    );
   }
 
   if (error && reviews.length === 0) {
@@ -407,6 +455,12 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
           <strong>Current maturity:</strong> {review.maturity_current ?? "Not available"}
         </p>
 
+        {review.maturity_target != null && (
+          <p>
+            <strong>Target maturity:</strong> {review.maturity_target}
+          </p>
+        )}
+
         <p>
           <strong>AI confidence:</strong>{" "}
           {review.confidence == null ? "Not available" : `${Math.round(review.confidence * 100)}%`}
@@ -485,6 +539,55 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
                 rows="3"
               />
             </label>
+          )}
+
+          {editedStatus !== "not_applicable" && (
+            <>
+              <p className="muted-copy">
+                Maturity uses Aligo&apos;s five-level scale, an industry convention rather than a
+                NIST rating. Leave a level on &quot;Derive by rule&quot; to use the provisional rule
+                and the default target.
+              </p>
+
+              <label className="review-comment">
+                Current maturity
+                <select
+                  value={maturityCurrent}
+                  onChange={(event) => setMaturityCurrent(event.target.value)}
+                  disabled={isSubmitting}
+                >
+                  <option value="">Derive by rule (provisional)</option>
+                  {MATURITY_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {`${value} ${label}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {editedStatus === "not_implemented" && Number(maturityCurrent) >= 2 && (
+                <p className="muted-copy" role="note">
+                  A Not implemented result is usually level 0 or 1. Explain a higher level in the
+                  review comment.
+                </p>
+              )}
+
+              <label className="review-comment">
+                Target maturity
+                <select
+                  value={maturityTarget}
+                  onChange={(event) => setMaturityTarget(event.target.value)}
+                  disabled={isSubmitting}
+                >
+                  <option value="">Default target (provisional)</option>
+                  {MATURITY_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {`${value} ${label}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
           )}
         </div>
       )}
