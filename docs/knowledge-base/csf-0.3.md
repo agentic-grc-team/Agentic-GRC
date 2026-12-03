@@ -107,7 +107,8 @@ provisional until Aligo confirms them:
    named in the reason and the result goes to human review. An unanswered question is never counted
    as compliant or as non-compliant.
 4. With no assessing answer: not applicable if every answer is not applicable, otherwise not assessed.
-5. Answers that differ always go to human review. Recording contradictions as such is HU-07.
+5. Answers that differ always go to human review. Answers that cannot both be true are recorded
+   as contradictions by HU-07, from the consistency rules in section 7a.
 
 The combined result is recorded with rule `rule:combined_answers` (version 0.1.0). Its trace lists
 each question's status and reason (`combined_from`), cites the turns of every answer and the
@@ -170,6 +171,23 @@ it otherwise.
   `python scripts/run_interview.py --only BCM-01` asks csf-0.3 questions in the terminal, without the
   backend. In the backend, `AGRC_KB_PATH` replaces only the version written in that file.
 
+## 7a. Consistency rules (HU-07)
+
+`consistency_rules` lists answers that need another answer to hold: if the participant says the
+first question is implemented or partially implemented, but every required question answered in
+the same interview is not implemented, the agent records a contradiction for review. The PO approved
+seven rules on 3 December 2026, provisional until Aligo confirms them:
+
+| Rule | If this is in place… | …this must be too |
+| --- | --- | --- |
+| `policy-acknowledged-needs-policy` | ISM-03 staff acknowledge the policy, compliance is checked | ISM-01 |
+| `policy-reviewed-needs-policy` | ISM-02 the policy is reviewed on a schedule | ISM-01 |
+| `inventory-reconciled-needs-inventory` | AST-03 inventories are checked against reality | AST-01 or AST-02 |
+| `assets-ranked-needs-inventory` | AST-04 assets are ranked by criticality | AST-01 or AST-02 |
+| `restore-tested-needs-backups` | BCM-02 restores are tested | BCM-01 |
+| `mfa-for-everyone-covers-administrators` | RAC-01 MFA for all users outside the office | IAM-01 |
+| `alerts-watched-need-alerting` | LOG-02 alerts are watched every day | LOG-01, NET-01 or END-02 |
+
 ## 7. Open items with Aligo
 
 | Item | What is needed |
@@ -178,6 +196,7 @@ it otherwise.
 | Q2, Recover | Confirm RC.RP-02 and RC.RP-05, or defer Recover explicitly so the report does not imply coverage |
 | Q3, rules | Confirm the provisional priority, risks and remediation of the 19 new subcategories (AGRC-202), the severity of the risks the guide does not rate, and a risk for an outage (RC.RP-02) |
 | Combining answers | Confirm the rules in section 3, or give the rule Aligo's analysts use |
+| Consistency rules | Confirm the seven rules in section 7a, and add the pairs Aligo's analysts check |
 
 ## 8. Known limitations
 
