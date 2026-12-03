@@ -528,6 +528,18 @@ describe("AssessmentWorkspace", () => {
     expect(await screen.findByRole("combobox", { name: "Knowledge base" })).toHaveValue("csf-0.3");
   });
 
+  it("shows the whole label of the chosen knowledge base on hover, where the field cuts it", async () => {
+    renderWorkspace();
+
+    const select = await screen.findByRole("combobox", { name: "Knowledge base" });
+    expect(select).toHaveAttribute("title", "Demo: identity and access · 3 controls · provisional");
+
+    fireEvent.change(select, { target: { value: "csf-0.3" } });
+
+    expect(select).toHaveAttribute("title", "NIST CSF 2.0 MVP scope · 22 controls · provisional");
+    expect(select.closest("label")).toHaveClass("assessment-kb-field");
+  });
+
   it("creates the assessment with the knowledge base the consultant chose", async () => {
     createAssessment.mockResolvedValue({
       ...assessment("assess-2", "MVP review"),

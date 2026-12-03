@@ -53,6 +53,14 @@
   margin-bottom: 0;
 }
 
+/* The knowledge-base label ("Demo: identity and access · 3 controls · provisional") is longer than
+   the title, so its field may grow to 480px, room for the whole label in wider fonts such as Segoe
+   UI. Next to the title it fills the row, and the button moves to the line below. */
+.assessment-create-form .assessment-kb-field {
+  flex-basis: 100%;
+  max-width: 480px;
+}
+
 .assessment-note,
 .assessment-empty {
   margin: 0 0 18px;
