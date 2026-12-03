@@ -241,7 +241,7 @@ def test_json_export_includes_the_comparison_only_when_asked(two_assessments):
     assert plain["comparison"] is None
 
     compared = json.loads(client.get(f"{BASE}/report.json", params={"compare_with": str(PREVIOUS_ID)}).text)
-    assert compared["export_version"] == "1.3"
+    assert compared["export_version"] == "1.4"
     assert compared["comparison"]["previous"]["id"] == str(PREVIOUS_ID)
     assert compared["comparison"]["current"]["compliance"] == compared["report"]["summary"]["compliance"]
 
@@ -250,7 +250,7 @@ def test_pdf_export_with_comparison_has_the_comparison_section(two_assessments):
     response = client.get(f"{BASE}/report.pdf", params={"compare_with": str(PREVIOUS_ID)})
     assert response.status_code == 200
     text = extract_pdf_text(response.content)
-    assert "8. Comparison with First access assessment" in text
+    assert "9. Comparison with First access assessment" in text
     assert "+12.5 percentage points" in text
     assert "Improved" in text and "Declined" in text
 

@@ -54,6 +54,10 @@ Generate and store the production key separately from local development keys.
    is out of date. An authorized user can finalize a new immutable version.
    Identical content cannot be signed again while the latest version remains active merely
    because the preview generation time changed.
+   The snapshot includes the maturity section (AGRC-193), which reads the assessment's evidence.
+   Attaching a document, confirming a document answer or collecting a new Microsoft 365 snapshot
+   can therefore mark a signed report out of date even when no control result changed. This is
+   intended: the signed PDF no longer shows the same maturity.
 7. An authorized administrator or consultant can revoke an active signature with a reason.
    Revocation preserves the signed PDF and audit data but makes the public verification page
    show the revoked state immediately.
