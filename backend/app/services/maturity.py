@@ -9,7 +9,8 @@ Rules (rule:maturity-0.1, provisional until Aligo confirms them; docs/design/mat
 * Otherwise the level climbs only as far as the evidence supports it:
     0 Not performed  the final status is Not implemented
     1 Performed      Implemented or Partially implemented (partial never goes higher)
-    2 Documented     Implemented, and a document of the organization is about the subcategory
+    2 Documented     Implemented, and a document of the organization supports it: a document answer
+                     the representative confirmed, or a passage from a file attached to the subcategory
     3 Managed        Documented, and the practice is observed independently (a passing Microsoft 365
                      check), with no evidence pending and no contradiction between sources.
                      Linking a file is not verifying it, so a link never raises the level.
@@ -50,16 +51,20 @@ def maturity_evidence(db: Session, organization_id: UUID, assessment_id: UUID) -
         for control in detect_contradictions(db, organization_id, assessment_id, collection=collection).controls
     }
 
+    # Files a member attached to each control. A passage only documents the practice when its file was
+    # attached to that control; an unconfirmed lexical match alone never does (review of #118).
+    linked_files = {
+        (item.control_code, item.details.get("evidence_file_id"))
+        for item in collection.items
+        if item.source_type == "document_link"
+    }
+
     evidence: dict[str, MaturityEvidence] = {}
     for item in collection.items:
         entry = evidence.setdefault(item.control_code, MaturityEvidence())
-        if item.source_type in ("document_passage", "document_answer"):
-            text = item.content
-            if item.source_type == "document_answer":
-                text = item.details.get("excerpt") or item.content
-            if not is_negated(text):
-                entry.documented = True
-                _add(entry.document_references, item.reference)
+        if _documents_the_practice(item, linked_files):
+            entry.documented = True
+            _add(entry.document_references, item.reference)
         elif item.source_type == "tenant_check" and item.outcome == "pass":
             # A linked file is attached, not verified (AGRC-182 review), so it never counts here.
             entry.verified_practice = True
@@ -71,6 +76,16 @@ def maturity_evidence(db: Session, organization_id: UUID, assessment_id: UUID) -
             entry.contradiction = True
             entry.contradiction_ids = [flag.contradiction_id for flag in control.contradictions]
     return evidence
+
+
+def _documents_the_practice(item, linked_files: set) -> bool:
+    """A confirmed document answer, or a passage from a file attached to the same control; never negated."""
+    if item.source_type == "document_answer" and item.assurance == "stated":
+        return not is_negated(item.details.get("excerpt") or item.content)
+    if item.source_type == "document_passage":
+        attached = (item.control_code, item.details.get("evidence_file_id")) in linked_files
+        return attached and not is_negated(item.content)
+    return False
 
 
 def _add(references: list[str], reference: str) -> None:
@@ -178,10 +193,15 @@ def _derived_level(status: str, evidence_pending: bool, evidence: MaturityEviden
     reasons = ["Final status Implemented: the practice is performed (level 1)."]
     references: list[str] = []
     if not evidence.documented:
-        reasons.append("No document of the organization is about this subcategory, so at most 1 Performed.")
+        reasons.append(
+            "No confirmed document answer and no passage from a file attached to this subcategory, "
+            "so at most 1 Performed."
+        )
         return 1, reasons, references
 
-    reasons.append("A document of the organization is about this subcategory: 2 Documented.")
+    reasons.append(
+        "A confirmed document answer or a passage from a file attached to this subcategory: 2 Documented."
+    )
     references += evidence.document_references
     blockers = []
     if not evidence.verified_practice:

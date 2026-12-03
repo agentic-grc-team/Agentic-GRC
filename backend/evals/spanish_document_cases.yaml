@@ -1,0 +1,51 @@
+# Small, original Spanish-language cases for document passage matching.
+# These validate topical retrieval only; a match is not proof of implementation.
+language: es
+provenance:
+  type: synthetic
+  note: "Examples authored for this evaluation; no INCIBE or client document text is redistributed."
+cases:
+  - id: mfa_accented_policy
+    format: docx
+    text: "Todas las cuentas de administrador deben usar autenticación multifactor."
+    expected_control_codes: [PR.AA-03]
+
+  - id: mfa_unaccented_export
+    format: txt
+    text: "La autenticacion de doble factor se exige para las cuentas privilegiadas."
+    expected_control_codes: [PR.AA-03]
+
+  - id: user_offboarding
+    format: docx_table
+    text: "Baja de usuarios | Recursos Humanos notifica a TI; el mismo día se debe deshabilitar la cuenta y revocar el acceso."
+    expected_control_codes: [PR.AA-01]
+
+  - id: periodic_access_review
+    format: xlsx
+    text: "Control | Frecuencia | Responsable\nRevisión de permisos | Trimestral | Propietario del sistema"
+    expected_control_codes: [PR.AA-05]
+
+  - id: supporting_terms_without_control
+    format: txt
+    text: "Recursos Humanos registra la fecha de salida del empleado y del contratista."
+    expected_control_codes: []
+
+  - id: unrelated_spanish_policy
+    format: csv
+    text: "La empresa conserva los recibos de viaje durante cinco años y revisa los gastos mensualmente."
+    expected_control_codes: []
+
+  - id: mfa_pdf_with_accents
+    format: pdf
+    text: "La autenticación multifactor protege las cuentas de administrador."
+    expected_control_codes: [PR.AA-03]
+
+  - id: mfa_configuration_export
+    format: csv
+    text: "MFA | Estado: habilitado | Cuentas de administrador"
+    expected_control_codes: [PR.AA-03]
+
+  - id: ambiguous_access_statement
+    format: txt
+    text: "La empresa aplica medidas de seguridad cuando resulta necesario para proteger sus sistemas."
+    expected_control_codes: []

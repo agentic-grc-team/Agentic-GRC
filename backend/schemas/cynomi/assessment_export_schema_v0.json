@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aligo.com.co/schemas/agentic-grc/assessment-export-v0.json",
+  "title": "Agentic GRC — assessment export (draft v0)",
+  "description": "Starting point for discussion in Sprint 1. Modelled on Aligo's production GRC finding structure, with confidence and source tracing added.",
+  "type": "object",
+  "required": ["schema_version", "organization", "assessment", "findings"],
+  "properties": {
+    "schema_version": { "const": "0.1.0" },
+    "organization": {
+      "type": "object",
+      "required": ["name", "sector"],
+      "properties": {
+        "name": { "type": "string" },
+        "sector": { "type": "string" },
+        "size_employees": { "type": "integer" },
+        "country": { "type": "string" }
+      }
+    },
+    "assessment": {
+      "type": "object",
+      "required": ["id", "framework", "started_at", "status"],
+      "properties": {
+        "id": { "type": "string" },
+        "framework": { "const": "NIST CSF 2.0" },
+        "scope_subcategories": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(GV|ID|PR|DE|RS|RC)\\.[A-Z]{2}-\\d{2}$" }
+        },
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": ["string", "null"], "format": "date-time" },
+        "status": { "enum": ["in_progress", "awaiting_review", "completed"] },
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": { "enum": ["assessed_org_representative", "aligo_consultant"] },
+              "blocks_answered": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "module", "statement", "issue", "requirement", "priority", "status", "sources", "confidence"],
+        "properties": {
+          "id": { "type": "string" },
+          "module": { "type": "string", "description": "Interview axis: Active Directory, Cloud Security, Incident Response, ..." },
+          "statement": { "type": "string" },
+          "issue": { "type": "string", "description": "What is wrong and the consequence, not a missing checkbox" },
+          "requirement": { "type": "string", "description": "Target state phrased as an achieved condition" },
+          "remediation": {
+            "type": "object",
+            "properties": {
+              "task": { "type": "string" },
+              "description": { "type": "string" },
+              "how_to": { "type": "array", "items": { "type": "string" } },
+              "estimated_effort_hours": { "type": "number" },
+              "dependency": { "enum": ["People", "Process", "Technology"] },
+              "solutions": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "priority": { "enum": ["Critical", "High", "Medium", "Low"] },
+          "status": { "enum": ["Not started", "In progress", "Fulfilled", "Not applicable"] },
+          "improvement_score_pct": { "type": "number" },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "severity": { "enum": ["Extreme", "High", "Medium", "Low"] }
+              }
+            }
+          },
+          "framework_mapping": {
+            "type": "array",
+            "description": "Many-to-many. Each mapping carries its own justification — this is the field the agent must not guess silently.",
+            "items": {
+              "type": "object",
+              "required": ["subcategory", "justification"],
+              "properties": {
+                "subcategory": { "type": "string", "pattern": "^(GV|ID|PR|DE|RS|RC)\\.[A-Z]{2}-\\d{2}$" },
+                "justification": { "type": "string" },
+                "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["requirement", "state"],
+              "properties": {
+                "requirement": { "type": "string", "description": "What proof would satisfy this control" },
+                "state": { "enum": ["provided_sufficient", "provided_insufficient", "documented_absence", "not_requested"] },
+                "artifact_ref": { "type": ["string", "null"] },
+                "validated_by": { "enum": ["agent", "aligo_consultant", null] },
+                "validation_note": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "sources": {
+            "type": "array",
+            "description": "Every input that contributed to this finding. Required — a finding with no sources is not exportable.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["type", "ref"],
+              "properties": {
+                "type": { "enum": ["interview_turn", "document_span", "tenant_configuration", "prior_phase_evidence"] },
+                "ref": { "type": "string" },
+                "excerpt": { "type": "string" }
+              }
+            }
+          },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "requires_human_review": { "type": "boolean" },
+          "review": {
+            "type": "object",
+            "properties": {
+              "reviewed_by_role": { "enum": ["assessed_org_representative", "aligo_consultant"] },
+              "outcome": { "enum": ["accepted", "modified", "rejected"] },
+              "note": { "type": "string" }
+            }
+          },
+          "contradictions": {
+            "type": "array",
+            "description": "Other findings or sources this one conflicts with. The current manual process catches these only if the analyst remembers.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "with_source": { "type": "string" },
+                "explanation": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
