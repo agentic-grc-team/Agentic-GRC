@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.maturity import MaturityEvidence, MaturitySummary
+
 ControlStatus = Literal[
     "implemented",
     "partially_implemented",
@@ -115,27 +117,41 @@ class ResultVersion(BaseModel):
     author_name: str | None = None  # required when author_actor == "aligo_consultant"
     control_status: ControlStatus
     explanation: str
-    justification: str | None = None  # required (non-blank) when control_status == "not_applicable"
-    not_assessed_reason: str | None = None  # required (non-blank) when control_status == "not_assessed"
+    justification: str | None = (
+        None  # required (non-blank) when control_status == "not_applicable"
+    )
+    not_assessed_reason: str | None = (
+        None  # required (non-blank) when control_status == "not_assessed"
+    )
     confidence: float | None = Field(default=None, ge=0, le=1)
     evidence: list[EvidenceReference] = []
-    evidence_pending: bool = False  # True = status rests on an attestation not yet validated
+    evidence_pending: bool = (
+        False  # True = status rests on an attestation not yet validated
+    )
     created_at: datetime
     review: ResultReview | None = None  # only meaningful for agent versions
+    maturity_current: int | None = Field(default=None, ge=1, le=5)  # set by a consultant; None = derive by rule
+    maturity_target: int | None = Field(default=None, ge=1, le=5)
 
     @model_validator(mode="after")
     def validate_version_constraints(self) -> "ResultVersion":
         if self.author_actor == "aligo_consultant":
             if not self.author_name or not self.author_name.strip():
-                raise ValueError("author_name is required and must not be blank when author_actor is aligo_consultant")
+                raise ValueError(
+                    "author_name is required and must not be blank when author_actor is aligo_consultant"
+                )
 
         if self.control_status == "not_applicable":
             if not self.justification or not self.justification.strip():
-                raise ValueError("justification is required and must not be blank when control_status is not_applicable")
+                raise ValueError(
+                    "justification is required and must not be blank when control_status is not_applicable"
+                )
 
         if self.control_status == "not_assessed":
             if not self.not_assessed_reason or not self.not_assessed_reason.strip():
-                raise ValueError("not_assessed_reason is required and must not be blank when control_status is not_assessed")
+                raise ValueError(
+                    "not_assessed_reason is required and must not be blank when control_status is not_assessed"
+                )
 
         if self.review is not None and self.author_actor != "agent":
             raise ValueError("review is only allowed when author_actor is agent")
@@ -147,7 +163,9 @@ class ControlInScope(BaseModel):
     code: str = Field(pattern=r"^(GV|ID|PR|DE|RS|RC)\.[A-Z]{2}-\d{2}$")
     title: str
     versions: list[ResultVersion] = []  # any order; builder sorts by version_no
-    linked_evidence: list[LinkedEvidenceFile] = []  # files linked to the control, oldest first
+    linked_evidence: list[
+        LinkedEvidenceFile
+    ] = []  # files linked to the control, oldest first
 
     @model_validator(mode="after")
     def validate_unique_versions(self) -> "ControlInScope":
@@ -191,7 +209,9 @@ class TenantCheckEvidence(BaseModel):
     outcome: TenantCheckOutcome
     outcome_label: str
     summary: str
-    settings: list[TenantSettingReference] = []  # the snapshot settings the result came from
+    settings: list[
+        TenantSettingReference
+    ] = []  # the snapshot settings the result came from
 
 
 class TenantEvidence(BaseModel):
@@ -211,6 +231,8 @@ class ReportInput(BaseModel):
     controls: list[ControlInScope]
     is_demo_data: bool = False
     tenant_evidence: TenantEvidence | None = None
+    # What the evidence of each subcategory shows, by code (AGRC-192). Empty: maturity uses statuses only.
+    maturity_evidence: dict[str, MaturityEvidence] = {}
 
 
 FinalBasis = Literal["accepted_agent_result", "consultant_version"]
@@ -235,6 +257,8 @@ class FinalResult(BaseModel):
     evidence: list[EvidenceReference] = []
     linked_evidence: list[LinkedEvidenceFile] = []
     evidence_pending: bool = False
+    maturity_current: int | None = None  # from the final version, when a consultant set it
+    maturity_target: int | None = None
 
 
 class PendingItem(BaseModel):
@@ -269,7 +293,9 @@ class ComplianceSummary(BaseModel):
     """
 
     available: bool
-    value_pct: float | None = None  # numerator / denominator * 100, rounded to 1 decimal
+    value_pct: float | None = (
+        None  # numerator / denominator * 100, rounded to 1 decimal
+    )
     numerator: float = 0.0  # implemented + 0.5 * partially_implemented
     denominator: int = 0  # implemented + partially_implemented + not_implemented
     implemented: int = 0
@@ -287,7 +313,9 @@ class ReportSummary(BaseModel):
     pending: int
     final_with_evidence_pending: int = 0
     coverage_pct: float  # finalized / controls_in_scope * 100, rounded to 1 decimal; 0.0 if no controls
-    status_counts: dict[str, int]  # keys: implemented, partially_implemented, not_implemented, not_assessed (always all 4, zero if none). Excludes not_applicable.
+    status_counts: dict[
+        str, int
+    ]  # keys: implemented, partially_implemented, not_implemented, not_assessed (always all 4, zero if none). Excludes not_applicable.
     compliance: ComplianceSummary | None = None  # HU-23; always set by the builder
 
 
@@ -301,17 +329,20 @@ class ReportView(BaseModel):
     assessment: AssessmentInfo
     generated_at: datetime
     is_demo_data: bool
-    scope: list[ScopeItem]  # code + title only, sorted by code. Never include versions (drafts must not leak).
+    scope: list[
+        ScopeItem
+    ]  # code + title only, sorted by code. Never include versions (drafts must not leak).
     results: list[FinalResult]  # sorted by control code
     pending: list[PendingItem]  # sorted by control code
     exclusions: list[Exclusion]  # sorted by control code
     summary: ReportSummary
     tenant_evidence: TenantEvidence | None = None  # None until a Microsoft 365 snapshot is collected
+    maturity: MaturitySummary | None = None  # AGRC-193; always set by the builder
 
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
-REPORT_EXPORT_VERSION = "1.3"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison;
-# 1.3 adds report.tenant_evidence
+REPORT_EXPORT_VERSION = "1.4"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison;
+# 1.3 adds report.tenant_evidence; 1.4 adds report.maturity and results[].maturity_current/maturity_target
 
 
 ComparisonChange = Literal["improved", "declined", "unchanged", "not_comparable"]
@@ -364,7 +395,9 @@ class AssessmentComparison(BaseModel):
     warnings: list[ComparisonWarning] = []
     scope: ComparisonScope
     changed_controls: int = 0  # controls in both assessments whose status changed
-    controls: list[ControlComparison] = []  # controls in both assessments, sorted by code
+    controls: list[
+        ControlComparison
+    ] = []  # controls in both assessments, sorted by code
 
 
 class ComparisonCandidate(BaseModel):
@@ -379,6 +412,67 @@ class ReportExport(BaseModel):
     """Structured export of a report view (HU-21). Same content as the preview and the PDF."""
 
     export_format: Literal["agentic-grc.assessment-report"] = REPORT_EXPORT_FORMAT
-    export_version: Literal["1.3"] = REPORT_EXPORT_VERSION
+    export_version: Literal["1.4"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given
+
+
+SignedReportStatus = Literal["active", "revoked"]
+ReportVerificationResult = Literal["valid", "modified", "revoked", "invalid_signature"]
+
+
+class SignedReportSummary(BaseModel):
+    report_id: UUID
+    assessment_id: UUID
+    version_no: int = Field(ge=1)
+    status: SignedReportStatus
+    finalized_by: str
+    signed_at: datetime
+    key_id: str
+    pdf_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    fingerprint: str
+    verification_url: str
+    revoked_at: datetime | None = None
+    revocation_reason: str | None = None
+
+
+class RevokeSignedReportRequest(BaseModel):
+    reason: str = Field(max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("Revocation reason must contain at least 3 characters.")
+        return normalized
+
+
+class SignedReportState(BaseModel):
+    signing_available: bool
+    can_finalize: bool
+    latest: SignedReportSummary | None = None
+    active: SignedReportSummary | None = None
+    is_outdated: bool = False
+
+
+class ReportSignatureStamp(BaseModel):
+    report_id: UUID
+    version_no: int = Field(ge=1)
+    finalized_by: str
+    signed_at: datetime
+    key_id: str
+    verification_url: str
+
+
+class ReportVerification(BaseModel):
+    report_id: UUID
+    version_no: int = Field(ge=1)
+    status: SignedReportStatus
+    signed_at: datetime
+    key_id: str
+    expected_fingerprint: str
+    revoked_at: datetime | None = None
+    revocation_reason: str | None = None
+    uploaded_fingerprint: str | None = None
+    result: ReportVerificationResult | None = None

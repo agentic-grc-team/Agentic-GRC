@@ -101,7 +101,13 @@ How D2 works (part 2):
 
 The first version put the accepted answer into the interpreter's input as a participant line. In Mihailo's real-model check on #99 that made a document decide the answer ("I don't know" closed as partially implemented, an off-topic reply read as "yes"), so the interpreter no longer sees it. The second review found the follow-up writer still saw it, so it now gets the same document-free dialogue; a test checks that every prompt in a conversation with model-written follow-ups is identical with and without a document. The prompts themselves are unchanged (interpret still 0.3.2).
 
-Follow-up (not in this change): accepted answers are loaded when a turn starts, so one accepted during a model call can be missed by the next question if that question is asked in the same turn.
+**Decisions during a turn (AGRC-227).** A turn loads the accepted answers when it starts and can ask the next question after a model call. A proposal for that question's control accepted in between would never be shown or cited. So a turn holds a per-assessment advisory lock in shared mode for its whole transaction, and generating or deciding proposals holds it exclusively:
+
+- A decision sent during a turn waits for the turn to commit. It then sees the question the turn asked, so accepting is refused (the control is reached) and the proposal stays open. A rejection goes through, because it adds no answer.
+- A turn that starts after a decision loads the answer that decision kept.
+- Turns of different sessions hold the lock together, so they do not wait for each other.
+
+The lock is taken before any row lock (in a turn, before the session row), so it adds no new lock-order cycle, and it does not block the other writers of the assessment row. The cost is that a decision can wait for one model call. `tests/test_document_answers_concurrency.py` covers a decision during a turn, a rejection during a turn, a turn after a decision, and two simultaneous decisions (two proposals for one control, and the same decision sent twice).
 
 ## 7. Traceability
 

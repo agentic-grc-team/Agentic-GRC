@@ -220,14 +220,14 @@ it otherwise.
 | --- | --- |
 | Q1, scope | Approve the 22 subcategories and name a reviewer for the module-to-CSF mappings |
 | Q2, Recover | Confirm RC.RP-02 and RC.RP-05, or defer Recover explicitly so the report does not imply coverage |
-| Q3, rules | Priority, risks and remediation for the 19 new subcategories (AGRC-202) |
+| Q3, rules | Confirm the provisional priority, risks and remediation of the 19 new subcategories (AGRC-202), the severity of the risks the guide does not rate, and a risk for an outage (RC.RP-02) |
 | Combining answers | Confirm the rules in section 3, or give the rule Aligo's analysts use |
 
 ## 9. Known limitations
 
-- **Rules and templates for the 19 new subcategories.** They have no risk rule and no remediation
-  template until AGRC-202 (`CONTROLS_AWAITING_RULES`). Their gaps are listed as not classified,
-  without a recommendation, and flagged for human review.
+- **Rules and templates for the 19 new subcategories** are provisional (AGRC-202, rules and
+  templates 0.2): the PO approved them, and Aligo has not confirmed them yet. Some of their risks
+  have no severity from Aligo and are shown as pending, and RC.RP-02 has no risk.
 - **Passage-matching terms for the 19 new subcategories.** Not written yet
   (`CONTROLS_AWAITING_TERMS`): documents get no proposed passages or answer proposals for them, and
   the passage-match response lists them in `controls_without_terms`.

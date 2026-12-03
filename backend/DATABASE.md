@@ -61,7 +61,7 @@ The snapshot lists the tenant's users and administrators, so the API only shows 
 
 ## NIST CSF 2.0 Core catalog
 
-`20261201_0018_framework_elements` adds `public.framework_elements` (AGRC-173): one row per NIST CSF 2.0 Core outcome (6 functions, 22 categories and 106 subcategories) under a framework version, with its code, level, parent code, name (functions and categories) and official description, in framework order. `(framework_version_id, code)` is unique. It is shared catalog data with no organization data, so it has no `organization_id`; RLS is enabled like on the other application tables.
+`20261201_0019_framework_elements` adds `public.framework_elements` (AGRC-173): one row per NIST CSF 2.0 Core outcome (6 functions, 22 categories and 106 subcategories) under a framework version, with its code, level, parent code, name (functions and categories) and official description, in framework order. `(framework_version_id, code)` is unique. It is shared catalog data with no organization data, so it has no `organization_id`; RLS is enabled like on the other application tables.
 
 The rows come from `app/data/nist_csf_2_0/core.csv`, extracted from NIST's CSF 2.0 Organizational Profile Template (source and hash in `SOURCE.md` next to it). Load them with `python -m app.cli import-csf`, which creates the `nist-csf` framework and its `2.0` version if needed and can be run again safely: unchanged rows stay, changed wording is updated and nothing is duplicated. The CSF 1.1 `PR.IP` rows and the `EX.*` extension rows of the third-party maturity workbook are not part of the catalog.
 

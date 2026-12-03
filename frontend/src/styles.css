@@ -80,6 +80,49 @@ a:focus-visible {
   border-color: #355a43;
   background: #1c3024;
 }
+/* AGRC-258: administrator identity is visual only; permissions are unchanged. */
+.app-shell.role-administrator {
+  --mint: #ddd1ff;
+  --mint-strong: #bba3ff;
+  --panel: #1b1828;
+  --panel-raised: #231e34;
+  --line: #44385e;
+  --line-soft: #312941;
+}
+.role-administrator .app-rail {
+  background: #171321;
+}
+.role-administrator .topbar {
+  background: #211a30;
+}
+.role-administrator .app-main {
+  background: #100e18;
+}
+.role-administrator .brand-mark {
+  border-color: var(--line);
+  background: var(--panel-raised);
+}
+.role-administrator .account-chip {
+  color: #251a3c;
+  box-shadow: 0 0 16px #bba3ff26;
+}
+.role-administrator .account-role {
+  color: #4b3769;
+}
+.role-administrator .primary-button {
+  border-color: var(--mint);
+  color: #251a3c;
+}
+.role-administrator .primary-button:hover:not(:disabled) {
+  background: #eee7ff;
+}
+.role-administrator .organization-context-button,
+.role-administrator .sign-out-button {
+  border-color: #66557f;
+}
+.role-administrator .organization-context-button:hover {
+  background: var(--panel-raised);
+}
 .app-rail {
   position: fixed;
   inset: 0 auto 0 0;
@@ -979,7 +1022,8 @@ a:focus-visible {
   padding: 10px 12px;
   border: 1px solid;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
   line-height: 1.5;
 }
 .alert-error {
@@ -1179,6 +1223,18 @@ a:focus-visible {
 }
 .loading-panel {
   min-height: 230px;
+}
+.workspace-load-recovery {
+  width: min(560px, calc(100% - 40px));
+  margin: 48px auto;
+  align-self: flex-start;
+  display: grid;
+  gap: 14px;
+}
+.workspace-load-recovery h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
 }
 .visually-hidden {
   position: absolute;
@@ -2279,4 +2335,197 @@ body {
   .report-workspace .report-org-select {
     max-width: min(100%, 540px);
   }
+}
+
+/* Administrator component accents; kept after the base component rules. */
+.role-administrator .rail-navigation-item:hover:not(:disabled):not(.is-active) {
+  background: #241e32;
+  border-color: #403650;
+}
+
+.role-administrator .rail-navigation-item.is-active,
+.role-administrator .rail-navigation-item.is-active:hover:not(:disabled) {
+  background: #3a2c4f;
+  border-color: #6a5790;
+}
+
+.role-administrator .rail-active-dot,
+.role-administrator .rail-navigation-item.is-active:hover:not(:disabled) .rail-active-dot {
+  background: #d5c7ff;
+  box-shadow: 0 0 10px rgba(213, 199, 255, 0.45);
+}
+
+/* Administrator onboarding accents */
+.role-administrator .conversation-orb span,
+.role-administrator .message-avatar {
+  background: #2b213b;
+  border-color: #5a4978;
+  color: #d5c7ff;
+  box-shadow: none;
+}
+
+.role-administrator .workspace-summary-card {
+  background: #181625;
+  border-color: #5a4978;
+  color: #d8dced;
+  box-shadow: none;
+}
+
+.role-administrator .workspace-summary-card span {
+  color: #d5c7ff;
+}
+
+.role-administrator .conversation-orb {
+  background: #241c32;
+  border-color: #514166;
+  color: #d5c7ff;
+  box-shadow: none;
+}
+
+.role-administrator .conversation-orb > span {
+  background: #c4adff;
+  box-shadow: 0 0 11px #bba3ff90;
+}
+
+.role-administrator .assistant-avatar {
+  background: #241c32;
+  border-color: #514166;
+  color: #ddd1ff;
+}
+
+.role-administrator .assistant-context-note {
+  background: #1e192b;
+  border-color: #403650;
+  color: #c9bfdc;
+}
+
+.role-administrator .step-indicator {
+  background: #211b2d;
+  border-color: #514166;
+  color: #ddd1ff;
+}
+
+/* Connection indicators retain their semantic green regardless of role. */
+.role-administrator .secure-label span {
+  background: #6bd79b;
+  border-color: #5a4978;
+  color: #d5c7ff;
+  box-shadow: none;
+}
+
+.role-administrator .status-online .status-indicator {
+  background: #6de0a2;
+  border-color: #5a4978;
+  color: #d5c7ff;
+  box-shadow: 0 0 8px #6de0a276;
+}
+
+/* Administrator loading and processing states */
+.role-administrator .assessment-workspace [role="status"],
+.role-administrator .report-workspace [role="status"]:not(.report-status-message),
+.role-administrator .interview-status {
+  background: #1e192b;
+  border-color: #514166;
+  color: #ddd1ff;
+}
+
+.role-administrator .loading-orb {
+  background: #c4adff;
+  border-color: #78639e;
+  box-shadow: 0 0 15px #bba3ff69;
+}
+
+.role-administrator .loading-panel,
+.role-administrator .loading-screen {
+  color: #c9bfdc;
+}
+
+/* Administrator organization workspace accents */
+.role-administrator .organization-list-item:hover {
+  background: #241e32;
+  border-color: #403650;
+}
+
+.role-administrator .organization-list-item.is-selected {
+  background: #30263f;
+  border-color: #59486e;
+}
+
+.role-administrator .organization-monogram,
+.role-administrator .summary-icon {
+  background: #2b213b;
+  border-color: #514166;
+  color: #ddd1ff;
+}
+
+.role-administrator .role-badge {
+  border-color: #514166;
+  color: #c9b7f5;
+}
+
+.role-administrator .empty-state-mark {
+  background: #241c32;
+  color: #ddd1ff;
+}
+
+.role-administrator .secondary-button {
+  background: #241e32;
+  border-color: #514166;
+  color: #ddd1ff;
+}
+
+.role-administrator .secondary-button:hover:not(:disabled) {
+  background: #3a2c4f;
+  border-color: #78639e;
+}
+
+/* Shared read-only recovery banners. Error semantics stay independent of role. */
+.app-shell .read-recovery[role="alert"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #573c3a;
+  border-radius: 7px;
+  background: #241918;
+  color: #ffc0b1;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.read-recovery-copy {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.read-recovery-icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+}
+.read-recovery .secondary-button {
+  justify-self: auto;
+  flex-shrink: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.app-shell.role-representative .read-recovery .secondary-button {
+  color: var(--mint);
+  border-color: #427b56;
+  background: #1c3024;
+}
+.app-shell.role-representative .read-recovery .secondary-button:hover:not(:disabled) {
+  border-color: var(--mint-strong);
+  background: #253e2d;
 }

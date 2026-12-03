@@ -1,7 +1,7 @@
 """Add framework_elements: the NIST CSF 2.0 Core catalog (functions, categories, subcategories).
 
-Revision ID: 20261201_0018
-Revises: 20261130_0015
+Revision ID: 20261201_0019
+Revises: 20261201_0018
 Create Date: 2026-12-01
 
 The rows are loaded by `python -m app.cli import-csf` from app/data/nist_csf_2_0/core.csv (AGRC-173).
@@ -13,8 +13,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "20261201_0018"
-down_revision: Union[str, None] = "20261130_0015"
+revision: str = "20261201_0019"
+down_revision: Union[str, None] = "20261201_0018"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

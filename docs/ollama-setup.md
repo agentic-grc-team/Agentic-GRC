@@ -90,6 +90,7 @@ Run the benchmark script from the `backend/` directory with the virtual environm
 cd backend
 python scripts/benchmark_models.py llama3.1:8b --repeat 3 --machine "<name>"
 ```
+Add `--cases evals/interpret_cases_es.yaml` to run the Spanish answers instead; results are in [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md).
 
 ### Reading the output
 The script outputs:

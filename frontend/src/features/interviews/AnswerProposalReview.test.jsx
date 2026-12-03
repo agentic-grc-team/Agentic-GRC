@@ -35,6 +35,7 @@ function renderReview(onBlockingChange = vi.fn()) {
       organizationId="org-1"
       assessmentId="assessment-1"
       accessToken="token-a"
+      sessionId="user-session-1"
       onBlockingChange={onBlockingChange}
     />,
   );
@@ -44,6 +45,7 @@ function renderReview(onBlockingChange = vi.fn()) {
 describe("AnswerProposalReview", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    window.sessionStorage.clear();
     generateAnswerProposals.mockResolvedValue([proposal()]);
   });
 
@@ -224,4 +226,211 @@ describe("AnswerProposalReview", () => {
     expect(blocking).toHaveBeenLastCalledWith(true);
     expect(decideAnswerProposal).not.toHaveBeenCalled();
   });
+
+  it("recovers a committed decision after the response is lost", async () => {
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockResolvedValue([
+      proposal({ state: "confirmed", final_text: proposal().proposed_text }),
+    ]);
+    const blocking = renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+    expect(await screen.findByText("Suggestion confirmed.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(false);
+    expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report success when a lost confirmation resolves to a different decision", async () => {
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockResolvedValue([proposal({ state: "rejected" })]);
+    const blocking = renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+
+    await screen.findByText("Rejected");
+    expect(screen.getByRole("alert")).toHaveTextContent("Network unavailable");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(false);
+  });
+
+  it("does not report a recovered correction when the saved text is different", async () => {
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockResolvedValue([
+      proposal({ state: "corrected", final_text: "Another representative's correction" }),
+    ]);
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit and confirm" }));
+    fireEvent.change(screen.getByLabelText("Corrected answer"), { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save corrected answer" }));
+
+    expect(await screen.findByText(/Approved answer:/)).toHaveTextContent(
+      "Another representative's correction",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Network unavailable");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another proposal", { id: "proposal-2", state: "confirmed" }],
+    ["an unexpected state", { state: "rejected" }],
+  ])("reconciles an unverified decision response for %s", async (_, overrides) => {
+    decideAnswerProposal.mockResolvedValue(proposal(overrides));
+    listAnswerProposals.mockResolvedValue([proposal()]);
+    const blocking = renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm suggestion" }));
+
+    await waitFor(() => expect(listAnswerProposals).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The decision response could not be verified.",
+    );
+    expect(screen.getByRole("button", { name: "Confirm suggestion" })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(blocking).toHaveBeenLastCalledWith(true);
+  });
+
+  it("blocks every proposal decision while authoritative state is unknown", async () => {
+    generateAnswerProposals.mockResolvedValue([
+      proposal(),
+      proposal({ id: "proposal-2", assessment_control_id: "control-2" }),
+    ]);
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockRejectedValue(new Error("Still unavailable"));
+    const blocking = renderReview();
+    const buttons = await screen.findAllByRole("button", { name: "Confirm suggestion" });
+    fireEvent.click(buttons[0]);
+    await screen.findByText(/Refresh failed:/);
+
+    for (const name of ["Confirm suggestion", "Reject suggestion", "Edit and confirm"]) {
+      for (const button of screen.getAllByRole("button", { name })) {
+        expect(button).toBeDisabled();
+        fireEvent.click(button);
+      }
+    }
+    expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
+    expect(blocking).toHaveBeenLastCalledWith(true);
+  });
+
+  it("shows explicit feedback for a successful rejection", async () => {
+    decideAnswerProposal.mockResolvedValue(proposal({ state: "rejected" }));
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Reject suggestion" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Suggestion rejected.");
+  });
+
+  it("retains corrected text after a failed decision and retry loading", async () => {
+    decideAnswerProposal.mockRejectedValue(new Error("Network unavailable"));
+    listAnswerProposals.mockRejectedValue(new Error("Still unavailable"));
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit and confirm" }));
+    fireEvent.change(screen.getByLabelText("Corrected answer"), { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save corrected answer" }));
+    await screen.findByText(/Refresh failed:/);
+    expect(screen.getByRole("button", { name: "Save corrected answer" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Try loading suggestions again" }));
+    await waitFor(() => expect(screen.getByLabelText("Corrected answer")).toHaveValue("My draft"));
+    expect(screen.getByRole("button", { name: "Save corrected answer" })).toBeEnabled();
+    expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores a correction after remount and removes it on cancel", async () => {
+    const props = {
+      organizationId: "org-1",
+      assessmentId: "assessment-1",
+      accessToken: "token-a",
+      sessionId: "user-session-1",
+    };
+    const first = render(<AnswerProposalReview {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit and confirm" }));
+    fireEvent.change(screen.getByLabelText("Corrected answer"), {
+      target: { value: "Unsaved correction" },
+    });
+    first.unmount();
+    const second = render(<AnswerProposalReview {...props} />);
+    expect(await screen.findByLabelText("Corrected answer")).toHaveValue("Unsaved correction");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    second.unmount();
+    render(<AnswerProposalReview {...props} />);
+    await screen.findByRole("button", { name: "Edit and confirm" });
+    expect(screen.queryByLabelText("Corrected answer")).not.toBeInTheDocument();
+  });
+
+  it("does not submit the same pending decision twice", async () => {
+    let finish;
+    decideAnswerProposal.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderReview();
+    const button = await screen.findByRole("button", { name: "Confirm suggestion" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(decideAnswerProposal).toHaveBeenCalledTimes(1);
+    finish(proposal({ state: "confirmed", final_text: proposal().proposed_text }));
+    await screen.findByText("Suggestion confirmed.");
+  });
+
+  it.each([
+    ["assessment", { assessmentId: "assessment-2" }],
+    ["organization", { organizationId: "org-2" }],
+    ["user session", { sessionId: "user-session-2" }],
+  ])("isolates correction drafts by %s", async (_, changes) => {
+    const props = {
+      organizationId: "org-1",
+      assessmentId: "assessment-1",
+      accessToken: "token-a",
+      sessionId: "isolation-session",
+    };
+
+    const first = render(<AnswerProposalReview {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit and confirm" }));
+    fireEvent.change(screen.getByLabelText("Corrected answer"), {
+      target: { value: "Private unsaved correction" },
+    });
+    first.unmount();
+
+    const second = render(<AnswerProposalReview {...props} {...changes} />);
+    await screen.findByRole("button", { name: "Edit and confirm" });
+    expect(screen.queryByLabelText("Corrected answer")).not.toBeInTheDocument();
+    expect(screen.queryByText("Private unsaved correction")).not.toBeInTheDocument();
+    second.unmount();
+
+    const original = render(<AnswerProposalReview {...props} />);
+    expect(await screen.findByLabelText("Corrected answer")).toHaveValue(
+      "Private unsaved correction",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    original.unmount();
+  });
+
+  it.each(["confirmed", "corrected", "rejected", "superseded"])(
+    "does not restore a draft for a proposal already marked %s",
+    async (state) => {
+      const props = {
+        organizationId: "org-1",
+        assessmentId: "assessment-1",
+        accessToken: "token-a",
+        sessionId: "resolved-session",
+      };
+
+      const first = render(<AnswerProposalReview {...props} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Edit and confirm" }));
+      fireEvent.change(screen.getByLabelText("Corrected answer"), {
+        target: { value: "Obsolete draft" },
+      });
+      first.unmount();
+
+      generateAnswerProposals.mockResolvedValue([proposal({ state })]);
+      const second = render(<AnswerProposalReview {...props} />);
+      await waitFor(() =>
+        expect(screen.queryByText(/Checking uploaded documents/)).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByLabelText("Corrected answer")).not.toBeInTheDocument();
+      second.unmount();
+
+      generateAnswerProposals.mockResolvedValue([proposal()]);
+      render(<AnswerProposalReview {...props} />);
+      await screen.findByRole("button", { name: "Edit and confirm" });
+      expect(screen.queryByLabelText("Corrected answer")).not.toBeInTheDocument();
+    },
+  );
 });

@@ -4,7 +4,9 @@ from app.api.v1.endpoints import (
     answer_proposals,
     assessments,
     auth,
+    contradictions,
     evidence,
+    evidence_items,
     expert_reviews,
     gaps,
     health,
@@ -14,6 +16,7 @@ from app.api.v1.endpoints import (
     reference_data,
     reports,
     tenant_snapshots,
+    report_verification,
     traces,
 )
 
@@ -34,7 +37,10 @@ api_router.include_router(
 )
 api_router.include_router(expert_reviews.router)
 api_router.include_router(reports.router)
+api_router.include_router(report_verification.router)
 api_router.include_router(gaps.router)
 api_router.include_router(passage_matches.router)
 api_router.include_router(answer_proposals.router)
 api_router.include_router(tenant_snapshots.router)
+api_router.include_router(evidence_items.router)
+api_router.include_router(contradictions.router)

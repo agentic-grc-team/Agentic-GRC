@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_timeout_seconds: int = 10
     allow_demo_report: bool = False
+    report_signing_private_key: SecretStr | None = None
     # Self-hosted PostgreSQL only: mirror Supabase-verified users into the local auth.users stub.
     auth_mirror_local_identities: bool = False
     # Microsoft 365 configuration evidence (AGRC-161). "disabled" turns collection off, "sample" reads
