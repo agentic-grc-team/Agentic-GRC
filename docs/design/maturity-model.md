@@ -59,7 +59,9 @@ So missing information never looks like a low score. The model doesn't depend on
 
 When a consultant **modifies** a result in expert review, they can set the current and the target level (1–5) on the new consultant version. The `human_review` trace records both levels.
 
-- A level left on "Derive by rule" or "Default target" keeps the reviewed version's value. Agent versions never have one, so the rule and the default target apply.
+- The editor starts from the reviewed version's levels and only sends the ones the consultant changes. A level the request leaves out keeps the reviewed version's value.
+- Choosing "Derive by rule" or "Default target" over a saved level sends `null`, which clears it, so the rule or the default target applies again.
+- Any level is allowed with any status: the consultant decides. The editor warns when a *Not implemented* result gets level 2 or higher, and asks for the reason in the review comment.
 - A not applicable result has no maturity.
 - Level 0 is never stored. The database scale is 1–5, and 0 only comes from the rule.
 

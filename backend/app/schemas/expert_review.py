@@ -56,8 +56,8 @@ class ModifiedResult(BaseModel):
     explanation: str
     justification: str | None = None
     not_assessed_reason: str | None = None
-    # AGRC-192: the consultant's maturity on Aligo's 1-5 scale. None leaves the provisional rule
-    # (rule:maturity-0.1) to derive the current level and the default target to apply.
+    # AGRC-192: the consultant's maturity on Aligo's 1-5 scale. Left out: keep the reviewed version's
+    # level. null: clear it, so the provisional rule (rule:maturity-0.1) or the default target applies.
     maturity_current: int | None = Field(default=None, ge=1, le=5)
     maturity_target: int | None = Field(default=None, ge=1, le=5)
 

@@ -113,6 +113,16 @@ def test_a_level_left_empty_keeps_the_reviewed_versions_value(db):
     assert (new_result.maturity_current, new_result.maturity_target) == (2, 3)
 
 
+def test_an_explicit_null_clears_a_level(db):
+    organization, user, assessment, control = make_assessment_context(db)
+    trace = make_trace(db, organization, assessment, output={"status": "partially_implemented"})
+    result = make_result(db, organization, control, trace_id=trace.id, maturity_current=2, maturity_target=4)
+
+    new_result = modify(db, user, result, maturity_current=None)
+
+    assert (new_result.maturity_current, new_result.maturity_target) == (None, 4)
+
+
 def test_changing_to_not_applicable_clears_the_maturity(db):
     organization, user, assessment, control = make_assessment_context(db)
     trace = make_trace(db, organization, assessment, output={"status": "partially_implemented"})

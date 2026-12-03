@@ -239,14 +239,14 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         modifiedResult.not_assessed_reason = notAssessedReason.trim();
       }
 
-      // AGRC-192: only a level the consultant changed is sent; the server keeps the others, and an
-      // empty level lets the provisional rule derive it.
+      // AGRC-192: only a level the consultant changed is sent, so the server keeps the others.
+      // Choosing "Derive by rule" or "Default target" over a saved level sends null to clear it.
       if (editedStatus !== "not_applicable") {
-        if (maturityCurrent !== "" && maturityCurrent !== String(review.maturity_current ?? "")) {
-          modifiedResult.maturity_current = Number(maturityCurrent);
+        if (maturityCurrent !== String(review.maturity_current ?? "")) {
+          modifiedResult.maturity_current = maturityCurrent === "" ? null : Number(maturityCurrent);
         }
-        if (maturityTarget !== "" && maturityTarget !== String(review.maturity_target ?? "")) {
-          modifiedResult.maturity_target = Number(maturityTarget);
+        if (maturityTarget !== String(review.maturity_target ?? "")) {
+          modifiedResult.maturity_target = maturityTarget === "" ? null : Number(maturityTarget);
         }
       }
     }
@@ -544,6 +544,13 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
                   ))}
                 </select>
               </label>
+
+              {editedStatus === "not_implemented" && Number(maturityCurrent) >= 2 && (
+                <p className="muted-copy" role="note">
+                  A Not implemented result is usually level 0 or 1. Explain a higher level in the
+                  review comment.
+                </p>
+              )}
 
               <label className="review-comment">
                 Target maturity

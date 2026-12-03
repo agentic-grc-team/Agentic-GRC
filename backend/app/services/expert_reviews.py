@@ -196,19 +196,17 @@ def save_review_decision(
         if modified.control_status == "not_assessed":
             not_assessed_reason = modified.not_assessed_reason
 
-        # AGRC-192: the consultant's levels; a level left empty keeps the reviewed version's value.
+        # AGRC-192: a level the request leaves out keeps the reviewed version's value, an explicit null
+        # clears it (so the provisional rule or the default target applies again), and a number sets it.
         # A not applicable result has no maturity.
         maturity_current = maturity_target = None
         if modified.control_status != "not_applicable":
+            sent = modified.model_fields_set
             maturity_current = (
-                modified.maturity_current
-                if modified.maturity_current is not None
-                else result.maturity_current
+                modified.maturity_current if "maturity_current" in sent else result.maturity_current
             )
             maturity_target = (
-                modified.maturity_target
-                if modified.maturity_target is not None
-                else result.maturity_target
+                modified.maturity_target if "maturity_target" in sent else result.maturity_target
             )
 
         new_result = ControlResult(
