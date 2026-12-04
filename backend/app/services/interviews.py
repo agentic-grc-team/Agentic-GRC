@@ -49,7 +49,12 @@ def create_or_resume_interview(
     user: User,
     data: InterviewSessionCreate,
 ) -> InterviewRead:
-    """Resume the matching session, or create a clean session when explicitly restarted."""
+    """Resume the matching session, or create a new one when explicitly restarted.
+
+    A new session starts a new agent thread, but it is not a blank slate: it skips the questions
+    earlier sessions of the assessment already answered (AGRC-228), and is refused with 409 before
+    anything is written when no question is left.
+    """
     organization, assessment, membership = _require_assessment_access(
         db, organization_id, assessment_id, user
     )
@@ -135,6 +140,12 @@ def create_or_resume_interview(
             .limit(1)
         )
         resumed = session is not None
+
+    if session is None or data.restart:
+        # Imported here: the agent service is heavy, and only a new session needs it.
+        from app.services.interview_agent import ensure_questions_remain
+
+        ensure_questions_remain(db, organization_id, assessment_id, data.block_id)
 
     if session is not None and data.restart:
         # Keep the old transcript/checkpoint for audit and resume-by-id reads, but
