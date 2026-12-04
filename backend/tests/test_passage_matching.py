@@ -45,6 +45,8 @@ def test_terms_are_written_folded_and_core_terms_exist():
             assert term == fold(term), (code, term)
             assert term == " ".join(term.split()), (code, term)
         assert not set(terms.core) & set(terms.supporting), code
+        for term in terms.context:
+            assert term == fold(term) and term == " ".join(term.split()), (code, term)
 
 
 # --- Matching ------------------------------------------------------------------------------
@@ -250,27 +252,50 @@ ENGLISH_PASSAGES = {
         "acknowledge the policy.",
         [],
     ),
-    "GV.PO-02": ("This policy will be reviewed at least once a year and after new regulations.", []),
+    "GV.PO-02": ("This information security policy will be reviewed at least once a year and after new regulations.", []),
     "RS.MA-02": ("Staff report security incidents to the service desk, which records each incident ticket.", []),
-    "RS.MA-03": ("The incident severity matrix sets critical, high, medium and low priorities.", []),
-    "RS.MA-04": ("The escalation matrix says which incidents are escalated to management within two hours.", []),
-    "RS.MA-05": ("The incident manager applies the recovery criteria before moving from containment to recovery.", []),
+    "RS.MA-03": ("The security incident severity matrix sets critical, high, medium and low priorities.", []),
+    "RS.MA-04": ("The escalation matrix says which security incidents are escalated to management within two hours.", []),
+    "RS.MA-05": (
+        "The incident response lead applies the recovery criteria before moving from containment to recovery.",
+        [],
+    ),
     "RC.RP-02": ("The disaster recovery plan sets the recovery priorities and the RTO of each critical system.", []),
     "RC.RP-05": ("Restored systems are scanned for malware before the return to normal operation is confirmed.", []),
 }
 
 # English text that uses a word of a new control in another sense, and must match nothing.
 ENGLISH_TRAPS = [
-    "Penetration tests look for privilege escalation paths.",
+    "Security penetration tests look for privilege escalation paths.",
     "The holiday form is at https://intranet.example.com/holidays.",
     "Do not forward company email to a personal account.",
     "High severity vulnerabilities are fixed within thirty days.",
     "All staff take phishing awareness training every year.",
     "The project has the backing of the board.",
     "Remote staff connect through the VPN.",
-    "The supplier list is reviewed and updated every year.",
+    "The information security risk register is reviewed and updated every year.",
     # "Monitoring service" alone is uptime monitoring too; only a security monitoring service is core.
     "The provider's monitoring service checks uptime every minute.",
+    # The same practice outside IT and security (#121 review): HR, finance, customer service,
+    # facilities and occupational safety. evals/passage_cases_es.yaml has the Spanish ones.
+    "The travel policy was approved by management and is published on the intranet.",
+    "Customer complaints are escalated to the service manager within 24 hours.",
+    "Support tickets go through triage by the help desk every morning.",
+    "The vacation policy was approved by management and is communicated to all staff during onboarding.",
+    "The travel expenses policy is reviewed annually with the finance team.",
+    "The fixed asset inventory is reconciled with accounting every year, and each asset has an owner.",
+    "The maintenance manager keeps the equipment inventory of the air conditioners with their serial numbers.",
+    "If the customer is not satisfied, the advisor must escalate to the sales manager within 24 hours.",
+    "Expenses over one million pesos must be reported to management.",
+    "Each manager names a backup who approves the weekly requests during their holidays.",
+    "Every workplace accident or incident is recorded in the incident report and sent to the insurer.",
+    "Patient triage in the emergency room is done by the nursing staff.",
+    "The debt recovery plan prioritises customers more than 90 days overdue.",
+    "Starting the recovery of overdue receivables is the collections team's job.",
+    "User activity in the mobile app is measured with Google Analytics.",
+    "The occupational health and safety policy was approved by management.",
+    "Customer service incidents are classified by severity and impact.",
+    "After the refurbishment, the return to normal operation of the office is confirmed by the facilities manager.",
 ]
 
 
@@ -309,7 +334,7 @@ def test_round_the_clock_monitoring_matches_the_three_monitoring_controls():
 
 def test_a_generic_asset_inventory_matches_hardware_and_software():
     # Question AST-03 maps to ID.AM-01 and ID.AM-02.
-    assert matched_codes("The asset inventory is updated every month.") == ["ID.AM-01", "ID.AM-02"]
+    assert matched_codes("The IT asset inventory is updated every month.") == ["ID.AM-01", "ID.AM-02"]
     assert matched_codes("Servers and applications are recorded in the CMDB.") == ["ID.AM-01", "ID.AM-02"]
 
 
@@ -334,9 +359,44 @@ def test_the_evidence_examples_of_each_question_find_its_controls():
         codes = {mapping.node_code for mapping in question.mappings}
         found = set()
         for example in question.evidence_examples:
-            found |= set(matched_codes(example)) & codes
+            # In a document the evidence sits under a section such as "INCIDENT RESPONSE", which
+            # gives the IT or security context some controls require (ControlTerms.context).
+            found |= set(matched_codes(f"{question.module.upper()}\n{example}")) & codes
         if codes & set(NEW_CONTROLS):
             assert found, question.code
         reached |= found
 
     assert set(NEW_CONTROLS) <= reached
+
+
+# --- Context words (ControlTerms.context) ----------------------------------------------------
+
+
+def test_a_control_with_context_words_needs_one_in_the_passage_or_its_heading():
+    plain = "El inventario de equipos se concilia cada trimestre y cada equipo tiene un responsable."
+
+    assert matched_codes(plain) == []
+    assert matched_codes(plain.replace("equipos se", "equipos de cómputo se")) == ["ID.AM-01"]
+    assert matched_codes(f"INVENTARIO DE TECNOLOGÍA\n{plain}") == ["ID.AM-01"]
+
+
+def test_a_security_policy_heading_gives_its_approval_passage_the_context():
+    # Inside a security policy the text says "esta política", so the heading carries the context.
+    approval = "Esta política fue aprobada por la Junta Directiva y se publicó en la intranet."
+
+    assert matched_codes(approval) == []
+    [match] = match_text(f"POLÍTICA DE SEGURIDAD DE LA INFORMACIÓN\n{approval}", CSF_0_3_CONTROLS)
+    assert match.control_code == "GV.PO-01"
+    assert match.matched_terms == ("aprobada por la junta directiva", "politica fue aprobada", "intranet")
+    assert match.confidence == 0.75
+
+
+def test_occupational_safety_is_not_information_security():
+    # "Seguridad" alone and "política de seguridad" are also "seguridad y salud en el trabajo".
+    assert matched_codes("La política de seguridad y salud en el trabajo fue aprobada por la gerencia.") == []
+    assert matched_codes("Todo incidente de trabajo se registra en el reporte de incidente para la ARL.") == []
+    assert matched_codes("Todo incidente de seguridad se registra en el reporte de incidente.") == ["RS.MA-02"]
+
+
+def test_context_words_alone_never_make_a_match():
+    assert matched_codes("Seguridad de la información, ciberseguridad, sistemas, servidores y datos.") == []

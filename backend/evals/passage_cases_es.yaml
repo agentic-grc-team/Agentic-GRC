@@ -230,31 +230,31 @@ cases:
     text: "La Política de Seguridad de la Información fue aprobada por la Junta Directiva y se publicó en la intranet."
     expected: [GV.PO-01]
   - id: policy-socializada
-    text: "La socialización de la política se hace en la inducción y cada colaborador firma la constancia de lectura."
+    text: "La socialización de la política de seguridad de la información se hace en la inducción y cada colaborador firma la constancia de lectura."
     expected: [GV.PO-01]
 
   # --- GV.PO-02: policy reviewed and updated --------------------------------------------------
   - id: policy-sera-revisada
-    text: "La presente política será revisada una vez al año o cuando cambie la normativa aplicable."
+    text: "POLÍTICA DE SEGURIDAD DE LA INFORMACIÓN\nLa presente política será revisada una vez al año o cuando cambie la normativa aplicable."
     expected: [GV.PO-02]
   - id: policy-actualizacion
-    text: "La actualización de la política queda en el historial de versiones con la fecha y el responsable."
+    text: "La actualización de la política de seguridad de la información queda en el historial de versiones con la fecha y el responsable."
     expected: [GV.PO-02]
 
   # --- RS.MA-02 / RS.MA-03: incidents reported, triaged and classified ------------------------
   - id: incident-reportar
-    text: "Todo colaborador debe reportar cualquier incidente a la mesa de ayuda, que lo registra y confirma si es real."
+    text: "Todo colaborador debe reportar cualquier incidente de seguridad de la información a la mesa de ayuda, que lo registra y confirma si es real."
     expected: [RS.MA-02]
   - id: incident-clasificacion
-    text: "La clasificación de incidentes asigna una severidad alta, media o baja según el impacto en el negocio."
+    text: "GESTIÓN DE INCIDENTES DE SEGURIDAD\nLa clasificación de incidentes asigna una severidad alta, media o baja según el impacto en el negocio."
     expected: [RS.MA-03]
 
   # --- RS.MA-04: escalation -------------------------------------------------------------------
   - id: incident-matriz-de-escalamiento
-    text: "La matriz de escalamiento indica a quién se debe informar en cada nivel, incluida la gerencia y el proveedor de TI."
+    text: "La matriz de escalamiento de incidentes de seguridad indica a quién se debe informar en cada nivel, incluida la gerencia y el proveedor de TI."
     expected: [RS.MA-04]
   - id: incident-escalar-a-la-gerencia
-    text: "Un incidente grave se escala a la alta dirección en un máximo de dos horas."
+    text: "Un incidente de seguridad grave se escala a la alta dirección en un máximo de dos horas."
     expected: [RS.MA-04]
 
   # --- RS.MA-05: criteria to start recovery ---------------------------------------------------
@@ -274,10 +274,10 @@ cases:
 
   # --- Must match nothing (lexical-0.3 traps) -------------------------------------------------
   - id: none-escalada-de-privilegios
-    text: "Las pruebas de penetración buscan vulnerabilidades de escalada de privilegios."
+    text: "Las pruebas de penetración de ciberseguridad buscan vulnerabilidades de escalada de privilegios."
     expected: []
   - id: none-respaldo-de-la-gerencia
-    text: "El proyecto cuenta con el respaldo de la gerencia y del comité de compras."
+    text: "El proyecto de la nueva base de datos cuenta con el respaldo de la gerencia y del comité de compras."
     expected: []
   - id: none-cuenta-personal-de-correo
     text: "No se permite enviar información de la empresa a una cuenta personal de correo."
@@ -286,7 +286,7 @@ cases:
     text: "Los formularios de vacaciones están en https://intranet.empresa.com.co/talento."
     expected: []
   - id: none-severidad-vulnerabilidad
-    text: "Las vulnerabilidades con nivel de severidad alto se corrigen en un máximo de treinta días."
+    text: "Las vulnerabilidades de ciberseguridad con nivel de severidad alto se corrigen en un máximo de treinta días."
     expected: []
   - id: none-simulacro-de-phishing
     text: "Cada semestre se hace un simulacro de phishing con todo el personal."
@@ -299,4 +299,57 @@ cases:
     expected: []
   - id: none-informe-de-gestion
     text: "El informe de gestión anual se presenta a la asamblea de accionistas."
+    expected: []
+
+  # --- Must match nothing: the same practice outside IT and security (#121 review) ------------
+  # Approval, review, inventories, escalation, triage, backups and recovery in HR, finance,
+  # customer-service, facilities and occupational-safety text. Controls with context words
+  # (ControlTerms.context) match only in an IT or security passage or under such a heading.
+  - id: none-politica-de-vacaciones-aprobada
+    text: "La política de vacaciones fue aprobada por la gerencia y se comunica a todo el personal en la inducción."
+    expected: []
+  - id: none-revision-politica-de-viaticos
+    text: "La revisión de la política de viáticos se hace anualmente con el área financiera."
+    expected: []
+  - id: none-inventario-de-activos-fijos
+    text: "El inventario de activos fijos se concilia con contabilidad cada año y cada activo tiene un responsable."
+    expected: []
+  - id: none-inventario-aire-acondicionado
+    text: "El jefe de mantenimiento lleva el inventario de equipos de aire acondicionado con su número de serie."
+    expected: []
+  - id: none-escalar-a-la-gerencia-comercial
+    text: "Si el cliente no queda satisfecho, el asesor debe escalar a la gerencia comercial en un máximo de 24 horas."
+    expected: []
+  - id: none-informar-gastos-a-la-gerencia
+    text: "Los gastos superiores a un millón de pesos se deben informar a la gerencia."
+    expected: []
+  - id: none-backup-de-un-jefe
+    text: "Cada jefe designa un backup que aprueba las solicitudes semanales durante sus vacaciones."
+    expected: []
+  - id: none-reporte-de-incidente-de-trabajo
+    text: "Todo accidente o incidente de trabajo se registra en el reporte de incidente y se envía a la ARL."
+    expected: []
+  - id: none-triaje-de-pacientes
+    text: "El triaje de pacientes en urgencias lo hace el personal de enfermería."
+    expected: []
+  - id: none-plan-de-recuperacion-de-cartera
+    text: "El plan de recuperación de cartera prioriza a los clientes con mora mayor a 90 días."
+    expected: []
+  - id: none-recuperacion-de-cartera-vencida
+    text: "Iniciar la recuperación de cartera vencida es responsabilidad del área de cobranza."
+    expected: []
+  - id: none-actividad-en-google-analytics
+    text: "La actividad de los usuarios en la aplicación móvil se mide con Google Analytics."
+    expected: []
+  - id: none-clasificacion-de-incidentes-de-servicio
+    text: "La clasificación de incidentes de servicio al cliente se hace según su severidad e impacto."
+    expected: []
+  - id: none-regreso-a-la-operacion-normal-de-la-sede
+    text: "Después de la remodelación, el regreso a la operación normal de la sede lo confirma el jefe administrativo."
+    expected: []
+  - id: none-comite-sst-reporte-de-incidente
+    text: "El comité de seguridad y salud en el trabajo revisa cada reporte de incidente con el área afectada."
+    expected: []
+  - id: none-politica-sst-aprobada
+    text: "La política de seguridad y salud en el trabajo fue aprobada por la gerencia y se publicó en la cartelera."
     expected: []

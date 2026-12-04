@@ -44,6 +44,157 @@ PAGE_BREAK = "\f"
 class ControlTerms:
     core: tuple[str, ...]
     supporting: tuple[str, ...]
+    # Words that say the passage is about IT or security. When a control has them, a passage
+    # matches only if one of them is in the passage or its heading: "inventario de equipos" or
+    # "escalar a la gerencia" is a control's practice only in an IT or security text, not in a
+    # facilities inventory or a customer-service policy. Empty: no such condition.
+    context: tuple[str, ...] = ()
+
+
+# Context words (ControlTerms.context) shared by several csf-0.3 controls. They are deliberately
+# narrower than the topic: "seguridad" alone is also occupational safety ("seguridad y salud en el
+# trabajo"), "politica de seguridad" also the health-and-safety policy, and "recuperacion" also
+# debt collection ("recuperacion de cartera").
+_IT_CONTEXT = (
+    "ti",
+    "tecnologia",
+    "tecnologico",
+    "tecnologica",
+    "informatica",
+    "informatico",
+    "sistemas",
+    "computo",
+    "computador",
+    "portatil",
+    "servidor",
+    "software",
+    "hardware",
+    "aplicacion",
+    "licencia",
+    "dispositivo",
+    "red",
+    "nube",
+    "saas",
+    "cmdb",
+    "intune",
+    "information technology",
+    "it asset",
+    "it equipment",
+    "laptop",
+    "server",
+    "computer",
+    "device",
+    "application",
+    "license",
+    "network",
+    "cloud",
+)
+_SECURITY_CONTEXT = (
+    "seguridad de la informacion",
+    "seguridad informatica",
+    "seguridad digital",
+    "ciberseguridad",
+    "incidente de seguridad",
+    "evento de seguridad",
+    "respuesta a incidentes",
+    "brecha de seguridad",
+    "fuga de informacion",
+    "acceso no autorizado",
+    "csirt",
+    "colcert",
+    "security",
+    "cybersecurity",
+    "cyber",
+    "incident response",
+    "breach",
+    "unauthorized access",
+    "malware",
+    "ransomware",
+    "phishing",
+)
+_SECURITY_POLICY_CONTEXT = (
+    "politica de seguridad de la informacion",
+    "politica de seguridad informatica",
+    "politica de seguridad digital",
+    "politica de ciberseguridad",
+    "seguridad de la informacion",
+    "ciberseguridad",
+    "information security",
+    "security policy",
+    "cybersecurity",
+)
+_ACTIVITY_CONTEXT = (
+    "auditoria",
+    "inicio de sesion",
+    "administrador",
+    "privilegiado",
+    "directorio activo",
+    "acceso",
+    "cuenta",
+    "alerta",
+    "seguridad de la informacion",
+    "audit",
+    "log",
+    "sign in",
+    "login",
+    "administrator",
+    "privileged",
+    "active directory",
+    "microsoft 365",
+    "access",
+    "account",
+    "alert",
+    "security",
+    "siem",
+)
+_DATA_CONTEXT = (
+    "copia",
+    "dato",
+    "informacion",
+    "sistema",
+    "servidor",
+    "base de datos",
+    "nube",
+    "archivo",
+    "disco",
+    "cinta",
+    "restaurar",
+    "restauracion",
+    "copy",
+    "data",
+    "system",
+    "server",
+    "database",
+    "cloud",
+    "file",
+    "disk",
+    "tape",
+    "restore",
+    "offline",
+    "offsite",
+)
+_RECOVERY_CONTEXT = (
+    "desastre",
+    "sistema",
+    "servidor",
+    "aplicacion",
+    "dato",
+    "ti",
+    "tecnologia",
+    "continuidad",
+    "incidente",
+    "servicio critico",
+    "rto",
+    "rpo",
+    "disaster",
+    "system",
+    "server",
+    "application",
+    "data",
+    "continuity",
+    "incident",
+    "critical service",
+)
 
 
 # Terms are written lower case and without accents; the text is folded the same way before
@@ -273,6 +424,7 @@ CONTROL_TERMS = {
             "responsable",
             "actualizado",
         ),
+        context=_IT_CONTEXT,
     ),
     "ID.AM-02": ControlTerms(
         core=(
@@ -316,6 +468,7 @@ CONTROL_TERMS = {
             "responsable",
             "dueno",
         ),
+        context=_IT_CONTEXT,
     ),
     "ID.AM-05": ControlTerms(
         core=(
@@ -588,6 +741,7 @@ CONTROL_TERMS = {
             "restauracion",
             "cinta",
         ),
+        context=_DATA_CONTEXT,
     ),
     "DE.CM-01": ControlTerms(
         core=(
@@ -701,6 +855,7 @@ CONTROL_TERMS = {
             "alerta",
             "directorio activo",
         ),
+        context=_ACTIVITY_CONTEXT,
     ),
     "DE.CM-09": ControlTerms(
         core=(
@@ -818,6 +973,7 @@ CONTROL_TERMS = {
             "colaboradores",
             "induccion",
         ),
+        context=_SECURITY_POLICY_CONTEXT,
     ),
     "GV.PO-02": ControlTerms(
         core=(
@@ -863,6 +1019,7 @@ CONTROL_TERMS = {
             "historial de versiones",
             "control de versiones",
         ),
+        context=_SECURITY_POLICY_CONTEXT,
     ),
     "RS.MA-02": ControlTerms(
         core=(
@@ -901,6 +1058,7 @@ CONTROL_TERMS = {
             "confirmar",
             "registrar",
         ),
+        context=_SECURITY_CONTEXT,
     ),
     "RS.MA-03": ControlTerms(
         core=(
@@ -939,6 +1097,7 @@ CONTROL_TERMS = {
             "medio",
             "bajo",
         ),
+        context=_SECURITY_CONTEXT,
     ),
     "RS.MA-04": ControlTerms(
         # "Escalation" alone is also an attack ("privilege escalation", "escalada de privilegios"),
@@ -983,6 +1142,7 @@ CONTROL_TERMS = {
             "proveedor",
             "grave",
         ),
+        context=_SECURITY_CONTEXT,
     ),
     "RS.MA-05": ControlTerms(
         core=(
@@ -1015,6 +1175,7 @@ CONTROL_TERMS = {
             "lider del incidente",
             "comite de crisis",
         ),
+        context=_SECURITY_CONTEXT,
     ),
     "RC.RP-02": ControlTerms(
         core=(
@@ -1048,6 +1209,7 @@ CONTROL_TERMS = {
             "simulacro",
             "ejercicio",
         ),
+        context=_RECOVERY_CONTEXT,
     ),
     "RC.RP-05": ControlTerms(
         core=(
@@ -1084,6 +1246,7 @@ CONTROL_TERMS = {
             "confirmar",
             "software malicioso",
         ),
+        context=_RECOVERY_CONTEXT,
     ),
 }
 
@@ -1129,6 +1292,7 @@ _PATTERNS = {
     code: (
         tuple((term, _term_pattern(term)) for term in terms.core),
         tuple((term, _term_pattern(term)) for term in terms.supporting),
+        tuple(_term_pattern(term) for term in terms.context),
     )
     for code, terms in CONTROL_TERMS.items()
 }
@@ -1242,7 +1406,7 @@ def match_text(text: str, control_codes: list[str]) -> list[TextMatch]:
     for code in control_codes:
         if code not in _PATTERNS:
             continue
-        core_patterns, supporting_patterns = _PATTERNS[code]
+        core_patterns, supporting_patterns, context_patterns = _PATTERNS[code]
         found = []
         for passage in passages:
             scope = folded[passage.char_start:passage.char_end]
@@ -1263,6 +1427,10 @@ def match_text(text: str, control_codes: list[str]) -> list[TextMatch]:
             # term under a heading with a core term. A heading never makes a match on its own, so a
             # paragraph with only a date under an "MFA" heading is not shown as MFA evidence.
             if not own_core and not (heading_core and supporting):
+                continue
+            if context_patterns and not any(
+                pattern.search(scope) or pattern.search(heading) for pattern in context_patterns
+            ):
                 continue
             core = own_core + heading_core
             anchor = passage.char_start + (first_hit or 0)
