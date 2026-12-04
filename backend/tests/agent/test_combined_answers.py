@@ -245,7 +245,7 @@ def test_the_combined_result_cites_a_document_accepted_for_an_earlier_question()
     ]
     combined = next(trace for trace in statuses[1:] if trace.prompt_id == aggregation.RULE_ID)
     assert combined.control_ids == ["PR.AA-05"]
-    # The document appears once, although both questions showed it.
+    # The document is cited once: Q1 showed it, and Q2 combines with that answer (AGRC-228).
     assert [source.ref for source in combined.sources] == ["turn:2", DOCUMENT_REF, "turn:4"]
     assert combined.requires_human_review is True  # an answer reached with a document is always reviewed
 

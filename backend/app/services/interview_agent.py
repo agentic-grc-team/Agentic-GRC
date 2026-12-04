@@ -21,6 +21,7 @@ from app.db.models import (
     AssessmentModule,
     AssessmentSession,
     ControlResult,
+    DecisionTraceRecord,
     EvidenceAnswerProposal,
     EvidenceFile,
     InterviewTurn,
@@ -162,13 +163,16 @@ def _run_interview_graph(
                     )
                 from app.agent.nodes import initial_state
 
+                # AGRC-228: a new session does not ask again what an earlier one already answered.
+                remaining, skipped = _remaining_question_codes(db, context)
                 graph.invoke(
                     initial_state(
                         str(interview_session.organization_id),
                         str(interview_session.assessment_id),
-                        context.question_codes,
+                        remaining,
                         in_scope_control_codes=context.control_codes,
                         kb_version=context.knowledge_base.kb_version,
+                        skipped_question_codes=skipped,
                     ),
                     config,
                 )
@@ -356,6 +360,60 @@ def _load_agent_context(db: Session, interview_session: AssessmentSession) -> _A
     )
 
 
+ALL_QUESTIONS_ANSWERED = "Every interview question of this assessment has already been answered."
+
+
+def ensure_questions_remain(
+    db: Session, organization_id: UUID, assessment_id: UUID, block_id: UUID | None
+) -> None:
+    """Refuse a new session (409) when earlier sessions already answered every question (AGRC-228).
+
+    Called before a new session is written, so a refused request leaves nothing behind.
+    """
+    # An unsaved session only carries what the context needs: it is never added to the database.
+    probe = AssessmentSession(organization_id=organization_id, assessment_id=assessment_id, block_id=block_id)
+    _remaining_question_codes(db, _load_agent_context(db, probe))
+
+
+def _remaining_question_codes(db: Session, context: _AgentContext) -> tuple[list[str], list[str]]:
+    """The questions a new session asks, and those it skips because an earlier session answered them."""
+    answered = _questions_answered_in_assessment(db, context.assessment)
+    remaining = [code for code in context.question_codes if code not in answered]
+    scope = set(context.control_codes)
+    if not any(
+        mapping.node_code in scope for code in remaining for mapping in context.knowledge_base.get(code).mappings
+    ):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALL_QUESTIONS_ANSWERED)
+    return remaining, [code for code in context.question_codes if code in answered]
+
+
+def _questions_answered_in_assessment(db: Session, assessment: Assessment) -> set[str]:
+    """Questions an interview of this assessment already closed with an answer (AGRC-228).
+
+    A question closed as not assessed (the participant did not know, or the limits were reached)
+    is not counted: another participant may know the answer, so a new session asks it again.
+    """
+    outputs = db.scalars(
+        select(DecisionTraceRecord.output).where(
+            DecisionTraceRecord.organization_id == assessment.organization_id,
+            DecisionTraceRecord.assessment_id == assessment.id,
+            DecisionTraceRecord.decision_type == "status_assessed",
+            DecisionTraceRecord.actor_type == "agent",
+        )
+    )
+    answered = set()
+    for output in outputs:
+        code = output.get("question_code")
+        # A combined result (csf-0.3) carries every question's own status in combined_from.
+        own = next(
+            (item["status"] for item in output.get("combined_from", []) if item.get("question_code") == code),
+            output.get("status"),
+        )
+        if code and own != "not_assessed":
+            answered.add(code)
+    return answered
+
+
 def _accepted_document_answers(db: Session, assessment: Assessment) -> dict[str, list[Any]]:
     """Answers the representative accepted from documents, by control code (HU-13, decision D2).
 
@@ -453,7 +511,8 @@ def _validate_checkpoint_scope(state: dict, context: _AgentContext) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="The saved interview checkpoint uses a different knowledge-base version.",
         )
-    if state.get("question_codes") != context.question_codes:
+    skipped = set(state.get("skipped_question_codes", []))
+    if state.get("question_codes") != [code for code in context.question_codes if code not in skipped]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The saved interview question scope no longer matches the assessment.",

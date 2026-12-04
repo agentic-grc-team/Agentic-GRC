@@ -141,3 +141,16 @@ def test_eval_labels_agree_with_rules(case, kb):
         clarifications_used=case.get("clarifications_used", 0),
     )
     assert step.action.value == e["action"]
+
+
+CSF_CASES = yaml.safe_load(
+    (Path(__file__).parents[2] / "evals" / "interpret_cases_csf.yaml").read_text()
+)["cases"]
+
+
+@pytest.mark.parametrize("case", CSF_CASES, ids=[c["id"] for c in CSF_CASES])
+def test_csf_eval_labels_agree_with_rules(case):
+    """The csf-0.3 cases (AGRC-228) name csf-0.3 questions and follow the same rules."""
+    from app.services.knowledge_bases import load_knowledge_base
+
+    test_eval_labels_agree_with_rules(case, load_knowledge_base("csf-0.3"))
