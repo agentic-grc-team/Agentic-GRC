@@ -264,3 +264,27 @@ def test_an_invalid_question_file_stops_the_interview_with_503(csf_interview, mo
 
     assert response.status_code == 503
     assert response.json()["detail"] == "The assessment knowledge base is unavailable."
+
+
+def test_progress_does_not_count_another_assessment_in_the_same_organization(csf_interview):
+    client, base, assessment, thread_ids, db = csf_interview
+    other = start_assessment(
+        db,
+        assessment.organization_id,
+        assessment.created_by_user_id,
+        AssessmentCreate(title="Second MVP assessment", kb_version="csf-0.3"),
+    )
+    other_base = (
+        f"/api/v1/organizations/{assessment.organization_id}/assessments/{other.id}/interview"
+    )
+    opened = client.post(other_base, headers=AUTH, json={"session_type": "kickoff"})
+    assert opened.status_code == 201, opened.text
+    session_id = opened.json()["session"]["id"]
+    thread_ids.append(uuid.UUID(session_id))
+    receipt = answer(client, other_base, session_id, opened.json()["turns"][0])
+    assert receipt["progress"]["completed"] == 1
+
+    original = client.get(base, headers=AUTH)
+    assert original.status_code == 200, original.text
+    assert original.json()["progress"]["completed"] == 0
+    assert original.json()["progress"]["total"] == len(CSF.questions)
