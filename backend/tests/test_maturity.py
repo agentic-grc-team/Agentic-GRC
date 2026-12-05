@@ -306,7 +306,7 @@ def test_the_report_carries_maturity_from_final_results_and_evidence(db, setup):
     assert view.maturity.average_current == 2
 
     exported = ReportExport(report=view).model_dump(mode="json")
-    assert exported["export_version"] == "1.4"
+    assert exported["export_version"] == "1.5"
     assert exported["report"]["maturity"]["model_version"] == "rule:maturity-0.1"
     assert exported["report"]["maturity"]["controls"][0]["code"] == "PR.AA-03"
 
