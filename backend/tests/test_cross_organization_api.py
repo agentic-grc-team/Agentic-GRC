@@ -148,8 +148,8 @@ def test_traces_of_foreign_assessment_are_not_returned_through_own_organization(
 
     response = as_user_a.get(org_url(two_organizations.org_a, f"/assessments/{foreign_id}/traces"))
 
-    assert response.status_code == 200
-    assert response.json() == []
+    assert response.status_code == 404
+    assert str(two_organizations.trace_b.id) not in response.text
 
 
 def test_own_traces_are_readable(as_user_a, two_organizations):
