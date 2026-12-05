@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App.jsx";
@@ -61,6 +61,7 @@ describe("App sign-in options", () => {
         .mockResolvedValueOnce({})
         .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce({});
+      authMock.user = { id: "member", accessToken: "token", email: "member@example.com" };
       const { unmount } = render(<App />);
       await act(async () => {});
       expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
@@ -125,7 +126,7 @@ describe("App sign-in options", () => {
 
   it("toggles password visibility without submitting or changing the password", async () => {
     render(<App />);
-    await screen.findByText("Backend health check passed");
+    await act(async () => {});
 
     const password = screen.getByLabelText("Password", { exact: true });
     expect(password).toHaveAttribute("type", "password");
@@ -139,6 +140,62 @@ describe("App sign-in options", () => {
     expect(password).toHaveAttribute("type", "password");
     expect(password).toHaveValue("example-password");
     expect(authMock.signIn).not.toHaveBeenCalled();
+  });
+
+  it("shows signed-out visitors the landing page without the workspace navigation", async () => {
+    const { container } = render(<App />);
+    await act(async () => {});
+
+    expect(container.querySelector(".app-rail")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Assessments" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /run as a conversation/ }),
+    ).toBeInTheDocument();
+    const signIn = screen.getByRole("region", { name: "Sign in to your workspace" });
+    expect(within(signIn).getByLabelText("Email address")).toBeInTheDocument();
+    expect(within(signIn).getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^API / })).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/API|FastAPI|Supabase|health check/);
+  });
+
+  it("explains an unreachable service in plain language and lets the visitor retry", async () => {
+    checkApiHealth.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+    const { container } = render(<App />);
+
+    const notice = await screen.findByText(/can't be reached right now/);
+    expect(container).not.toHaveTextContent(/API|FastAPI/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await act(async () => {});
+    expect(checkApiHealth).toHaveBeenCalledTimes(2);
+    expect(notice).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  });
+
+  it("shows a standalone loading state while the session is restored", () => {
+    authMock.isLoading = true;
+    const { container } = render(<App />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading secure workspace…");
+    expect(container.querySelector(".app-rail")).toBeNull();
+    expect(container.querySelector(".landing")).toBeNull();
+  });
+
+  it("treats a session without an access token as signed out", () => {
+    authMock.user = { id: "member", email: "member@example.com" };
+    const { container } = render(<App />);
+
+    expect(container.querySelector(".app-rail")).toBeNull();
+    expect(screen.getByRole("region", { name: "Sign in to your workspace" })).toBeInTheDocument();
+  });
+
+  it("keeps the workspace navigation for signed-in users", () => {
+    authMock.user = { id: "member", accessToken: "token", email: "member@example.com" };
+    const { container } = render(<App />);
+
+    expect(container.querySelector(".app-rail")).not.toBeNull();
+    expect(container.querySelector(".landing")).toBeNull();
+    expect(screen.getByRole("button", { name: "Assessments" })).toBeEnabled();
   });
 
   it("preserves the selected workspace when navigating to the legacy evidence URL and back", async () => {

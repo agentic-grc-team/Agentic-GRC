@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiRequest } from "../api/client.js";
 import { loadInterviewDraft, saveInterviewDraft } from "../features/interviews/draftStorage.js";
 import { AuthProvider, SESSION_EXPIRED_MESSAGE, useAuth } from "./AuthProvider.jsx";
 import { getCurrentAccount } from "./api.js";
 
-const { supabaseMock } = vi.hoisted(() => ({
+const { supabaseMock, supabaseConfig } = vi.hoisted(() => ({
+  supabaseConfig: { configured: true },
   supabaseMock: {
     auth: {
       getSession: vi.fn(),
@@ -21,7 +22,7 @@ const { supabaseMock } = vi.hoisted(() => ({
 
 vi.mock("./supabase.js", () => ({
   getSupabaseClient: () => supabaseMock,
-  isSupabaseConfigured: () => true,
+  isSupabaseConfigured: () => supabaseConfig.configured,
 }));
 
 vi.mock("./api.js", () => ({
@@ -59,6 +60,11 @@ const session = {
 };
 
 describe("AuthProvider", () => {
+  afterEach(() => {
+    supabaseConfig.configured = true;
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
@@ -337,6 +343,69 @@ describe("AuthProvider", () => {
       await waitFor(() => expect(screen.getByText("signed out")).toBeInTheDocument());
       expect(loadInterviewDraft("session-1")).toBeNull();
       expect(loadInterviewDraft(proposalKey)).toBeNull();
+    });
+  });
+
+  describe("messages shown to visitors", () => {
+    it("does not name the authentication provider when sign-in is not configured in production", async () => {
+      vi.stubEnv("DEV", false);
+      supabaseConfig.configured = false;
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Sign-in is not available right now. Please try again later.",
+      );
+      expect(screen.getByRole("alert")).not.toHaveTextContent(/Supabase|Vite|environment/);
+    });
+
+    it("keeps the setup hint for developers running the app locally", async () => {
+      vi.stubEnv("DEV", true);
+      supabaseConfig.configured = false;
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/frontend environment/);
+    });
+
+    it("does not name the authentication provider when a session cannot be restored", async () => {
+      supabaseMock.auth.getSession.mockResolvedValue({
+        data: { session: null },
+        error: new Error("x"),
+      });
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not restore your session. Please sign in again.",
+      );
+    });
+
+    it("does not name the authentication provider when sign-in returns no session", async () => {
+      supabaseMock.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null },
+        error: null,
+      });
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Sign-in could not be completed. Please try again.",
+      );
     });
   });
 });

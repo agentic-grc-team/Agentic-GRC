@@ -75,8 +75,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
+      // The technical hint is for developers running Vite locally; visitors only need to know
+      // that sign-in is unavailable.
       setAuthError(
-        "Supabase Auth is not configured. Add the frontend environment values and restart Vite.",
+        import.meta.env.DEV
+          ? "Sign-in is not configured. Add the Supabase values to the frontend environment and restart Vite."
+          : "Sign-in is not available right now. Please try again later.",
       );
       setIsLoading(false);
       return undefined;
@@ -190,7 +194,7 @@ export function AuthProvider({ children }) {
           return;
         }
         if (error) {
-          setAuthError("Could not restore your Supabase session. Please sign in again.");
+          setAuthError("Could not restore your session. Please sign in again.");
           setIsLoading(false);
           return;
         }
@@ -198,7 +202,7 @@ export function AuthProvider({ children }) {
       })
       .catch(() => {
         if (isMounted) {
-          setAuthError("Could not restore your Supabase session. Please sign in again.");
+          setAuthError("Could not restore your session. Please sign in again.");
           setIsLoading(false);
         }
       });
@@ -222,7 +226,7 @@ export function AuthProvider({ children }) {
         throw error;
       }
       if (!data.session) {
-        throw new Error("Supabase did not return an authenticated session.");
+        throw new Error("Sign-in could not be completed. Please try again.");
       }
       const account = await getAccountOnce(data.session.access_token, accountRequestRef);
       const nextUser = accountFromSession(account, data.session);
