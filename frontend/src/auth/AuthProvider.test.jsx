@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiRequest } from "../api/client.js";
+import { ApiError, apiRequest } from "../api/client.js";
 import { loadInterviewDraft, saveInterviewDraft } from "../features/interviews/draftStorage.js";
 import { AuthProvider, SESSION_EXPIRED_MESSAGE, useAuth } from "./AuthProvider.jsx";
 import { getCurrentAccount } from "./api.js";
 
-const { supabaseMock } = vi.hoisted(() => ({
+const { supabaseMock, supabaseConfig } = vi.hoisted(() => ({
+  supabaseConfig: { configured: true },
   supabaseMock: {
     auth: {
       getSession: vi.fn(),
@@ -21,7 +22,7 @@ const { supabaseMock } = vi.hoisted(() => ({
 
 vi.mock("./supabase.js", () => ({
   getSupabaseClient: () => supabaseMock,
-  isSupabaseConfigured: () => true,
+  isSupabaseConfigured: () => supabaseConfig.configured,
 }));
 
 vi.mock("./api.js", () => ({
@@ -59,6 +60,11 @@ const session = {
 };
 
 describe("AuthProvider", () => {
+  afterEach(() => {
+    supabaseConfig.configured = true;
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
@@ -337,6 +343,178 @@ describe("AuthProvider", () => {
       await waitFor(() => expect(screen.getByText("signed out")).toBeInTheDocument());
       expect(loadInterviewDraft("session-1")).toBeNull();
       expect(loadInterviewDraft(proposalKey)).toBeNull();
+    });
+  });
+
+  describe("messages shown to visitors", () => {
+    it("does not name the authentication provider when sign-in is not configured in production", async () => {
+      vi.stubEnv("DEV", false);
+      supabaseConfig.configured = false;
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Sign-in is not available right now. Please try again later.",
+      );
+      expect(screen.getByRole("alert")).not.toHaveTextContent(/Supabase|Vite|environment/);
+    });
+
+    it("keeps the setup hint for developers running the app locally", async () => {
+      vi.stubEnv("DEV", true);
+      supabaseConfig.configured = false;
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/frontend environment/);
+    });
+
+    it("does not name the authentication provider when a session cannot be restored", async () => {
+      supabaseMock.auth.getSession.mockResolvedValue({
+        data: { session: null },
+        error: new Error("x"),
+      });
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not restore your session. Please sign in again.",
+      );
+    });
+
+    async function signInAndReadAlert() {
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+      return screen.findByRole("alert");
+    }
+
+    function signInSucceedsAtProvider() {
+      supabaseMock.auth.signInWithPassword.mockResolvedValue({ data: { session }, error: null });
+    }
+
+    it("explains a rejected account without repeating the API detail", async () => {
+      signInSucceedsAtProvider();
+      getCurrentAccount.mockRejectedValue(
+        new ApiError(401, { detail: "A valid Supabase session is required." }),
+      );
+
+      const alert = await signInAndReadAlert();
+      expect(alert).toHaveTextContent(
+        "This account could not be verified. Sign in with the email address your organization invited, or contact your administrator.",
+      );
+      expect(alert).not.toHaveTextContent(/Supabase/);
+    });
+
+    it("reports an unavailable service instead of the server detail", async () => {
+      signInSucceedsAtProvider();
+      getCurrentAccount.mockRejectedValue(
+        new ApiError(503, { detail: "Supabase Auth is temporarily unavailable." }),
+      );
+
+      const alert = await signInAndReadAlert();
+      expect(alert).toHaveTextContent(
+        "The service is temporarily unavailable. Please try again in a moment.",
+      );
+      expect(alert).not.toHaveTextContent(/Supabase/);
+    });
+
+    it("reports a lost connection in plain words", async () => {
+      supabaseMock.auth.signInWithPassword.mockRejectedValue(new TypeError("Failed to fetch"));
+
+      expect(await signInAndReadAlert()).toHaveTextContent(
+        "Could not reach the server. Check your connection and try again.",
+      );
+    });
+
+    it("hides unexpected authentication service errors behind a generic message", async () => {
+      supabaseMock.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null },
+        error: { code: "unexpected_failure", message: "Database error querying schema" },
+      });
+
+      const alert = await signInAndReadAlert();
+      expect(alert).toHaveTextContent("Sign-in could not be completed. Please try again.");
+      expect(alert).not.toHaveTextContent(/Database|schema/);
+    });
+
+    it("asks for a confirmed email address in plain words", async () => {
+      supabaseMock.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null },
+        error: { code: "email_not_confirmed", message: "Email not confirmed" },
+      });
+
+      expect(await signInAndReadAlert()).toHaveTextContent(
+        "Confirm your email address before signing in.",
+      );
+    });
+
+    it("asks the visitor to wait when the authentication service rate-limits sign-in", async () => {
+      supabaseMock.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null },
+        error: { code: "over_request_rate_limit", message: "Request rate limit reached" },
+      });
+
+      expect(await signInAndReadAlert()).toHaveTextContent(
+        "Too many sign-in attempts. Please wait before trying again.",
+      );
+    });
+
+    it("does not show the API detail when a restored session cannot be verified", async () => {
+      supabaseMock.auth.getSession.mockResolvedValue({ data: { session }, error: null });
+      getCurrentAccount.mockRejectedValue(new ApiError(500, { detail: "Internal Server Error" }));
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The service is temporarily unavailable. Please try again in a moment.",
+      );
+    });
+
+    it("falls back to a plain session message for other API errors", async () => {
+      supabaseMock.auth.getSession.mockResolvedValue({ data: { session }, error: null });
+      getCurrentAccount.mockRejectedValue(new ApiError(400, { detail: "Malformed token header." }));
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Could not verify your session. Please sign in again.");
+      expect(alert).not.toHaveTextContent(/token/);
+    });
+
+    it("does not name the authentication provider when sign-in returns no session", async () => {
+      supabaseMock.auth.signInWithPassword.mockResolvedValue({
+        data: { session: null },
+        error: null,
+      });
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Sign-in could not be completed. Please try again.",
+      );
     });
   });
 });
