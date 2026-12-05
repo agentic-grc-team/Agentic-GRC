@@ -422,6 +422,8 @@ class ReportExport(BaseModel):
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given
     # The typed GapList is built from this exact ReportView at the endpoint. Kept at the top level
     # to preserve the existing report.results path for consumers of earlier export versions.
+    # GapList lives in schemas/gaps.py, which imports ReportView from this module; typing it here
+    # directly would create a circular import. The endpoint validates it before serialization.
     gap_list: dict | None = None
 
 
