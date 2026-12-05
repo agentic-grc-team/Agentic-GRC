@@ -6,6 +6,8 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 InviteeRole = Literal["consultant", "representative"]
+MembershipRole = Literal["administrator", "consultant", "representative"]
+MembershipStatus = Literal["active", "suspended"]
 
 
 class CatalogOption(BaseModel):
@@ -63,6 +65,9 @@ class OrganizationCreated(OrganizationSummary):
 class InvitationCreate(BaseModel):
     email: EmailStr
     role: InviteeRole = "consultant"
+    # "in_app" sends no email: a user who already has an account sees the invitation in their
+    # workspace and accepts it there. Useful where outbound SMTP is blocked.
+    delivery: Literal["email", "in_app"] = "email"
 
     @field_validator("email", mode="after")
     @classmethod
@@ -92,6 +97,22 @@ class InvitationSummary(BaseModel):
 class InvitationAccept(BaseModel):
     token: str = Field(min_length=32, max_length=256)
     password: str = Field(min_length=12, max_length=128)
+
+
+class MembershipSummary(BaseModel):
+    id: UUID
+    organization_id: UUID
+    user_id: UUID
+    email: EmailStr
+    role: MembershipRole
+    status: MembershipStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class MembershipUpdate(BaseModel):
+    role: MembershipRole | None = None
+    status: MembershipStatus | None = None
 
 
 class InvitationAccepted(BaseModel):

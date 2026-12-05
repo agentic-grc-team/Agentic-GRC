@@ -589,6 +589,7 @@ function App() {
               <OrganizationWorkspace
                 accessToken={user.accessToken}
                 isPlatformAdmin={user.is_platform_admin}
+                currentUserId={user.id}
                 initialOrganizationId={selectedOrganizationId}
                 onOrganizationChange={setSelectedOrganizationId}
               />
