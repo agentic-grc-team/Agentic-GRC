@@ -13,13 +13,16 @@ from app.agent.llm import FakeLLM
 from app.agent.nodes import initial_state
 from app.agent.schemas import DocumentAnswer, FollowUpQuestion
 from app.db.models import ControlResult
+from app.services.assessment_scope import KB_SCOPES
 from app.services.passage_matching import match_text
 from tests.agent.helpers import run_scripted
 from tests.agent.test_interview_flow import I, make, make_with_documents, pytest_kb
 from tests.test_answer_proposals import api, db, decide, document, generate, setup  # noqa: F401
 
 CASES = yaml.safe_load((Path(__file__).parents[1] / "evals" / "passage_cases_es.yaml").read_text("utf-8"))["cases"]
-CONTROLS = ["PR.AA-01", "PR.AA-03", "PR.AA-05"]
+# Every control of csf-0.3, the demo controls included: a passage must match exactly its expected
+# controls among all of them, so a term that also catches another control is noticed.
+CONTROLS = list(KB_SCOPES["csf-0.3"])
 
 MFA_ES = "Todas las cuentas de administrador deben usar autenticación multifactor con Microsoft Authenticator."
 REVIEW_ES = "Cada trimestre los dueños de los sistemas revisan los permisos de los usuarios y retiran los que ya no se necesitan."
@@ -58,7 +61,7 @@ def test_the_set_covers_every_control_and_has_passages_that_must_match_nothing()
     expected = [code for case in CASES for code in case["expected"]]
 
     assert set(expected) == set(CONTROLS)
-    assert sum(not case["expected"] for case in CASES) >= 10
+    assert sum(not case["expected"] for case in CASES) >= 20
 
 
 @pytest.mark.parametrize(
