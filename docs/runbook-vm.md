@@ -213,16 +213,34 @@ sudo -u postgres dropdb --if-exists agentic_grc_restore_check   # leftover from 
 sudo -u postgres createdb -O agentic_grc -E UTF8 -T template0 agentic_grc_restore_check
 sudo -u postgres pg_restore --exit-on-error --single-transaction -d agentic_grc_restore_check "$DUMP"
 for db in agentic_grc agentic_grc_restore_check; do
-  echo "== $db"; sudo -u postgres psql -d "$db" -XAt -F ' | ' -f /tmp/restore-check.sql
+  sudo -u postgres psql -d "$db" -XAt -F ' | ' -f /tmp/restore-check.sql > /tmp/rc-$db.txt
 done
+diff /tmp/rc-agentic_grc.txt /tmp/rc-agentic_grc_restore_check.txt   # "<" live, ">" restored
+
+# The app role can read the copy, and append-only tables still reject changes (expect an ERROR).
+sudo -u postgres psql -d agentic_grc_restore_check -X <<'SQL'
+BEGIN;
+SET ROLE agentic_grc;
+SELECT count(*) FROM public.organizations;
+UPDATE public.decision_traces SET id = id WHERE id = (SELECT id FROM public.decision_traces LIMIT 1);
+ROLLBACK;
+SQL
 sudo -u postgres dropdb agentic_grc_restore_check
+rm /tmp/rc-*.txt
 ```
 
-The check passes when `pg_restore` ends without an error and both databases show the same Alembic
-version, the same table and trigger counts, and the same rows. The live database may have more
-rows than the restored one, but only rows created after the backup time (compare the "newest"
-lines). The restored database is a full copy of the Beta data: drop it as soon as the comparison
-is done.
+`restore-check.sql` counts the rows of every table in `public`, `auth` and `agentic_grc_private`,
+so tables added by later migrations are covered without editing it. The check passes when:
+
+- `pg_restore` ends without an error.
+- The Alembic version, table counts, trigger count, tables with RLS enabled, RLS policies, table
+  owners and the grants fingerprint are the same in both databases.
+- The only other differences are rows created after the backup time: the live database may have
+  more rows than the restored one, never fewer, and its "newest" lines are after the backup time.
+- `database ACL` differs as expected: see the paragraph below.
+- The app role reads the copy, and the `UPDATE` fails with "decision_traces is append-only".
+
+The restored database is a full copy of the Beta data: drop it as soon as the comparison is done.
 
 `pg_dump` does not keep database-level permissions, so a database restored from a dump accepts
 connections from every role until the grants are applied again (see [A VM is lost](#a-vm-is-lost)).
@@ -231,7 +249,21 @@ Restoring over the live database (previous section) keeps them.
 | Date | Dump checked (`Archive created at`) | Result | Notes |
 |---|---|---|---|
 | 2026-11-21 | `agentic_grc-20261121T073023Z.dump`, created 2026-11-21 07:30:23 UTC (304 KB, PostgreSQL 18.6) | Passed | Restored on `db-agentic-grc` without errors. Same Alembic version (`20261116_0011`), tables, 8 triggers and row counts as the live database (10 assessments, 103 interview turns, 201 checkpoints; newest data 2026-11-18). Nightly runs succeeded every day from 18 to 21 Nov. The manual `pre-*.dump` files are outside the 14-day cleanup and stay until removed by hand. |
+| 2026-12-05 | `agentic_grc-20261204T073023Z.dump`, created 2026-12-04 07:30:23 UTC (3.1 MB, PostgreSQL 18.6) | Passed | Restored on `db-agentic-grc` without errors (AGRC-242). Same Alembic version (`20261202_0021`), 36 tables, 12 triggers, 30 tables with RLS enabled and no policies, same owners and the same 256 table grants as the live database. The copy had 20 assessments, 374 interview turns, 29 evidence files and 716 checkpoints (newest data 2026-12-03 22:56 UTC); the live database had only newer rows on top. Only the database ACL differed (expected). The app role read the copy and `decision_traces` still rejected `UPDATE`. Nightly runs succeeded every day from 20 Nov to 4 Dec; dumps older than 14 days are removed by the backup script. |
 | 2026-11-21 | Local rehearsal on PostgreSQL 18.7 with migrations up to `20261116_0011` and demo data | Passed | Same counts and triggers; the app role could read the copy, and the append-only triggers still rejected `UPDATE`. |
+
+### Known limitations of the backups
+
+- **The dumps stay on the database VM.** If `db-agentic-grc` is lost, its dumps are lost with it.
+  There is no off-VM copy yet, because the destination has to be storage approved for
+  organizational data (ADR 0003). Until the team agrees on one, copy a recent dump off the VM
+  before risky maintenance.
+- **Evidence files are not in the nightly backup.** They live on the app VM (next section) and are
+  only copied by hand.
+- **At most one day of data can be lost.** `pg_dump` runs once a night and WAL archiving is off
+  (`archive_mode = off`), so there is no point-in-time recovery between dumps. Take a manual dump
+  before a deployment or a migration (`pre-*.dump`).
+- **A restored database needs its database-level grants applied again** (previous section).
 
 ### Evidence files
 
