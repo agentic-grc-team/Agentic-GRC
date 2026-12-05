@@ -1021,12 +1021,25 @@ def test_api_report_preview_carries_the_gap_list_of_the_same_view():
     }
 
 
-def test_api_report_exports_do_not_carry_the_gap_list():
+def test_api_report_export_carries_reviewed_gaps_without_pending_drafts():
     response = client.get(
         f"/api/v1/organizations/{MEMBER_ORG_ID}/assessments/{KNOWN_ASSESSMENT_ID}/report.json"
     )
     assert response.status_code == 200
-    assert "gap_list" not in response.json()["report"]
+    exported = response.json()
+    assert "gap_list" not in exported["report"]
+    assert (
+        exported["gap_list"]["pending_controls"]
+        == exported["report"]["summary"]["pending"]
+    )
+    assert {gap["control_code"] for gap in exported["gap_list"]["gaps"]} == {
+        result["code"]
+        for result in exported["report"]["results"]
+        if result["control_status"] in {"partially_implemented", "not_implemented"}
+    }
+    assert all(
+        gap["control_code"] != "PR.AA-05" for gap in exported["gap_list"]["gaps"]
+    )
 
 
 def test_api_platform_admin_without_membership_returns_200():
@@ -1057,7 +1070,7 @@ def test_api_member_known_assessment_json_export_returns_200():
     assert f"agentic-grc-report-{KNOWN_ASSESSMENT_ID}.json" in content_disp
     data = json.loads(response.text)
     assert data["export_format"] == "agentic-grc.assessment-report"
-    assert data["export_version"] == "1.4"
+    assert data["export_version"] == "1.5"
 
 
 def test_json_export_report_matches_report_view():

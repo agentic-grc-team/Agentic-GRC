@@ -130,7 +130,9 @@ class ResultVersion(BaseModel):
     )
     created_at: datetime
     review: ResultReview | None = None  # only meaningful for agent versions
-    maturity_current: int | None = Field(default=None, ge=1, le=5)  # set by a consultant; None = derive by rule
+    maturity_current: int | None = Field(
+        default=None, ge=1, le=5
+    )  # set by a consultant; None = derive by rule
     maturity_target: int | None = Field(default=None, ge=1, le=5)
 
     @model_validator(mode="after")
@@ -257,7 +259,9 @@ class FinalResult(BaseModel):
     evidence: list[EvidenceReference] = []
     linked_evidence: list[LinkedEvidenceFile] = []
     evidence_pending: bool = False
-    maturity_current: int | None = None  # from the final version, when a consultant set it
+    maturity_current: int | None = (
+        None  # from the final version, when a consultant set it
+    )
     maturity_target: int | None = None
 
 
@@ -336,13 +340,14 @@ class ReportView(BaseModel):
     pending: list[PendingItem]  # sorted by control code
     exclusions: list[Exclusion]  # sorted by control code
     summary: ReportSummary
-    tenant_evidence: TenantEvidence | None = None  # None until a Microsoft 365 snapshot is collected
+    tenant_evidence: TenantEvidence | None = (
+        None  # None until a Microsoft 365 snapshot is collected
+    )
     maturity: MaturitySummary | None = None  # AGRC-193; always set by the builder
 
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
-REPORT_EXPORT_VERSION = "1.4"  # 1.1 adds results[].linked_evidence; 1.2 adds summary.compliance and comparison;
-# 1.3 adds report.tenant_evidence; 1.4 adds report.maturity and results[].maturity_current/maturity_target
+REPORT_EXPORT_VERSION = "1.5"  # 1.5 adds the reviewed gap, risk and remediation list.
 
 
 ComparisonChange = Literal["improved", "declined", "unchanged", "not_comparable"]
@@ -412,9 +417,12 @@ class ReportExport(BaseModel):
     """Structured export of a report view (HU-21). Same content as the preview and the PDF."""
 
     export_format: Literal["agentic-grc.assessment-report"] = REPORT_EXPORT_FORMAT
-    export_version: Literal["1.4"] = REPORT_EXPORT_VERSION
+    export_version: Literal["1.5"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given
+    # The typed GapList is built from this exact ReportView at the endpoint. Kept at the top level
+    # to preserve the existing report.results path for consumers of earlier export versions.
+    gap_list: dict | None = None
 
 
 SignedReportStatus = Literal["active", "revoked"]
