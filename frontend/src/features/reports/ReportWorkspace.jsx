@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import ReadRecovery from "../../components/ReadRecovery.jsx";
+
 import { listAssessments } from "../assessments/api.js";
 import { listOrganizations } from "../organizations/api.js";
 import {
@@ -14,6 +16,7 @@ import {
 import GapList from "./GapList.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
+import MaturitySection from "./MaturitySection.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
 import "./ReportWorkspace.css";
 
@@ -500,29 +503,19 @@ export default function ReportWorkspace({
       )}
 
       {!isLoadingOrgs && orgsError && (
-        <div role="alert" className="report-error-message">
-          <span>{describeReportError(orgsError)}</span>
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => setOrgsRetryCounter((c) => c + 1)}
-          >
-            Try again
-          </button>
-        </div>
+        <ReadRecovery
+          className="report-error-message"
+          message={describeReportError(orgsError)}
+          onRetry={() => setOrgsRetryCounter((c) => c + 1)}
+        />
       )}
 
       {!isLoadingAssessments && assessmentsError && (
-        <div role="alert" className="report-error-message">
-          <span>{describeReportError(assessmentsError)}</span>
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => setAssessmentsRetryCounter((c) => c + 1)}
-          >
-            Try again
-          </button>
-        </div>
+        <ReadRecovery
+          className="report-error-message"
+          message={describeReportError(assessmentsError)}
+          onRetry={() => setAssessmentsRetryCounter((c) => c + 1)}
+        />
       )}
 
       {(isLoadingOrgs || isLoadingAssessments || isLoadingPreview) && (
@@ -530,12 +523,11 @@ export default function ReportWorkspace({
       )}
 
       {!isLoadingPreview && previewError && (
-        <div role="alert" className="report-error-message">
-          <span>{describeReportError(previewError)}</span>
-          <button className="text-button" type="button" onClick={handleRetry}>
-            Try again
-          </button>
-        </div>
+        <ReadRecovery
+          className="report-error-message"
+          message={describeReportError(previewError)}
+          onRetry={handleRetry}
+        />
       )}
 
       {!isLoadingPreview && !previewError && preview && (
@@ -890,6 +882,8 @@ export default function ReportWorkspace({
           </div>
 
           <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
+
+          <MaturitySection maturity={preview.maturity} />
         </>
       )}
     </section>

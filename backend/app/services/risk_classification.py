@@ -7,17 +7,22 @@ The rules follow Aligo's classification guide (handover 06_classification):
 
 - Priority (Critical, High, Medium, Low) is a property of the control and its risk
   exposure. It does not depend on the control status or on the remediation effort.
-- Each gap carries one or more named risks. The severity (Extreme, High, Medium, Low)
-  belongs to the risk and is fixed: the rule only selects which risks apply.
+- Each gap carries named risks. The severity (Extreme, High, Medium, Low) belongs to the
+  risk and is fixed: the rule only selects which risks apply.
+
+Aligo's materials give a severity for only four of the eight risk names in the guide. A rule
+may still name one of the other four when it is the risk that fits the control, but its
+severity stays empty ("pending Aligo") instead of being invented, and it does not count when
+the gaps are ordered (AGRC-202). A rule may also name no risk when none of Aligo's names fits.
 
 The classification is a deterministic rule, not a model call. Its decision trace uses
 prompt_id "rule:risk-classification" (docs/design/trace-schema.md), so every priority
 and risk can be traced back to this rule and its version.
 
 The per-control priorities and risk selections are provisional until Aligo or the
-Product Owner confirms them. A test checks that every control in a knowledge-base scope
-has a rule or is listed in CONTROLS_AWAITING_RULES (app/services/assessment_scope.py), so a
-new control cannot be left unclassified by mistake.
+Product Owner confirms them (decisions form, Q3). A test checks that every control in a
+knowledge-base scope has a rule or is listed in CONTROLS_AWAITING_RULES
+(app/services/assessment_scope.py), so a new control cannot be left unclassified by mistake.
 """
 
 from dataclasses import dataclass
@@ -26,7 +31,8 @@ from uuid import UUID
 from app.schemas.decision_trace import DecisionTrace, TraceSource
 
 RULE_ID = "rule:risk-classification"
-RULE_VERSION = "0.1"
+# 0.2 (AGRC-202): rules for the 19 subcategories csf-0.3 adds, and risks without a severity.
+RULE_VERSION = "0.2"
 RULES_PROVISIONAL = True
 
 # Aligo's value sets, most important first.
@@ -49,8 +55,9 @@ RISK_SEVERITIES = {
     "Improper assignment of privileged functions": "High",
 }
 
-# Named in the classification guide, but no Aligo material gives their severity.
-# They are not assigned to any control until Aligo confirms a severity.
+# Named in the classification guide, but no Aligo material gives their severity. A rule may
+# name them, and they are shown with no severity until Aligo confirms one. "Use of product /
+# service" is not assigned to any control, because the guide does not say what it covers.
 RISKS_WITHOUT_SEVERITY = (
     "Unaddressed vulnerabilities",
     "Lack of individual accountability",
@@ -62,13 +69,17 @@ RISKS_WITHOUT_SEVERITY = (
 @dataclass(frozen=True)
 class ControlRule:
     priority: str
-    risks: tuple[str, ...]
+    risks: tuple[str, ...]  # may be empty when no risk name in Aligo's list fits the control
     reason: str
 
 
-# Provisional rules for the controls in the demo knowledge base (demo-0.2).
-# Each reason points to the pattern in section 1 of the classification guide.
+# Provisional rules. Each reason points to the pattern in section 1 of the classification guide:
+# Critical for foundational controls whose absence enables broad compromise, High for privileged
+# access, periodic review and controls that others depend on, Medium for controls that extend or
+# monitor an existing capability. "Priority rises with blast radius and with how many other
+# controls depend on this one holding."
 CONTROL_RULES = {
+    # --- demo-0.2 (confirmed by the PO for the Alpha and the Beta) --------------------------------
     "PR.AA-01": ControlRule(
         priority="High",
         risks=("Unauthorized access",),
@@ -97,6 +108,159 @@ CONTROL_RULES = {
             "account audit (guide, section 1: High)."
         ),
     ),
+    # --- csf-0.3: the 19 subcategories it adds (AGRC-202, approved by the PO) ---------------------
+    "GV.PO-01": ControlRule(
+        priority="High",
+        risks=("Lack of individual accountability",),
+        reason=(
+            "An approved and communicated security policy is the basis that the other controls "
+            "depend on (guide, section 1: priority rises with how many controls depend on it)."
+        ),
+    ),
+    "GV.PO-02": ControlRule(
+        priority="Medium",
+        risks=("Lack of individual accountability",),
+        reason=(
+            "Reviewing the policy keeps an existing control current "
+            "(guide, section 1: Medium, it extends an existing capability)."
+        ),
+    ),
+    "ID.AM-01": ControlRule(
+        priority="High",
+        risks=("System compromise", "Unaddressed vulnerabilities"),
+        reason=(
+            "Devices that are not inventoried cannot be patched, protected or monitored, so most "
+            "other controls depend on the hardware inventory (guide, section 1)."
+        ),
+    ),
+    "ID.AM-02": ControlRule(
+        priority="High",
+        risks=("Unaddressed vulnerabilities", "Lack of third-party controls oversight"),
+        reason=(
+            "Software and services that are not inventoried, cloud and SaaS included, escape "
+            "patching and supplier oversight, and other controls depend on the inventory "
+            "(guide, section 1)."
+        ),
+    ),
+    "ID.AM-05": ControlRule(
+        priority="Medium",
+        risks=("Unaddressed vulnerabilities",),
+        reason=(
+            "Ranking assets by criticality directs protection to where it matters most; it "
+            "refines an existing inventory (guide, section 1: Medium)."
+        ),
+    ),
+    "ID.AM-07": ControlRule(
+        priority="Medium",
+        risks=("Unauthorized access",),
+        reason=(
+            "Knowing which sensitive data the organization holds, where and who owns it, decides "
+            "what has to be protected; it extends the asset inventory (guide, section 1: Medium)."
+        ),
+    ),
+    "PR.AA-02": ControlRule(
+        priority="High",
+        risks=("Unauthorized access", "Lack of individual accountability"),
+        reason=(
+            "Confirming identities before issuing accounts, and avoiding shared logins, is access "
+            "management (guide, section 1: High)."
+        ),
+    ),
+    "PR.DS-01": ControlRule(
+        priority="Medium",
+        risks=("Unauthorized access",),
+        reason=(
+            "Encryption at rest limits what a lost device or copied storage exposes; it extends "
+            "existing protection (guide, section 1: Medium)."
+        ),
+    ),
+    "PR.DS-02": ControlRule(
+        priority="Medium",
+        risks=("Unauthorized access",),
+        reason=(
+            "Encryption in transit keeps data from being read on the network; it extends existing "
+            "protection (guide, section 1: Medium)."
+        ),
+    ),
+    "PR.DS-11": ControlRule(
+        priority="Critical",
+        risks=("System compromise",),
+        reason=(
+            "Without separate, working backups, a ransomware or destructive attack can make data "
+            "permanently unrecoverable, and every recovery depends on them "
+            "(guide, section 1: Critical, a foundational control)."
+        ),
+    ),
+    "DE.CM-01": ControlRule(
+        priority="Medium",
+        risks=("System compromise",),
+        reason="Network monitoring and alerting (guide, section 1: log monitoring and alerting is Medium).",
+    ),
+    "DE.CM-03": ControlRule(
+        priority="Medium",
+        risks=("Unauthorized access", "Privilege escalation"),
+        reason=(
+            "Monitoring sign-ins and administrator actions is log monitoring and alerting "
+            "(guide, section 1: Medium)."
+        ),
+    ),
+    "DE.CM-09": ControlRule(
+        priority="Medium",
+        risks=("System compromise",),
+        reason=(
+            "Monitoring endpoints and email for malicious activity is monitoring and alerting "
+            "(guide, section 1: Medium)."
+        ),
+    ),
+    "RS.MA-02": ControlRule(
+        priority="Medium",
+        risks=("System compromise",),
+        reason=(
+            "Triaging incident reports decides whether a compromise is caught early; it acts on "
+            "what monitoring finds (guide, section 1: Medium)."
+        ),
+    ),
+    "RS.MA-03": ControlRule(
+        priority="Medium",
+        risks=("System compromise",),
+        reason=(
+            "Categorizing and prioritizing incidents makes the most serious ones handled first; it "
+            "refines an existing response (guide, section 1: Medium)."
+        ),
+    ),
+    "RS.MA-04": ControlRule(
+        priority="Medium",
+        risks=("System compromise", "Lack of individual accountability"),
+        reason=(
+            "Defined escalation makes sure serious incidents reach the people who must act; it "
+            "refines an existing response (guide, section 1: Medium)."
+        ),
+    ),
+    "RS.MA-05": ControlRule(
+        priority="Medium",
+        risks=("System compromise",),
+        reason=(
+            "Starting recovery before an incident is contained can bring a compromised system back; "
+            "the criteria refine an existing response (guide, section 1: Medium)."
+        ),
+    ),
+    "RC.RP-02": ControlRule(
+        priority="Medium",
+        risks=(),
+        reason=(
+            "Restoring systems in order of business criticality limits how long critical services "
+            "stay down (guide, section 1: Medium). No risk name in Aligo's list describes an "
+            "outage, so no risk is assigned until Aligo confirms one (decisions form, Q3)."
+        ),
+    ),
+    "RC.RP-05": ControlRule(
+        priority="Medium",
+        risks=("System compromise",),
+        reason=(
+            "Checking restored systems before they are used again prevents bringing back a "
+            "compromised system (guide, section 1: Medium)."
+        ),
+    ),
 }
 
 
@@ -105,51 +269,62 @@ class GapClassification:
     control_code: str
     control_status: str
     priority: str
-    risks: tuple[tuple[str, str], ...]  # (risk name, severity), most severe first
+    # (risk name, severity), most severe first. The severity is None for a risk Aligo has not
+    # rated yet; those come after the rated ones, in the order of the rule.
+    risks: tuple[tuple[str, str | None], ...]
     reason: str
 
     @property
-    def worst_severity(self) -> str:
-        return self.risks[0][1]
+    def worst_severity(self) -> str | None:
+        """The most severe rated risk, or None when no risk of the gap has a severity yet."""
+        rated = [severity for _, severity in self.risks if severity is not None]
+        return rated[0] if rated else None
 
 
 def classify_gap(control_code: str, control_status: str) -> GapClassification | None:
     """Priority and risks of one control result.
 
     Returns None when the status is not a gap (implemented, not_applicable, not_assessed).
-    Raises ValueError for a control without a rule, or whose rule names a risk without a severity,
-    so a gap is never given an invented priority.
+    Raises ValueError for a control without a rule, or whose rule names a risk that is not in
+    Aligo's vocabulary, so a gap is never given an invented priority or risk.
     """
     if control_status not in GAP_STATUS_ORDER:
         return None
     rule = CONTROL_RULES.get(control_code)
     if rule is None:
         raise ValueError(f"No risk classification rule for control {control_code}.")
-    unknown = [name for name in rule.risks if name not in RISK_SEVERITIES]
+    unknown = [
+        name for name in rule.risks if name not in RISK_SEVERITIES and name not in RISKS_WITHOUT_SEVERITY
+    ]
     if unknown:
-        # A risk without a confirmed severity cannot be ranked, so the gap is not classified.
         raise ValueError(
-            f"Rule for control {control_code} names risks without a severity: {', '.join(unknown)}."
+            f"Rule for control {control_code} names risks outside Aligo's list: {', '.join(unknown)}."
         )
 
-    risks = sorted(
-        ((name, RISK_SEVERITIES[name]) for name in rule.risks),
+    rated = sorted(
+        ((name, RISK_SEVERITIES[name]) for name in rule.risks if name in RISK_SEVERITIES),
         key=lambda risk: SEVERITY_ORDER.index(risk[1]),
     )
+    unrated = [(name, None) for name in rule.risks if name not in RISK_SEVERITIES]
     return GapClassification(
         control_code=control_code,
         control_status=control_status,
         priority=rule.priority,
-        risks=tuple(risks),
+        risks=tuple(rated + unrated),
         reason=rule.reason,
     )
+
+
+def _severity_rank(severity: str | None) -> int:
+    # A gap with no rated risk comes after every gap with one, at the same priority.
+    return SEVERITY_ORDER.index(severity) if severity is not None else len(SEVERITY_ORDER)
 
 
 def order_gaps(gaps: list[GapClassification]) -> list[GapClassification]:
     """Gaps ordered by criticality, where to start first.
 
     1. Priority: Critical, High, Medium, Low.
-    2. Most severe risk: Extreme, High, Medium, Low.
+    2. Most severe rated risk: Extreme, High, Medium, Low, then gaps without a rated risk.
     3. Status: not_implemented before partially_implemented.
     4. Control code, so the order is always the same.
     """
@@ -157,7 +332,7 @@ def order_gaps(gaps: list[GapClassification]) -> list[GapClassification]:
         gaps,
         key=lambda gap: (
             PRIORITY_ORDER.index(gap.priority),
-            SEVERITY_ORDER.index(gap.worst_severity),
+            _severity_rank(gap.worst_severity),
             GAP_STATUS_ORDER.index(gap.control_status),
             gap.control_code,
         ),
@@ -176,6 +351,16 @@ def classification_output(gap: GapClassification) -> dict:
     }
 
 
+def risks_text(risks: tuple[tuple[str, str | None], ...]) -> str:
+    """The risks in a sentence, saying which have no severity from Aligo yet."""
+    if not risks:
+        return "none of Aligo's risk names fits this control yet"
+    return ", ".join(
+        f"{name} ({severity})" if severity is not None else f"{name} (severity pending Aligo)"
+        for name, severity in risks
+    )
+
+
 def build_classification_trace(
     organization_id: UUID,
     assessment_id: UUID,
@@ -188,7 +373,6 @@ def build_classification_trace(
     sources are the sources of the control result's own decision (usually the
     participant's answers), so the classification is linked to what the gap is based on.
     """
-    risk_text = ", ".join(f"{name} ({severity})" for name, severity in gap.risks)
     return DecisionTrace(
         organization_id=organization_id,
         assessment_id=assessment_id,
@@ -200,5 +384,5 @@ def build_classification_trace(
         prompt_version=RULE_VERSION,
         kb_version=kb_version,
         output=classification_output(gap),
-        rationale=f"{gap.control_code} is {gap.priority}: {gap.reason} Risks: {risk_text}.",
+        rationale=f"{gap.control_code} is {gap.priority}: {gap.reason} Risks: {risks_text(gap.risks)}.",
     )

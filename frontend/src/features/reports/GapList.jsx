@@ -150,11 +150,17 @@ export default function GapList({ gapList }) {
                   </td>
                   <td>
                     {gap.risks.length === 0 ? (
-                      "—"
+                      gap.classified ? (
+                        "No risk from Aligo's list fits yet"
+                      ) : (
+                        "—"
+                      )
                     ) : (
                       <ul className="gap-risks">
                         {gap.risks.map((risk) => (
-                          <li key={risk.name}>{`${risk.name} (${risk.severity})`}</li>
+                          <li key={risk.name}>
+                            {`${risk.name} (${risk.severity ?? "severity pending Aligo"})`}
+                          </li>
                         ))}
                       </ul>
                     )}

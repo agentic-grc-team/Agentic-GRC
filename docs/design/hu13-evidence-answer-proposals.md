@@ -93,7 +93,7 @@ A confirmed or corrected answer reaches the result **through the interview**, ne
 
 How D2 works (part 2):
 
-1. When the interview reaches a question whose in-scope controls have an accepted answer, the agent shows it before the question and asks whether it still holds in practice. A confirmed answer is shown as the passage the file contains (`mfa-policy.pdf says: "…"`). A corrected answer is shown as the representative's own words (`Your organization's own words, correcting mfa-policy.pdf: "…"`), never as a quote from the file. The question text stays last, so the turn is still recognised as that question (section 3).
+1. When the interview reaches a question whose in-scope controls have an accepted answer, the agent shows it before the question and asks whether it still holds in practice. A confirmed answer is shown as the passage the file contains (`mfa-policy.pdf says: "…"`). A corrected answer is shown as the representative's own words (`Your organization's own words, correcting mfa-policy.pdf: "…"`), never as a quote from the file. The question text stays last, so the turn is still recognised as that question (section 3). When several questions map to the same subcategory (csf-0.3), the answer is shown only with the one that maps to it most strongly, the earliest on a tie (AGRC-228); the others combine with that answer instead of repeating it.
 2. No model prompt reads the accepted answers: neither the interpreter nor the follow-up writer. Both receive the plain question and the dialogue, byte for byte the same input as an interview without documents. Otherwise a model-written follow-up could repeat details from the document as if the participant had said them, and the next interpretation would read them. So "I don't know", "no", an exception ("yes, but not for contractors") or an off-topic reply keep their meaning, and the benchmark cases cover this path.
 3. The normal rules then run: follow-ups, the evidence request for a "yes", the limits. A "yes, that still holds" is a vague yes, so the agent asks for the scope first.
 4. Any result reached with an accepted answer has `requires_human_review = true` (section 5), whatever its status. That includes a "no" that contradicts the document, because the contradiction is exactly what a consultant should look at.
@@ -101,7 +101,13 @@ How D2 works (part 2):
 
 The first version put the accepted answer into the interpreter's input as a participant line. In Mihailo's real-model check on #99 that made a document decide the answer ("I don't know" closed as partially implemented, an off-topic reply read as "yes"), so the interpreter no longer sees it. The second review found the follow-up writer still saw it, so it now gets the same document-free dialogue; a test checks that every prompt in a conversation with model-written follow-ups is identical with and without a document. The prompts themselves are unchanged (interpret still 0.3.2).
 
-Follow-up (not in this change): accepted answers are loaded when a turn starts, so one accepted during a model call can be missed by the next question if that question is asked in the same turn.
+**Decisions during a turn (AGRC-227).** A turn loads the accepted answers when it starts and can ask the next question after a model call. A proposal for that question's control accepted in between would never be shown or cited. So a turn holds a per-assessment advisory lock in shared mode for its whole transaction, and generating or deciding proposals holds it exclusively:
+
+- A decision sent during a turn waits for the turn to commit. It then sees the question the turn asked, so accepting is refused (the control is reached) and the proposal stays open. A rejection goes through, because it adds no answer.
+- A turn that starts after a decision loads the answer that decision kept.
+- Turns of different sessions hold the lock together, so they do not wait for each other.
+
+The lock is taken before any row lock (in a turn, before the session row), so it adds no new lock-order cycle, and it does not block the other writers of the assessment row. The cost is that a decision can wait for one model call. `tests/test_document_answers_concurrency.py` covers a decision during a turn, a rejection during a turn, a turn after a decision, and two simultaneous decisions (two proposals for one control, and the same decision sent twice).
 
 ## 7. Traceability
 

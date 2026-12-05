@@ -16,6 +16,7 @@ from app.db.models import (
     AssessmentSession,
     ControlResult,
     ControlResultReview,
+    DecisionTraceRecord,
     InterviewBlock,
     InterviewTurn,
     KBVersion,
@@ -28,6 +29,8 @@ from app.db.models import (
 from app.schemas.interviews import (
     InterviewControlRead,
     InterviewDraftResultRead,
+    InterviewProgress,
+    InterviewQuestionProgress,
     InterviewRead,
     InterviewSessionCreate,
     InterviewSessionRead,
@@ -37,6 +40,7 @@ from app.schemas.interviews import (
 )
 from app.services.evidence_links import resolve_requested_evidence_control
 from app.services.assessment_status import accepts_interviews
+from app.services.knowledge_bases import UnknownKnowledgeBaseVersion, load_knowledge_base
 
 _NOT_FOUND = "Interview assessment not found."
 _SESSION_NOT_FOUND = "Interview session not found."
@@ -49,7 +53,12 @@ def create_or_resume_interview(
     user: User,
     data: InterviewSessionCreate,
 ) -> InterviewRead:
-    """Resume the matching session, or create a clean session when explicitly restarted."""
+    """Resume the matching session, or create a new one when explicitly restarted.
+
+    A new session starts a new agent thread, but it is not a blank slate: it skips the questions
+    earlier sessions of the assessment already answered (AGRC-228), and is refused with 409 before
+    anything is written when no question is left.
+    """
     organization, assessment, membership = _require_assessment_access(
         db, organization_id, assessment_id, user
     )
@@ -135,6 +144,12 @@ def create_or_resume_interview(
             .limit(1)
         )
         resumed = session is not None
+
+    if session is None or data.restart:
+        # Imported here: the agent service is heavy, and only a new session needs it.
+        from app.services.interview_agent import ensure_questions_remain
+
+        ensure_questions_remain(db, organization_id, assessment_id, data.block_id)
 
     if session is not None and data.restart:
         # Keep the old transcript/checkpoint for audit and resume-by-id reads, but
@@ -738,7 +753,85 @@ def _build_interview_read(
             )
             for result, control in latest_drafts.values()
         ],
+        progress=_interview_progress(db, assessment, controls),
         resumed=resumed,
+    )
+
+
+def _interview_progress(
+    db: Session, assessment: Assessment, controls: list[AssessmentControl]
+) -> InterviewProgress | None:
+    """Count closed, assessed questions across every session of this assessment.
+
+    Status traces are written only after the agent closes a question. Participant
+    turns, follow-ups and unconfirmed document proposals cannot advance progress.
+    """
+    try:
+        knowledge_base = load_knowledge_base(assessment.kb_version, get_settings().agrc_kb_path)
+    except (UnknownKnowledgeBaseVersion, OSError, ValueError):
+        # A historical interview can still be read if its question file is unavailable.
+        return None
+    scope = {control.control_code for control in controls}
+    stored_questions = db.execute(
+        select(Question.code, AssessmentModule.name)
+        .join(AssessmentModule, AssessmentModule.id == Question.module_id)
+        .join(KBVersion, KBVersion.id == AssessmentModule.kb_version_id)
+        .where(KBVersion.label == assessment.kb_version, KBVersion.status == "published")
+    ).all()
+    stored = {code: module for code, module in stored_questions}
+    selected = [
+        question
+        for question in knowledge_base.questions
+        if (not stored or question.code in stored)
+        and any(mapping.node_code in scope for mapping in question.mappings)
+    ]
+    traces = db.scalars(
+        select(DecisionTraceRecord)
+        .where(
+            DecisionTraceRecord.organization_id == assessment.organization_id,
+            DecisionTraceRecord.assessment_id == assessment.id,
+            DecisionTraceRecord.decision_type == "status_assessed",
+            DecisionTraceRecord.actor_type == "agent",
+            DecisionTraceRecord.kb_version == assessment.kb_version,
+        )
+        .order_by(DecisionTraceRecord.created_at, DecisionTraceRecord.id)
+    ).all()
+    statuses = {}
+    for trace in traces:
+        output = trace.output
+        code = output.get("question_code")
+        if not code:
+            continue
+        # A combined result's status belongs to the control. Use the status
+        # of this question, which may still be not_assessed.
+        own_status = next(
+            (
+                item.get("status")
+                for item in output.get("combined_from", [])
+                if item.get("question_code") == code
+            ),
+            output.get("status"),
+        )
+        if own_status != "not_assessed":
+            statuses[code] = own_status
+        else:
+            statuses.setdefault(code, own_status)
+    questions = [
+        InterviewQuestionProgress(
+            code=question.code,
+            module=stored.get(question.code, question.module),
+            completed=question.code in statuses and statuses[question.code] != "not_assessed",
+        )
+        for question in selected
+    ]
+    completed = sum(question.completed for question in questions)
+    total = len(questions)
+    return InterviewProgress(
+        completed=completed,
+        total=total,
+        remaining=total - completed,
+        percentage=round(completed * 100 / total) if total else 0,
+        questions=questions,
     )
 
 

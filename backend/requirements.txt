@@ -1,4 +1,8 @@
 fastapi[standard]>=0.115,<1.0
+# OpenTelemetry 1.46 (4 Dec 2026) changed get_logger(); FastAPI's telemetry still calls it the old
+# way, so every request fails with a TypeError. Remove these two lines once FastAPI supports 1.46.
+opentelemetry-api<1.46
+opentelemetry-sdk<1.46
 langgraph>=0.3,<2.0
 ollama>=0.4,<1.0
 SQLAlchemy>=2.0,<3.0

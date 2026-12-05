@@ -57,6 +57,7 @@ export default function InterviewConversation({
     return draft && openTurn?.speaker === "agent" && draft.turnId === openTurn.id ? draft : null;
   });
   const [turns, setTurns] = useState(() => mergeTurns([], interview.turns || []));
+  const [progress, setProgress] = useState(interview.progress ?? null);
   const [closed, setClosed] = useState(Boolean(session?.closed));
   const [answer, setAnswer] = useState(savedDraft?.content ?? "");
   const [isTyping, setIsTyping] = useState(false);
@@ -189,6 +190,7 @@ export default function InterviewConversation({
             return;
           }
           setTurns(mergeTurns([], refreshed.turns || []));
+          setProgress(refreshed.progress ?? null);
           setClosed(Boolean(refreshed.session?.closed));
           if (refreshed.session?.closed) onSessionClosed?.(session.id);
         } catch {
@@ -202,6 +204,7 @@ export default function InterviewConversation({
         }
       } else {
         setTurns((current) => mergeTurns(current, [receipt.turn, ...(receipt.agent_turns || [])]));
+        if (receipt.progress) setProgress(receipt.progress);
         setClosed(Boolean(receipt.session_closed));
         if (receipt.session_closed) onSessionClosed?.(session.id);
       }
@@ -240,6 +243,32 @@ export default function InterviewConversation({
             <p className="interview-organization">{interview.organization_name}</p>
           )}
         </div>
+        {progress && progress.total > 0 && (
+          <div className="interview-progress" aria-label="Assessment progress">
+            <div className="interview-progress-label">
+              <strong>
+                Assessment progress: {progress.completed} of {progress.total} questions
+              </strong>
+              <span>
+                {progress.remaining} remaining · {progress.percentage}%
+              </span>
+            </div>
+            <progress value={progress.completed} max={progress.total}>
+              {progress.percentage}%
+            </progress>
+            <details>
+              <summary>View completed and remaining questions</summary>
+              <ol>
+                {progress.questions.map((question) => (
+                  <li key={question.code}>
+                    {question.code} · {question.module} —{" "}
+                    {question.completed ? "Completed" : "Remaining"}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          </div>
+        )}
         {typeof scopeCount === "number" && (
           <span className="interview-scope">
             {scopeCount} {scopeCount === 1 ? "control" : "controls"} in scope

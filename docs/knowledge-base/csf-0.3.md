@@ -5,7 +5,7 @@
 | Story | AGRC-172: author the 22-subcategory assessment flow and the many-to-many mappings |
 | Subtasks | AGRC-174 questionnaire structure and coverage · AGRC-175 many-to-many mappings · AGRC-176 validation and versioning |
 | Files | Questions and mappings: `backend/app/agent/data/kb_csf_0_3.yaml` · Scope: `backend/app/services/assessment_scope.py` · Versions and checks: `backend/app/services/knowledge_bases.py` · Combining answers: `backend/app/agent/aggregation.py` |
-| Status | Provisional: every mapping stays `provisional` until Aligo confirms it (section 5) |
+| Status | Provisional: every mapping stays `provisional` until Aligo confirms it (section 6) |
 | Default version | `demo-0.2` stays the default for new assessments until the Product Owner decides; csf-0.3 is chosen when the assessment is created |
 
 ## 1. Scope
@@ -116,7 +116,51 @@ accepted document answer only counts for its own subcategory: it is not cited fo
 send to review, another subcategory of the same question. Each question still closes with its own result in the
 agent's state, so nothing an answer said is lost.
 
-## 4. Validation and versioning
+## 4. Question selection and completion (AGRC-228)
+
+- **Order and scope.** A session asks the questions module by module, in the order above. A question
+  is asked only if it maps to at least one in-scope subcategory, and its result covers only its
+  in-scope subcategories.
+- **No repeated questions.** A new session of the same assessment (another representative, or a
+  restart) leaves out the questions an earlier session already closed with an answer, and starts with
+  the first one still open. A question closed as not assessed (the participant did not know, or only
+  replied off topic) is asked again, because another participant may know. When every question has an
+  answer, opening a new session is refused with 409 ("Every interview question of this assessment has
+  already been answered"). The questions left out are kept in the session's state
+  (`skipped_question_codes`), so it can be paused and resumed like any other.
+- **Accepted documents, once.** An answer the representative accepted from a document (HU-13) is
+  shown with one question of the session only: the one that maps to its subcategory most strongly
+  (the earliest on a tie). The other questions about that subcategory do not repeat it; their result
+  is combined with that answer and cites the document (section 3).
+- **Completion.** A session ends after its last question. The assessment moves to awaiting review when
+  every in-scope subcategory has a result (`assessment_status.py`), whichever session produced it.
+- **Prompts.** Unchanged (`interpret_answer` 0.3.2, `generate_follow_up` 0.3.0, `clarify_question`
+  0.4.0). Each prompt reads one question, its intent and the detail it needs, never its mappings, so a
+  question that informs several subcategories is interpreted like any other. The labelled answers in
+  [`backend/evals/interpret_cases_csf.yaml`](../../backend/evals/interpret_cases_csf.yaml) cover the
+  csf-0.3 questions with more than one mapping (8 of the 11).
+
+Results with `llama3.1:8b` (M4 Mac, 1 December 2026, 15 cases):
+
+| intent | category | specificity | mentions_evidence | action |
+| --- | --- | --- | --- | --- |
+| 100% | 77% | 60% | 100% | 87% |
+
+Two answers get a wrong status: "someone checks the alerts every morning, but nobody at night"
+(LOG-02) and "staff sign the policy, but we never check it is followed" (ISM-03) are read as "no"
+instead of "partial". Several csf-0.3 questions ask two things at once, so an answer that covers
+only one of them is more common than with the demo questions. Two more are read as vague, so the
+agent asks one follow-up it did not need.
+
+A wording that adds "or only part of what the question asks is done ('X, but not Y')" to the
+definition of partial fixed both status errors, left the English set unchanged case by case, but
+changed one status in the Spanish set (`es-review-evidence-refused`, "yes" read as "partial" after
+"we keep no written record"). It was rejected, by the same rule as in
+[`testing/spanish-evaluation.md`](../testing/spanish-evaluation.md): a prompt change must not change
+any expected status. Every result goes to an Aligo consultant, who sees the participant's words in the
+trace.
+
+## 5. Validation and versioning
 
 A knowledge base is loaded by the version of the assessment, so an assessment started with
 `demo-0.2` keeps its questions when csf-0.3 is added. Loading refuses a file that:
@@ -142,7 +186,7 @@ changing a question or the subcategory of a mapping needs a new version (`csf-0.
 next to the old one. Confirming a mapping only changes its `confirmation` and `confirmed_on`, so it
 can be done in csf-0.3.
 
-## 5. Provisional and confirmed mappings
+## 6. Provisional and confirmed mappings
 
 Every csf-0.3 mapping is `provisional`, and the file is marked `is_provisional: true`. The
 new-assessment form marks a provisional knowledge base as "provisional" in its Knowledge base list,
@@ -158,7 +202,7 @@ confirmed_on: 2026-12-15  # the day Aligo confirmed it
 The file can be marked `is_provisional: false` only when every mapping is confirmed; loading refuses
 it otherwise.
 
-## 6. Using csf-0.3
+## 7. Using csf-0.3
 
 - **New assessment.** In Assessments, choose "NIST CSF 2.0 MVP scope" under Knowledge base before
   creating the assessment, or send `"kb_version": "csf-0.3"` to
@@ -170,20 +214,20 @@ it otherwise.
   `python scripts/run_interview.py --only BCM-01` asks csf-0.3 questions in the terminal, without the
   backend. In the backend, `AGRC_KB_PATH` replaces only the version written in that file.
 
-## 7. Open items with Aligo
+## 8. Open items with Aligo
 
 | Item | What is needed |
 | --- | --- |
 | Q1, scope | Approve the 22 subcategories and name a reviewer for the module-to-CSF mappings |
 | Q2, Recover | Confirm RC.RP-02 and RC.RP-05, or defer Recover explicitly so the report does not imply coverage |
-| Q3, rules | Priority, risks and remediation for the 19 new subcategories (AGRC-202) |
+| Q3, rules | Confirm the provisional priority, risks and remediation of the 19 new subcategories (AGRC-202), the severity of the risks the guide does not rate, and a risk for an outage (RC.RP-02) |
 | Combining answers | Confirm the rules in section 3, or give the rule Aligo's analysts use |
 
-## 8. Known limitations
+## 9. Known limitations
 
-- **Rules and templates for the 19 new subcategories.** They have no risk rule and no remediation
-  template until AGRC-202 (`CONTROLS_AWAITING_RULES`). Their gaps are listed as not classified,
-  without a recommendation, and flagged for human review.
+- **Rules and templates for the 19 new subcategories** are provisional (AGRC-202, rules and
+  templates 0.2): the PO approved them, and Aligo has not confirmed them yet. Some of their risks
+  have no severity from Aligo and are shown as pending, and RC.RP-02 has no risk.
 - **Passage-matching terms for the 19 new subcategories.** Not written yet
   (`CONTROLS_AWAITING_TERMS`): documents get no proposed passages or answer proposals for them, and
   the passage-match response lists them in `controls_without_terms`.
@@ -192,12 +236,20 @@ it otherwise.
   interview uses the YAML questions, which is allowed only in `synthetic` data mode. Block interviews
   need stored questions, so all 35 questions are asked in one session, which can be paused and
   resumed.
-- **Combining answers works within one interview session.** A later session that answers another
-  question about an already assessed subcategory does not combine with the earlier session's answers:
-  its result becomes a new draft version, or only a trace once an expert has reviewed the subcategory.
+- **Combining answers works within one interview session.** A later session does not ask the
+  questions an earlier one answered (section 4), but when it answers another question about an
+  already assessed subcategory, it does not combine with the earlier session's answers: its result
+  becomes a new draft version, or only a trace once an expert has reviewed the subcategory. So a
+  later "no" can replace an earlier "yes" for the same subcategory without going to review. Seeding a
+  new session with the earlier sessions' results, so it combines with them, is a follow-up (#114
+  review).
 - **Answers are not weighted.** A side mapping counts the same as a direct one when answers are
   combined.
-- **Evaluation cases.** The labelled answers used to benchmark the model (`evals/interpret_cases.yaml`)
-  are all for the demo questions; the new questions have none yet.
+- **Evaluation cases.** `evals/interpret_cases_csf.yaml` covers 8 of the 11 multi-mapping questions with
+  15 answers; the other csf-0.3 questions are only covered by the rules tests.
+- **"X, but not Y" answers.** The model can read an answer that covers only one of the things a
+  question asks as "no" instead of "partial" (section 4), so the proposed status is more severe than
+  the answer. The consultant reviewing the result can correct it; a larger model or a question split in two would
+  avoid it.
 - **Coverage and traceability report.** The matrix in section 3 is written by hand; AGRC-181 adds the
   automated coverage and traceability checks.
