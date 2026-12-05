@@ -11,6 +11,7 @@ import {
   listOrganizations,
   listOrganizationSizes,
 } from "./api.js";
+import MemberManagement from "./MemberManagement.jsx";
 
 const initialOrganization = { name: "", sector_code: "", size_code: "" };
 
@@ -250,6 +251,7 @@ function InvitationInbox({ invitations, onAccept, acceptingId }) {
 export default function OrganizationWorkspace({
   accessToken,
   isPlatformAdmin = false,
+  currentUserId = "",
   initialOrganizationId = "",
   onOrganizationChange,
 }) {
@@ -620,6 +622,15 @@ export default function OrganizationWorkspace({
                     </button>
                   </form>
                 </section>
+              )}
+
+              {selectedOrganization.role === "administrator" && (
+                <MemberManagement
+                  key={selectedOrganization.id}
+                  organizationId={selectedOrganization.id}
+                  accessToken={accessToken}
+                  currentUserId={currentUserId}
+                />
               )}
             </>
           )}
