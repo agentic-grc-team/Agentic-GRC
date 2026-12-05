@@ -11,6 +11,8 @@ import InterviewWorkspace from "./features/interviews/InterviewWorkspace.jsx";
 import ReportWorkspace from "./features/reports/ReportWorkspace.jsx";
 import ReportVerification from "./features/reports/ReportVerification.jsx";
 import AssessmentWorkspace from "./features/assessments/AssessmentWorkspace.jsx";
+import LandingPage from "./features/landing/LandingPage.jsx";
+import BrandLockup from "./components/BrandLockup.jsx";
 import { currentAppPath, toBrowserPath } from "./basePath.js";
 
 const EVIDENCE_PATH = "/evidence";
@@ -92,23 +94,9 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
   }
 
   return (
-    <section className="login-panel">
-      <div className="login-art" aria-hidden="true">
-        <div className="orbit orbit-one" />
-        <div className="orbit orbit-two" />
-        <div className="login-core">AG</div>
-        <span className="orbit-dot dot-one" />
-        <span className="orbit-dot dot-two" />
-      </div>
-      <p className="eyebrow">SECURE CLIENT WORKSPACES</p>
-      <h1>
-        Welcome back
-        <br />
-        to <span>Agentic GRC.</span>
-      </h1>
-      <p className="login-description">
-        Sign in with the email address linked to your platform account.
-      </p>
+    <section className="login-panel" aria-labelledby="login-title">
+      <h2 id="login-title">Sign in to your workspace</h2>
+      <p className="login-description">Use the email address linked to your platform account.</p>
       {authError && (
         <p className="inline-error" role="alert">
           {authError}
@@ -200,11 +188,17 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
         <span className="google-pending-tag">Pending</span>
       </button>
       <p className="login-help">New here? Ask your organization administrator for an invitation.</p>
-      <div className="login-api-state">
-        <ApiStatus status={apiStatus} onRetry={onRetryApi} />
-        {apiStatus === "online" && <span>Backend health check passed</span>}
-        {apiStatus === "offline" && <span>Start FastAPI, then retry</span>}
-      </div>
+      {apiStatus === "offline" && (
+        <div className="login-service-notice" role="status">
+          <p>
+            Agentic GRC can't be reached right now, so signing in may not work. Please try again in
+            a few minutes.
+          </p>
+          <button className="secondary-button" type="button" onClick={onRetryApi}>
+            Try again
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -373,22 +367,34 @@ function App() {
     );
   }
 
+  if (!user?.accessToken) {
+    if (isLoading) {
+      return (
+        <div className="loading-screen loading-screen-standalone" role="status">
+          <span className="loading-orb" />
+          Loading secure workspace…
+        </div>
+      );
+    }
+    return (
+      <LandingPage>
+        <LoginPanel
+          authError={authError}
+          onSignIn={signIn}
+          isSupabaseConfigured={isSupabaseConfigured}
+          apiStatus={apiStatus}
+          onRetryApi={refreshApiStatus}
+        />
+      </LandingPage>
+    );
+  }
+
   return (
     <main
       className={`app-shell ${currentView === "interview" ? "is-interview-active" : ""} ${roleClass}`}
     >
       <aside className="app-rail">
-        <a className="brand-lockup" href={toBrowserPath("/")} aria-label="Agentic GRC home">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="brand-name">
-            AGENTIC<span>GRC</span>
-            <small>RISK INTELLIGENCE</small>
-          </span>
-        </a>
+        <BrandLockup />
 
         <div className="rail-divider" />
         <p className="rail-label">WORKSPACE</p>
@@ -540,69 +546,59 @@ function App() {
             <span className="loading-orb" />
             Loading secure workspace…
           </div>
-        ) : user?.accessToken && isEvidencePage ? (
+        ) : isEvidencePage ? (
           <EvidencePage
             accessToken={user.accessToken}
             sessionId={user.id}
             onNavigate={navigate}
             onOrganizationChange={setSelectedOrganizationId}
           />
-        ) : user?.accessToken ? (
-          currentView === "assessments" ? (
-            <AssessmentWorkspace
-              key={user.id}
-              accessToken={user.accessToken}
-              sessionId={user.id}
-              isPlatformAdmin={user.is_platform_admin}
-              initialOrganizationId={selectedOrganizationId}
-              onOrganizationChange={setSelectedOrganizationId}
-              onStartInterview={openInterview}
-            />
-          ) : currentView === "reports" ? (
-            <ReportWorkspace
-              accessToken={user.accessToken}
-              sessionId={user.id}
-              initialOrganizationId={selectedOrganizationId}
-              onOrganizationChange={setSelectedOrganizationId}
-            />
-          ) : currentView === "interview" ? (
-            <InterviewWorkspace
-              key={`${user.id}:${interviewAssessmentId}`}
-              accessToken={user.accessToken}
-              sessionId={user.id}
-              initialOrganizationId={selectedOrganizationId}
-              initialAssessmentId={interviewAssessmentId}
-              onOrganizationChange={setSelectedOrganizationId}
-              participantName={user.displayName}
-              canReviewAnswerProposals={isRepresentative}
-              answerProposalRoleLoading={isRoleLoading}
-            />
-          ) : currentView === "expert-reviews" ? (
-            <ExpertReviewWorkspace
-              key={user.id}
-              accessToken={user.accessToken}
-              sessionId={user.id}
-              onOrganizationChange={setReviewOrganizationId}
-            />
-          ) : (
-            <>
-              <OrganizationWorkspace
-                accessToken={user.accessToken}
-                isPlatformAdmin={user.is_platform_admin}
-                currentUserId={user.id}
-                initialOrganizationId={selectedOrganizationId}
-                onOrganizationChange={setSelectedOrganizationId}
-              />
-            </>
-          )
-        ) : (
-          <LoginPanel
-            authError={authError}
-            onSignIn={signIn}
-            isSupabaseConfigured={isSupabaseConfigured}
-            apiStatus={apiStatus}
-            onRetryApi={refreshApiStatus}
+        ) : currentView === "assessments" ? (
+          <AssessmentWorkspace
+            key={user.id}
+            accessToken={user.accessToken}
+            sessionId={user.id}
+            isPlatformAdmin={user.is_platform_admin}
+            initialOrganizationId={selectedOrganizationId}
+            onOrganizationChange={setSelectedOrganizationId}
+            onStartInterview={openInterview}
           />
+        ) : currentView === "reports" ? (
+          <ReportWorkspace
+            accessToken={user.accessToken}
+            sessionId={user.id}
+            initialOrganizationId={selectedOrganizationId}
+            onOrganizationChange={setSelectedOrganizationId}
+          />
+        ) : currentView === "interview" ? (
+          <InterviewWorkspace
+            key={`${user.id}:${interviewAssessmentId}`}
+            accessToken={user.accessToken}
+            sessionId={user.id}
+            initialOrganizationId={selectedOrganizationId}
+            initialAssessmentId={interviewAssessmentId}
+            onOrganizationChange={setSelectedOrganizationId}
+            participantName={user.displayName}
+            canReviewAnswerProposals={isRepresentative}
+            answerProposalRoleLoading={isRoleLoading}
+          />
+        ) : currentView === "expert-reviews" ? (
+          <ExpertReviewWorkspace
+            key={user.id}
+            accessToken={user.accessToken}
+            sessionId={user.id}
+            onOrganizationChange={setReviewOrganizationId}
+          />
+        ) : (
+          <>
+            <OrganizationWorkspace
+              accessToken={user.accessToken}
+              isPlatformAdmin={user.is_platform_admin}
+              currentUserId={user.id}
+              initialOrganizationId={selectedOrganizationId}
+              onOrganizationChange={setSelectedOrganizationId}
+            />
+          </>
         )}
       </section>
     </main>
