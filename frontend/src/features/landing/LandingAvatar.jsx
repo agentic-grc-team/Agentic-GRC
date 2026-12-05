@@ -86,13 +86,17 @@ export default function LandingAvatar({ focus = null }) {
     if (!visible || greetedRef.current || prefersReducedMotion()) return undefined;
     greetedRef.current = true;
     let endTimer;
+    let started = false;
     const startTimer = window.setTimeout(() => {
+      started = true;
       setGreeting(true);
       endTimer = window.setTimeout(() => setGreeting(false), GREETING_MS);
     }, GREETING_DELAY_MS);
     return () => {
       window.clearTimeout(startTimer);
       window.clearTimeout(endTimer);
+      // Leaving the screen mid-greeting must not leave the assistant smiling.
+      if (started) setGreeting(false);
     };
   }, [visible]);
 
@@ -159,7 +163,7 @@ export default function LandingAvatar({ focus = null }) {
           />
           <img
             className={`landing-avatar-layer landing-avatar-eyes-closed ${eyesClosed ? "is-visible" : ""}`}
-            src={assetUrl("avatars/interview-robot-blink.webp")}
+            src={assetUrl("avatars/interview-robot-eyes-closed.webp")}
             alt=""
             draggable="false"
             decoding="async"

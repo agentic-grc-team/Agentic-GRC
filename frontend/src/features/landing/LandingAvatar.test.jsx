@@ -70,6 +70,39 @@ describe("LandingAvatar", () => {
     expect(avatar(container)).not.toHaveClass("is-greeting");
   });
 
+  it("stops smiling when it leaves the screen in the middle of the greeting", () => {
+    let report;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback) {
+          report = (isIntersecting) => callback([{ isIntersecting }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { container } = render(<LandingAvatar />);
+
+    act(() => report(true));
+    act(() => vi.advanceTimersByTime(700));
+    expect(avatar(container)).toHaveClass("is-greeting");
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => report(false));
+    expect(avatar(container)).toHaveAttribute("data-mood", "idle");
+    expect(avatar(container)).not.toHaveClass("is-greeting");
+    act(() => report(true));
+    act(() => vi.advanceTimersByTime(5000));
+    expect(avatar(container)).not.toHaveClass("is-greeting");
+  });
+
+  it("uses the relaxed closed-eyes image for blinking and privacy", () => {
+    const { container } = render(<LandingAvatar focus="password" />);
+    const eyes = container.querySelector(".landing-avatar-eyes-closed");
+    expect(eyes.getAttribute("src")).toMatch(/avatars\/interview-robot-eyes-closed\.webp$/);
+    expect(eyes).toHaveClass("is-visible");
+  });
+
   it("waits until it is on screen before greeting", () => {
     let report;
     vi.stubGlobal(

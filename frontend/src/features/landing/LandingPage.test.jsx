@@ -33,7 +33,28 @@ describe("LandingPage", () => {
       screen.getByRole("heading", { level: 1, name: /run as a conversation/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole("form", { name: "Sign-in slot" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Agentic GRC home" })).toBeInTheDocument();
+    const header = document.querySelector(".landing-header");
+    expect(within(header).getByRole("link", { name: "Agentic GRC home" })).toBeInTheDocument();
+  });
+
+  it("closes with a footer that repeats the brand and the page sections", () => {
+    renderLanding();
+
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("link", { name: "Agentic GRC home" })).toBeInTheDocument();
+    expect(within(footer).getByText(/NIST Cybersecurity Framework 2\.0/)).toBeInTheDocument();
+    const nav = within(footer).getByRole("navigation", { name: "Footer" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["#landing-how", "#landing-roles", "#landing-sign-in"]);
+
+    fireEvent.click(within(nav).getByRole("link", { name: "Roles" }));
+    expect(smoothScrollToElement).toHaveBeenLastCalledWith(
+      document.getElementById("landing-roles"),
+      expect.any(Object),
+    );
   });
 
   it("shows every assessment step with a described product screenshot", () => {

@@ -12,8 +12,10 @@ describe("landing page screenshot download size", () => {
     }
   });
 
-  it("keeps the smiling face overlay of the sign-in assistant small", () => {
-    const file = resolve(process.cwd(), "public", "avatars", "interview-robot-smile.webp");
-    expect(statSync(file).size).toBeLessThan(40_000);
+  it("keeps the face overlays of the sign-in assistant small", () => {
+    for (const name of ["interview-robot-smile.webp", "interview-robot-eyes-closed.webp"]) {
+      const file = resolve(process.cwd(), "public", "avatars", name);
+      expect(statSync(file).size).toBeLessThan(40_000);
+    }
   });
 });

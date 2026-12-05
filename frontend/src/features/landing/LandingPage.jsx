@@ -291,8 +291,25 @@ export default function LandingPage({ children }) {
       </main>
 
       <footer className="landing-footer">
-        <span>Agentic GRC</span>
-        <span>Gap assessments against the NIST Cybersecurity Framework 2.0</span>
+        <div className="landing-footer-brand">
+          <BrandLockup />
+          <p>
+            Gap assessments against the NIST Cybersecurity Framework 2.0, from the first interview
+            question to a signed report.
+          </p>
+        </div>
+        <nav className="landing-footer-nav" aria-label="Footer">
+          <a href="#landing-how" onClick={scrollToSection}>
+            How it works
+          </a>
+          <a href="#landing-roles" onClick={scrollToSection}>
+            Roles
+          </a>
+          <a href="#landing-sign-in" onClick={focusSignIn}>
+            Sign in
+          </a>
+        </nav>
+        <p className="landing-footer-meta">Agentic GRC · NIST CSF 2.0</p>
       </footer>
     </div>
   );
