@@ -68,7 +68,15 @@ def initial_state(
     in_scope_control_codes: list[str] | None = None,
     kb_version: str | None = None,
     skipped_question_codes: list[str] | None = None,
+    earlier_answers: dict[str, dict] | None = None,
 ) -> InterviewState:
+    """The state a new session starts from.
+
+    `earlier_answers` (AGRC-260) maps a question an earlier session of the assessment answered to
+    {"result": its ControlResult dump, "sources": its answer_sources entry}. They are the answers a
+    question of this session combines with when it maps to the same subcategory, as if they had been
+    answered earlier in this session; this session never asks them again (skipped_question_codes).
+    """
     if not question_codes:
         raise ValueError("Assessment has no interview questions configured.")
     if in_scope_control_codes is not None and not in_scope_control_codes:
@@ -92,6 +100,9 @@ def initial_state(
         state["in_scope_control_codes"] = list(dict.fromkeys(in_scope_control_codes))
     if skipped_question_codes:
         state["skipped_question_codes"] = list(skipped_question_codes)
+    if earlier_answers:
+        state["results"] = {code: answer["result"] for code, answer in earlier_answers.items()}
+        state["answer_sources"] = {code: answer["sources"] for code, answer in earlier_answers.items()}
     return state
 
 
@@ -484,7 +495,8 @@ class InterviewNodes:
         The groups keep the order of the question's mappings; earlier questions are in interview
         order.
         """
-        order = self._question_codes(s)
+        # Answers from earlier sessions (AGRC-260) were given before any question of this session.
+        order = list(s.get("skipped_question_codes", [])) + self._question_codes(s)
         groups: dict[tuple, list[str]] = {}
         for control_id in control_ids:
             earlier = tuple(
