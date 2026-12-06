@@ -350,16 +350,22 @@ def run_model(
 
 def print_breakdown(model: str, breakdown: dict) -> None:
     share = breakdown["share"]
+    hosted = model.startswith(GEMINI_PREFIX)  # the Gemini API reports token counts, no durations
     print(f"\n== Where the time goes: {model} ==")
-    print(
-        f"Share of call time: prompt reading {share['prompt']:.0%}, generation {share['generation']:.0%}, "
-        f"model load {share['load']:.0%}, other {share['other']:.0%}"
-    )
+    if hosted:
+        print("Share of call time: not reported (the Gemini API gives token counts only)")
+    else:
+        print(
+            f"Share of call time: prompt reading {share['prompt']:.0%}, generation {share['generation']:.0%}, "
+            f"model load {share['load']:.0%}, other {share['other']:.0%}"
+        )
     per_turn = ", ".join(f"{n} call(s): {turns} turns" for n, turns in breakdown["calls_per_turn"].items())
     print(f"Model calls per turn: {per_turn}")
     print(f"{'prompt':<14}{'calls':>6}{'call p50/p95':>18}{'read p50/p95':>18}{'gen p50/p95':>18}{'in tok p50':>12}{'out tok p50/p95':>17}")
     for prompt_id, b in breakdown["by_prompt"].items():
         def pair(key, unit=" ms"):
+            if hosted and key in ("prompt_ms", "generation_ms", "load_ms"):
+                return "n/a"
             return f"{b[key]['p50']}/{b[key]['p95']}{unit}"
         print(
             f"{prompt_id:<14}{b['calls']:>6}{pair('latency_ms'):>18}{pair('prompt_ms'):>18}"
@@ -369,6 +375,8 @@ def print_breakdown(model: str, breakdown: dict) -> None:
     for turn in breakdown["slowest_turns"]:
         parts = "; ".join(
             f"{c['prompt_id']} failed" if c.get("failed") else
+            f"{c['prompt_id']} {c['latency_ms']} ms ({c['output_tokens']} out tok)"
+            if c.get("prompt_ms") is None else
             f"{c['prompt_id']} {c['latency_ms']} ms (read {c['prompt_ms']}, gen {c['generation_ms']}, "
             f"load {c['load_ms']}, {c['output_tokens']} out tok)"
             for c in turn["calls"]
