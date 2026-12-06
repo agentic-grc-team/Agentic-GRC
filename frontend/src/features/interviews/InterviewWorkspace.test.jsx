@@ -217,6 +217,23 @@ describe("InterviewWorkspace", () => {
     expect(screen.queryByText("Example evidence.")).not.toBeInTheDocument();
   });
 
+  it("tells the participant to enter synthetic data only while a hosted model is in use", async () => {
+    openInterview.mockResolvedValue(interview({ hosted_model: true }));
+    renderWorkspace({ initialAssessmentId: "assessment-1" });
+
+    await openSelectedInterview();
+
+    expect(screen.getByRole("note")).toHaveTextContent("Enter synthetic test data only");
+  });
+
+  it("shows no hosted-model notice with the local model", async () => {
+    renderWorkspace({ initialAssessmentId: "assessment-1" });
+
+    await openSelectedInterview();
+
+    expect(screen.queryByText(/hosted AI model/)).not.toBeInTheDocument();
+  });
+
   it("labels the participant's own turns and gives an example for the active evidence request", async () => {
     openInterview.mockResolvedValue(
       interview({

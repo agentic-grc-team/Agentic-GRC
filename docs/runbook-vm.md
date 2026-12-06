@@ -143,7 +143,7 @@ interview turn after a reboot is slower.
 | Public URL does not answer | nginx down, or the university proxy cannot reach the app VM | `systemctl status nginx`; `curl http://127.0.0.1/` on the VM. If it works locally, report it to the proxy admins |
 | `502 Bad Gateway` | API not running | `journalctl -u agentic-grc-api -n 100`, fix the cause, restart the API |
 | `504 Gateway Timeout` on an interview turn | Model slower than the 120 s proxy timeout | `curl .../api/ps` to check the model is loaded; run `warm-up-model`; check `journalctl -u ollama` |
-| Turns answer but follow-ups look generic | LLM timeout: the agent used the keyword fallback | Check `/api/ps` and the Ollama log; adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
+| Turns answer but follow-ups look generic | The agent used the keyword fallback | The interpretation trace says why: `output.fallback.reason` is `timeout` (with `latency_ms` near `AGRC_LLM_TIMEOUT_S`), `unavailable` or `invalid_output`, and a successful call keeps `output.model_timings` (prompt and output tokens and milliseconds). For a timeout, check `/api/ps` and the Ollama log and adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
 | API restarts in a loop | Bad value in `backend.env`, or the database is unreachable | Read the first error in `journalctl -u agentic-grc-api -b`; check the database port (section 4) |
 | Database errors in the API log | PostgreSQL down, `pg_hba.conf` or SSL rejecting the app VM | `systemctl status postgresql` and the PostgreSQL log on the database VM |
 | Login works in Supabase but the app refuses the user | User missing from `auth.users` on the database VM | Insert the user as in step 5 of the database setup in [`deployment-vm.md`](deployment-vm.md) |
