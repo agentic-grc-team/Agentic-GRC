@@ -57,14 +57,42 @@ function accountFromSession(account, session) {
   };
 }
 
-function messageForAuthError(error) {
-  if (error instanceof ApiError && error.status === 429) {
+const UNAVAILABLE_MESSAGE = "The service is temporarily unavailable. Please try again in a moment.";
+const OFFLINE_MESSAGE = "Could not reach the server. Check your connection and try again.";
+
+// Messages from the API and the authentication service are written for developers, so the
+// sign-in screen only ever shows one of these sentences.
+function messageForApiError(error, fallback) {
+  if (!(error instanceof ApiError)) {
+    return error instanceof TypeError ? OFFLINE_MESSAGE : fallback;
+  }
+  if (error.status === 429) {
     return "Too many sign-in attempts. Please wait before trying again.";
   }
+  if (error.status === 401 || error.status === 403) {
+    return "This account could not be verified. Sign in with the email address your organization invited, or contact your administrator.";
+  }
+  if (error.status >= 500) {
+    return UNAVAILABLE_MESSAGE;
+  }
+  return fallback;
+}
+
+function messageForAuthError(error) {
   if (error?.code === "invalid_credentials" || error?.code === "user_not_found") {
     return "Email or password is incorrect.";
   }
-  return error?.message || "Sign-in could not be completed. Please try again.";
+  if (error?.code === "email_not_confirmed") {
+    return "Confirm your email address before signing in.";
+  }
+  if (error?.code === "over_request_rate_limit") {
+    return "Too many sign-in attempts. Please wait before trying again.";
+  }
+  return messageForApiError(error, "Sign-in could not be completed. Please try again.");
+}
+
+function messageForSessionError(error) {
+  return messageForApiError(error, "Could not verify your session. Please sign in again.");
 }
 
 export function AuthProvider({ children }) {
@@ -75,8 +103,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
+      // The technical hint is for developers running Vite locally; visitors only need to know
+      // that sign-in is unavailable.
       setAuthError(
-        "Supabase Auth is not configured. Add the frontend environment values and restart Vite.",
+        import.meta.env.DEV
+          ? "Sign-in is not configured. Add the Supabase values to the frontend environment and restart Vite."
+          : "Sign-in is not available right now. Please try again later.",
       );
       setIsLoading(false);
       return undefined;
@@ -150,7 +182,7 @@ export function AuthProvider({ children }) {
             setUser(null);
             void supabase.auth.signOut({ scope: "local" });
           } else {
-            setAuthError(error?.message || "Could not verify the active session with the API.");
+            setAuthError(messageForSessionError(error));
           }
         }
       } finally {
@@ -190,7 +222,7 @@ export function AuthProvider({ children }) {
           return;
         }
         if (error) {
-          setAuthError("Could not restore your Supabase session. Please sign in again.");
+          setAuthError("Could not restore your session. Please sign in again.");
           setIsLoading(false);
           return;
         }
@@ -198,7 +230,7 @@ export function AuthProvider({ children }) {
       })
       .catch(() => {
         if (isMounted) {
-          setAuthError("Could not restore your Supabase session. Please sign in again.");
+          setAuthError("Could not restore your session. Please sign in again.");
           setIsLoading(false);
         }
       });
@@ -222,7 +254,7 @@ export function AuthProvider({ children }) {
         throw error;
       }
       if (!data.session) {
-        throw new Error("Supabase did not return an authenticated session.");
+        throw new Error("Sign-in could not be completed. Please try again.");
       }
       const account = await getAccountOnce(data.session.access_token, accountRequestRef);
       const nextUser = accountFromSession(account, data.session);
