@@ -19,8 +19,33 @@ T = TypeVar("T", bound=BaseModel)
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
+# Why a model call failed (AGRC-262): the trace keeps the reason so a timeout, an unreachable or
+# failing model and an invalid answer can be told apart. Only this label is kept, never the
+# exception text, which can contain endpoint URLs or model output.
+FAILURE_TIMEOUT = "timeout"
+FAILURE_UNAVAILABLE = "unavailable"
+FAILURE_INVALID_OUTPUT = "invalid_output"
+
+
 class LLMError(RuntimeError):
-    pass
+    def __init__(self, message: str = "", *, reason: str = FAILURE_UNAVAILABLE, elapsed_ms: int | None = None):
+        super().__init__(message)
+        self.reason = reason
+        self.elapsed_ms = elapsed_ms
+
+
+def failure_reason(error: Exception) -> str:
+    """Timeout or unavailable, for an exception raised by the model client."""
+    if isinstance(error, TimeoutError):
+        return FAILURE_TIMEOUT
+    # httpx (used by the ollama client) raises ReadTimeout, ConnectTimeout... and the client may wrap
+    # them; checking the class names along the chain avoids importing httpx here.
+    current: BaseException | None = error
+    while current is not None:
+        if "Timeout" in type(current).__name__:
+            return FAILURE_TIMEOUT
+        current = current.__cause__ or current.__context__
+    return FAILURE_UNAVAILABLE
 
 
 def ensure_secure_model_host(host: str) -> None:
@@ -148,10 +173,18 @@ class OllamaLLM:
             except ValidationError as e:  # malformed JSON: retry
                 last_error = e
             except Exception as e:  # timeout, connection refused, model not pulled...
-                raise LLMError(f"Model call failed ({type(e).__name__}).") from e
+                raise LLMError(
+                    f"Model call failed ({type(e).__name__}).",
+                    reason=failure_reason(e),
+                    elapsed_ms=int((time.perf_counter() - start) * 1000),
+                ) from e
         # Validation errors can embed model output, which may repeat sensitive
         # participant content. Do not carry the raw validation detail into traces.
-        raise LLMError(f"Invalid structured output after {self.retries + 1} attempts.") from last_error
+        raise LLMError(
+            f"Invalid structured output after {self.retries + 1} attempts.",
+            reason=FAILURE_INVALID_OUTPUT,
+            elapsed_ms=int((time.perf_counter() - start) * 1000),
+        ) from last_error
 
 
 class FakeLLM:
@@ -169,6 +202,8 @@ class FakeLLM:
     def structured(self, *, prompt_id, prompt_version, system, user, schema):
         self.calls.append((prompt_id, user))
         result = self.handlers[prompt_id](user)
+        if isinstance(result, LLMError):
+            raise result
         if isinstance(result, Exception):
-            raise LLMError(str(result))
+            raise LLMError(str(result), reason=failure_reason(result))
         return schema.model_validate(result.model_dump()), CallMeta("fake", prompt_id, prompt_version, 0, 1)
