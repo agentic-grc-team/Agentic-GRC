@@ -71,6 +71,10 @@ def api(monkeypatch):
         "app.api.v1.endpoints.traces.list_traces",
         lambda db, organization_id, assessment_id: [stored_trace(), stored_trace()],
     )
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.traces.get_assessment",
+        lambda db, organization_id, assessment_id: object(),
+    )
     yield monkeypatch
     app.dependency_overrides.clear()
     app.dependency_overrides.update(saved_overrides)
