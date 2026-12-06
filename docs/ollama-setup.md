@@ -139,16 +139,20 @@ The benchmark also outputs a Markdown row that can be pasted directly into the t
 | | MacBook Air M4 16GB | llama3.1:8b | 0.3.0 | | | | | (to be filled after demo Mac run) |
 | 2026-12-06 | UdeA VM, Tesla M10 (Vulkan) | llama3.1:8b | 0.3.2 | 14010 / 34640 ms | 16923 / 36594 ms | 26 (100%) | 14 ms | same run as the Gemini row below; action 100%, category 86%, intent 96% |
 | 2026-12-06 | UdeA VM (calls go to Google) | gemini/gemini-3.5-flash, thinking `low` | 0.3.2 | 1039 / 3755 ms | 1733 / 4749 ms | 0 (0%) | N/A | ADR 0005 benchmark, English set: action 100%, category 95%, intent 100%, 0 failed |
+| 2026-12-06 | UdeA VM, Tesla M10 (Vulkan) | llama3.1:8b | 0.3.2 | 14119 / 35837 ms | 19753 / 35837 ms | 35 (100%) | 5 ms | Spanish set; action 100%, category 86%, intent 91% |
+| 2026-12-06 | UdeA VM (calls go to Google) | gemini/gemini-3.5-flash, thinking `low` | 0.3.2 | 1430 / 3306 ms | 2100 / 4441 ms | 0 (0%) | N/A | ADR 0005 benchmark, Spanish set: action 100%, category 97%, intent 100%, 0 failed |
 
-**Gemini against llama3.1:8b (ADR 0005), 2026-12-06.** Same English set (`interpret_cases.yaml`, 26 cases, prompt 0.3.2), one run each, from the UdeA VM. Against the three acceptance criteria of [ADR 0005](decisions/0005-hosted-model-synthetic-data.md):
+**Gemini against llama3.1:8b (ADR 0005), 2026-12-06.** Both evaluation sets (`interpret_cases.yaml`, 26 English cases, and `interpret_cases_es.yaml`, 35 Spanish cases; prompt 0.3.2), one run each, from the UdeA VM. Against the three acceptance criteria of [ADR 0005](decisions/0005-hosted-model-synthetic-data.md), Gemini meets all of them in both languages:
 
-| Criterion | llama3.1:8b (Tesla M10) | gemini-3.5-flash | Met |
-|---|---|---|---|
-| Action accuracy not lower than Llama's | 100% | 100% | yes |
-| No invalid output the fallback cannot handle | 0 failed | 0 failed | yes |
-| Most turns within 10 s | 0 of 26 (p95 36.6 s) | 26 of 26 (p95 4.7 s) | yes |
+| Criterion | Set | llama3.1:8b (Tesla M10) | gemini-3.5-flash | Met |
+|---|---|---|---|---|
+| Action accuracy not lower than Llama's | English | 100% | 100% | yes |
+| | Spanish | 100% | 100% | yes |
+| No invalid output the fallback cannot handle | both | 0 failed | 0 failed | yes |
+| Most turns within 10 s | English | 0 of 26 (p95 36.6 s) | 26 of 26 (p95 4.7 s) | yes |
+| | Spanish | 0 of 35 (p95 35.8 s) | 35 of 35 (p95 4.4 s) | yes |
 
-Gemini was also better on intent (100% vs 96%) and category (95% vs 86%), and equal on specificity (94%) and evidence mention (83%). Both missed `mfa-followup-resolves-to-detailed` (evidence mention) and `review-only-when-asked` (category). It used about 645 input and 145 output tokens per turn, with no reasoning tokens at thinking level `low`. At the paid-tier price of USD 1.50 per million input tokens and USD 9.00 per million output tokens (checked on 2026-12-06), that is about USD 0.002 per turn, or roughly USD 0.15 for a 35-question assessment at two turns per question. Still to do before switching the Beta: the Spanish set (`--cases evals/interpret_cases_es.yaml`) and Aligo's confirmation of the billing tier (ADR 0005, open items).
+Gemini was also better on intent (English 100% vs 96%, Spanish 100% vs 91%) and category (95% vs 86%, 97% vs 86%), and equal on specificity and evidence mention. In both languages both models missed `followup-resolves-to-detailed` (evidence mention) and `review-only-when-asked` (category); Llama also read three vague Spanish answers (`es-mfa-unsure`, `es-mfa-na-vague`, `es-only-mfa-ni-idea`) as off-topic, which Gemini did not. It used about 645 input and 145 output tokens per turn, with almost no reasoning tokens (0 in English, 6 per turn in Spanish) at thinking level `low`. At the paid-tier price of USD 1.50 per million input tokens and USD 9.00 per million output tokens (checked on 2026-12-06), that is about USD 0.002 per turn, or roughly USD 0.15 for a 35-question assessment at two turns per question. Still to do before switching the Beta: Aligo's confirmation of the billing tier (ADR 0005, open items).
 
 A shorter-output interpret prompt (0.4.0: word limits on `summary`, `key_quote` and `rationale`) was tried on 2026-10-24 and reverted, because action accuracy fell to 22/24. Both misses were MFA cases (`mfa-partial-detailed`, `mfa-followup-resolves-to-detailed`), and MFA is the first question of the demo. The alpha keeps the 0.3.0 prompt.
 
