@@ -301,6 +301,13 @@ export default function InterviewWorkspace({
         </p>
       )}
 
+      {interview?.hosted_model && (
+        <p className="hosted-model-notice" role="note">
+          This interview uses a hosted AI model. Enter synthetic test data only, never real
+          information about your organization.
+        </p>
+      )}
+
       {interview && (
         <div className="interview-context">
           <span>{organizations.find((item) => item.id === organizationId)?.name}</span>

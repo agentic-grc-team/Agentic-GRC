@@ -70,6 +70,24 @@ Keep the key in `backend/.env` or in the host's secret store, never in the repos
 
 If the remote model is slow or unreachable, each call fails after `AGRC_LLM_TIMEOUT_S` and the interview continues with the keyword fallback: those answers get low confidence and go to expert review. Network latency adds to every turn, so measure it with the benchmark (section 5) on the real host before a demo.
 
+### Hosted model: Gemini (ADR 0005)
+
+[ADR 0005](decisions/0005-hosted-model-synthetic-data.md) allows Gemini as an alternative to Ollama, **for synthetic data only**. Ollama stays the default, and the backend never switches provider on its own: if Gemini fails or times out, the turn uses the keyword fallback, as with Ollama.
+
+| Variable | Default | Description |
+|---|---|---|
+| `AGRC_LLM_PROVIDER` | `ollama` | `gemini` sends the interview prompts to the Gemini API. |
+| `GEMINI_API_KEY` | none | The key from Aligo. Only in the deployment environment (`/etc/agentic-grc/backend.env` on the VM), never in the repository, a pull request or chat. |
+| `AGRC_GEMINI_MODEL` | `gemini-3.5-flash` | The Gemini model, chosen with the benchmark (section 5). |
+| `AGRC_GEMINI_THINKING_LEVEL` | `low` | How much the model reasons before answering (`minimal`, `low`, `medium`, `high`); empty keeps the model's own default. More reasoning means more latency and more tokens. |
+| `AGRC_GEMINI_MAX_OUTPUT_TOKENS` | `2048` | Room for the JSON answer plus the reasoning tokens, which count against the same limit. |
+
+`AGRC_LLM_TIMEOUT_S` and `AGRC_LLM_RETRIES` apply to Gemini too. The backend refuses to start with `AGRC_LLM_PROVIDER=gemini` unless `GEMINI_API_KEY` is set, `INTERVIEW_EXTERNAL_TRANSFER_APPROVED=true`, `INTERVIEW_TOPOLOGY_DOCUMENTED=true` and `INTERVIEW_DATA_MODE=synthetic`. While a hosted model is in use (Gemini, or a remote Ollama host), the interview screen tells participants to enter synthetic data only.
+
+The key travels in the `x-goog-api-key` header over HTTPS. Error messages and traces keep only the HTTP status code, never the key or the response body. Traces record `model_name`, so Gemini and Llama results can be told apart; for Gemini, `model_timings` has token counts (including `thinking_tokens`) but no durations, because the API reports none.
+
+`python -m app.cli warm-up-model` prints the selected Gemini model and exits: there is nothing to load.
+
 ## 4. Alpha demo checklist
 
 - Run on the MacBook Air M4, never on a CPU-only laptop.
@@ -91,6 +109,13 @@ cd backend
 python scripts/benchmark_models.py llama3.1:8b --repeat 3 --machine "<name>"
 ```
 Add `--cases evals/interpret_cases_es.yaml` to run the Spanish answers instead; results are in [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md).
+
+To compare with Gemini (ADR 0005), name the model `gemini/<model>`; Ollama and Gemini models can run in the same command. The key comes from `GEMINI_API_KEY` in the environment, or `--env-file` reads only the `GEMINI_API_KEY` and `AGRC_GEMINI_*` lines of a file:
+```bash
+python scripts/benchmark_models.py llama3.1:8b gemini/gemini-3.5-flash --machine "<name>" \
+  --env-file /etc/agentic-grc/backend.env
+```
+The cases are synthetic, so nothing else is sent. For Gemini the output also gives tokens per turn (input, output, reasoning): multiply them by the model's price per token for the cost per assessment. Cold load and the prompt-reading/generation split show as N/A or 0, because the API reports only token counts.
 
 ### Reading the output
 The script outputs:
