@@ -509,6 +509,16 @@ a:focus-visible {
   color: #e3d1ad;
   font: 10px var(--mono);
 }
+.hosted-model-notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #51493a;
+  border-radius: 8px;
+  background: #211d17;
+  color: #e9d9b9;
+  font-size: 11px;
+  line-height: 1.6;
+}
 .inline-error {
   margin: 0 0 14px;
   color: var(--coral);
