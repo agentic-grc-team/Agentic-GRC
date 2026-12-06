@@ -296,6 +296,10 @@ ENGLISH_TRAPS = [
     "The occupational health and safety policy was approved by management.",
     "Customer service incidents are classified by severity and impact.",
     "After the refurbishment, the return to normal operation of the office is confirmed by the facilities manager.",
+    # Second review of #121: a context word in another sense in the same sentence ("HR system",
+    # "security guard").
+    "Each manager names a backup who approves weekly requests in the HR system.",
+    "The security guard must escalate to management within 24 hours.",
 ]
 
 
@@ -325,10 +329,21 @@ def test_an_mfa_sign_in_is_not_taken_as_sign_in_monitoring():
     assert matched_codes("Inicio de sesión en el directorio activo con doble factor.") == ["PR.AA-03"]
 
 
-def test_round_the_clock_monitoring_matches_the_three_monitoring_controls():
-    # Question LOG-02 maps to DE.CM-01, DE.CM-03 and DE.CM-09.
-    text = "A security operations center handles the alerts 24/7, weekends included."
-
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A security operations center handles the alerts 24/7, weekends included.",
+        "MDR is provided around the clock.",
+        "A managed detection and response provider watches the environment.",
+        "We have 24/7 monitoring, weekends included.",
+        "Un centro de operaciones de seguridad atiende las alertas.",
+        "Contamos con un servicio de monitoreo de seguridad.",
+        "El proveedor hace monitoreo 24/7.",
+    ],
+)
+def test_round_the_clock_monitoring_matches_the_three_monitoring_controls(text):
+    # Question LOG-02 maps to DE.CM-01, DE.CM-03 and DE.CM-09, so every round-the-clock
+    # monitoring service matches all three.
     assert matched_codes(text) == ["DE.CM-01", "DE.CM-03", "DE.CM-09"]
 
 
@@ -336,6 +351,38 @@ def test_a_generic_asset_inventory_matches_hardware_and_software():
     # Question AST-03 maps to ID.AM-01 and ID.AM-02.
     assert matched_codes("The IT asset inventory is updated every month.") == ["ID.AM-01", "ID.AM-02"]
     assert matched_codes("Servers and applications are recorded in the CMDB.") == ["ID.AM-01", "ID.AM-02"]
+    # Written out, a CMDB is IT by itself and needs no other context word.
+    assert matched_codes("The configuration management database is updated every month.") == ["ID.AM-01", "ID.AM-02"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Backups of all systems run nightly.",
+        "A backup of every system is taken each night.",
+        "We back up all servers every night.",
+        "The ERP database is backed up daily.",
+        "The daily backup of the file server is kept for 30 days.",
+        "El backup de los sistemas se hace cada noche.",
+        "Los backups se guardan en la nube.",
+    ],
+)
+def test_a_backup_of_data_still_matches(text):
+    # "Backup" alone is also a person (ENGLISH_TRAPS); the copy of systems and data still matches.
+    assert matched_codes(text) == ["PR.DS-11"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Security incidents are escalated to management within two hours.",
+        "If a security breach occurs, escalate to the CISO.",
+        "Phishing reports are escalated to the security team.",
+    ],
+)
+def test_escalation_in_a_security_text_still_matches(text):
+    # "Security" alone is also physical security (ENGLISH_TRAPS); security incidents still match.
+    assert matched_codes(text) == ["RS.MA-04"]
 
 
 def test_a_restored_system_checked_for_malware_is_not_endpoint_protection():

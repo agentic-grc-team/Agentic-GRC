@@ -326,6 +326,10 @@ cases:
   - id: none-backup-de-un-jefe
     text: "Cada jefe designa un backup que aprueba las solicitudes semanales durante sus vacaciones."
     expected: []
+  # Second review of #121: a context word of another sense ("sistema") in the same sentence.
+  - id: none-backup-de-un-jefe-en-el-sistema
+    text: "Cada jefe designa un backup que aprueba las solicitudes semanales en el sistema de recursos humanos."
+    expected: []
   - id: none-reporte-de-incidente-de-trabajo
     text: "Todo accidente o incidente de trabajo se registra en el reporte de incidente y se envía a la ARL."
     expected: []
