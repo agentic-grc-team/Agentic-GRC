@@ -3,6 +3,12 @@
     ollama pull qwen2.5:7b && ollama pull llama3.1:8b
     python scripts/benchmark_models.py qwen2.5:7b llama3.1:8b
 
+A model named gemini/<model> runs on the Gemini API instead (ADR 0005, synthetic cases only).
+The key is read from GEMINI_API_KEY, or only that line of the file given with --env-file:
+
+    python scripts/benchmark_models.py llama3.1:8b gemini/gemini-3.5-flash \
+        --env-file /etc/agentic-grc/backend.env
+
 Prints per-model accuracy (intent, category, specificity, resulting action),
 JSON validity and latency p50/p95 (per call and per turn), and writes every
 prediction to evals/results/<timestamp>-<model>.json so mistakes can be inspected.
@@ -12,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import sys
 import time
@@ -32,7 +39,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from app.agent import prompts  # noqa: E402
 from app.agent.config import Settings  # noqa: E402
 from app.agent.knowledge import load_kb  # noqa: E402
-from app.agent.llm import CallMeta, LLMError, OllamaLLM  # noqa: E402
+from app.agent.llm import CallMeta, GeminiLLM, LLMError, OllamaLLM  # noqa: E402
 from app.agent.rules import decide_next_step  # noqa: E402
 from app.agent.schemas import (  # noqa: E402
     Action,
@@ -43,6 +50,49 @@ from app.agent.schemas import (  # noqa: E402
 )
 
 FIELDS = ("intent", "category", "specificity", "mentions_evidence", "action")
+GEMINI_PREFIX = "gemini/"
+
+
+def read_env_values(path: str, names: tuple[str, ...]) -> dict[str, str]:
+    """Only the named KEY=VALUE lines of an env file; nothing else from it is kept or printed."""
+    values = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        name, sep, value = line.strip().partition("=")
+        if sep and name.strip() in names:
+            values[name.strip()] = value.strip().strip("'\"")
+    return values
+
+
+def make_llm(model: str, settings: Settings, timeout: float, gemini: dict):
+    """An Ollama client, or a Gemini client for gemini/<model>. Both get no retries: we measure."""
+    if model.startswith(GEMINI_PREFIX):
+        return GeminiLLM(
+            model.removeprefix(GEMINI_PREFIX),
+            gemini.get("GEMINI_API_KEY", ""),
+            timeout,
+            retries=0,
+            max_output_tokens=int(gemini.get("AGRC_GEMINI_MAX_OUTPUT_TOKENS") or 2048),
+            thinking_level=gemini.get("AGRC_GEMINI_THINKING_LEVEL", "low").strip().lower() or None,
+        )
+    return OllamaLLM(
+        model,
+        settings.ollama_host,
+        timeout_s=timeout,
+        retries=0,  # generous timeout: we measure, not enforce
+        keep_alive=settings.llm_keep_alive,
+        num_predict=settings.llm_num_predict,
+        api_key=settings.ollama_api_key,
+    )
+
+
+def summarize_tokens(calls: list[dict], turns: int) -> dict:
+    """Token use, for the cost per assessment: multiply the per-turn figures by the price per token."""
+    totals = {key: sum(c.get(key) or 0 for c in calls) for key in ("prompt_tokens", "output_tokens", "thinking_tokens")}
+    return {
+        **totals,
+        "calls": len(calls),
+        "per_turn": {key: (value / turns if turns else 0.0) for key, value in totals.items()},
+    }
 
 
 def to_turns(case: dict, question_text: str) -> list[dict]:
@@ -95,6 +145,7 @@ def call_record(meta: CallMeta) -> dict:
         "prompt_ms": t.prompt_ms if t else None,
         "output_tokens": t.output_tokens if t else None,
         "generation_ms": t.generation_ms if t else None,
+        "thinking_tokens": t.thinking_tokens if t else None,
     }
 
 
@@ -130,17 +181,12 @@ def summarize_breakdown(calls: list[dict], turn_call_counts: list[int]) -> dict:
     return {"by_prompt": by_prompt, "share": share, "calls_per_turn": dict(sorted(calls_per_turn.items()))}
 
 
-def run_model(model: str, cases: list[dict], kb, settings: Settings, repeat: int = 1, timeout: float = 60.0) -> dict:
-    llm = OllamaLLM(
-        model,
-        settings.ollama_host,
-        timeout_s=timeout,
-        retries=0,  # generous timeout: we measure, not enforce
-        keep_alive=settings.llm_keep_alive,
-        num_predict=settings.llm_num_predict,
-        api_key=settings.ollama_api_key,
-    )
-    cold_load_ms = llm.warm_up()
+def run_model(
+    model: str, cases: list[dict], kb, settings: Settings, repeat: int = 1, timeout: float = 60.0, gemini: dict | None = None
+) -> dict:
+    llm = make_llm(model, settings, timeout, gemini or {})
+    # A hosted model has nothing to load; None prints as N/A.
+    cold_load_ms = None if model.startswith(GEMINI_PREFIX) else llm.warm_up()
     hits = {f: [0, 0] for f in FIELDS}
     call_latencies: list[int] = []
     turn_latencies: list[int] = []
@@ -277,6 +323,7 @@ def run_model(model: str, cases: list[dict], kb, settings: Settings, repeat: int
     breakdown["slowest_turns"] = sorted(slow_turns, key=lambda t: t["turn_latency_ms"], reverse=True)[:3]
     return {
         "model": model,
+        "tokens": summarize_tokens(calls, len(turn_latencies)),
         "breakdown": breakdown,
         "accuracy": {f: (h[0] / h[1] if h[1] else None) for f, h in hits.items()},
         "invalid_or_failed": failures,
@@ -303,16 +350,22 @@ def run_model(model: str, cases: list[dict], kb, settings: Settings, repeat: int
 
 def print_breakdown(model: str, breakdown: dict) -> None:
     share = breakdown["share"]
+    hosted = model.startswith(GEMINI_PREFIX)  # the Gemini API reports token counts, no durations
     print(f"\n== Where the time goes: {model} ==")
-    print(
-        f"Share of call time: prompt reading {share['prompt']:.0%}, generation {share['generation']:.0%}, "
-        f"model load {share['load']:.0%}, other {share['other']:.0%}"
-    )
+    if hosted:
+        print("Share of call time: not reported (the Gemini API gives token counts only)")
+    else:
+        print(
+            f"Share of call time: prompt reading {share['prompt']:.0%}, generation {share['generation']:.0%}, "
+            f"model load {share['load']:.0%}, other {share['other']:.0%}"
+        )
     per_turn = ", ".join(f"{n} call(s): {turns} turns" for n, turns in breakdown["calls_per_turn"].items())
     print(f"Model calls per turn: {per_turn}")
     print(f"{'prompt':<14}{'calls':>6}{'call p50/p95':>18}{'read p50/p95':>18}{'gen p50/p95':>18}{'in tok p50':>12}{'out tok p50/p95':>17}")
     for prompt_id, b in breakdown["by_prompt"].items():
         def pair(key, unit=" ms"):
+            if hosted and key in ("prompt_ms", "generation_ms", "load_ms"):
+                return "n/a"
             return f"{b[key]['p50']}/{b[key]['p95']}{unit}"
         print(
             f"{prompt_id:<14}{b['calls']:>6}{pair('latency_ms'):>18}{pair('prompt_ms'):>18}"
@@ -322,6 +375,8 @@ def print_breakdown(model: str, breakdown: dict) -> None:
     for turn in breakdown["slowest_turns"]:
         parts = "; ".join(
             f"{c['prompt_id']} failed" if c.get("failed") else
+            f"{c['prompt_id']} {c['latency_ms']} ms ({c['output_tokens']} out tok)"
+            if c.get("prompt_ms") is None else
             f"{c['prompt_id']} {c['latency_ms']} ms (read {c['prompt_ms']}, gen {c['generation_ms']}, "
             f"load {c['load_ms']}, {c['output_tokens']} out tok)"
             for c in turn["calls"]
@@ -336,7 +391,15 @@ def main() -> None:
     parser.add_argument("--repeat", type=int, default=1, help="number of times to run all cases")
     parser.add_argument("--machine", default=platform.node(), help="label stored in the results file")
     parser.add_argument("--timeout", type=float, default=60.0, help="per-call timeout in seconds")
+    parser.add_argument("--env-file", help="read GEMINI_API_KEY (and the Gemini settings) from this file only")
     args = parser.parse_args()
+
+    gemini_names = ("GEMINI_API_KEY", "AGRC_GEMINI_THINKING_LEVEL", "AGRC_GEMINI_MAX_OUTPUT_TOKENS")
+    gemini = {name: os.environ[name] for name in gemini_names if os.environ.get(name)}
+    if args.env_file:
+        gemini.update(read_env_values(args.env_file, gemini_names))
+    if any(m.startswith(GEMINI_PREFIX) for m in args.models) and not gemini.get("GEMINI_API_KEY"):
+        parser.error("gemini/<model> needs GEMINI_API_KEY in the environment or in --env-file.")
 
     settings = Settings()
     kb = load_kb(settings.kb_path)
@@ -345,7 +408,9 @@ def main() -> None:
     summaries = []
     for model in args.models:
         print(f"\n== {model} ==")
-        summaries.append(run_model(model, cases, kb, settings, repeat=args.repeat, timeout=args.timeout))
+        summaries.append(
+            run_model(model, cases, kb, settings, repeat=args.repeat, timeout=args.timeout, gemini=gemini)
+        )
 
     print(f"\n{'model':<18}" + "".join(f"{f:>16}" for f in FIELDS) + f"{'failed':>8}{'call p50/p95':>16}{'turn p50/p95':>16}{'>10s':>10}{'cold load':>12}")
     for s in summaries:
@@ -358,13 +423,18 @@ def main() -> None:
     print("\nNote: turn latency includes follow-up phrasing or clarification when triggered; evidence requests use a template.")
     for s in summaries:
         print_breakdown(s["model"], s["breakdown"])
+        t = s["tokens"]
+        print(
+            f"Tokens per turn: {t['per_turn']['prompt_tokens']:.0f} in, {t['per_turn']['output_tokens']:.0f} out, "
+            f"{t['per_turn']['thinking_tokens']:.0f} thinking ({t['calls']} calls)"
+        )
 
     out_dir = ROOT / "evals" / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 
     for s in summaries:
-        safe_model = s["model"].replace(":", "-")
+        safe_model = s["model"].replace(":", "-").replace("/", "-")
         out = out_dir / f"{timestamp}-{safe_model}.json"
         out_data = {
             "model": s["model"],
@@ -384,6 +454,8 @@ def main() -> None:
             "turn_p95": s["turn_p95"],
             "turns_over_10s": s["turns_over_10s"],
             "turns_over_10s_pct": s["turns_over_10s_pct"],
+            "tokens": s["tokens"],
+            "thinking_level": gemini.get("AGRC_GEMINI_THINKING_LEVEL", "low") if s["model"].startswith(GEMINI_PREFIX) else None,
             "breakdown": s["breakdown"],
             "rows": s["rows"],
         }
