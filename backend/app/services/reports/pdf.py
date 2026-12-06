@@ -27,6 +27,7 @@ from app.schemas.report import (
     ReportSignatureStamp,
     ReportView,
 )
+from app.schemas.gaps import GapList
 
 CHANGE_LABELS = {
     "improved": "Improved",
@@ -122,6 +123,7 @@ def render_report_pdf(
     view: ReportView,
     comparison: AssessmentComparison | None = None,
     signature_stamp: ReportSignatureStamp | None = None,
+    gap_list: GapList | None = None,
 ) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
@@ -700,10 +702,86 @@ def render_report_pdf(
                     setting_text += f" — <i>{_escape(setting.excerpt)}</i>"
                 story.append(Paragraph(setting_text, body_style))
 
+    story.extend(
+        _maturity_story(
+            view,
+            section_heading_style,
+            body_style,
+            italic_style,
+            table_cell_style,
+            table_cell_bold,
+            table_header_style,
+            grid_table_style,
+        )
+    )
+
+    if gap_list is not None:
+        story.append(Paragraph("9. Gaps, risks and remediation", section_heading_style))
+        if gap_list.rules_provisional or gap_list.remediation_rules_provisional:
+            story.append(
+                Paragraph(
+                    "Priorities, risk classifications and remediation templates are provisional "
+                    "until Aligo confirms them. Recommendations require consultant review.",
+                    italic_style,
+                )
+            )
+        if not gap_list.gaps:
+            story.append(Paragraph("No reviewed gaps are available.", body_style))
+        for gap in gap_list.gaps:
+            risks = (
+                "; ".join(
+                    f"{risk.name} ({risk.severity or 'severity pending'})"
+                    for risk in gap.risks
+                )
+                or "Not classified"
+            )
+            gap_heading = [
+                Paragraph(
+                    f"<b>{_escape(gap.control_code)} — {_escape(gap.control_title)}</b> "
+                    f"({_escape(gap.status_label)})",
+                    body_style,
+                ),
+                Paragraph(
+                    f"Priority: {_escape(gap.priority or 'Not classified')}. "
+                    f"Risks: {_escape(risks)}.",
+                    body_style,
+                ),
+            ]
+            if gap.reason:
+                gap_heading.append(
+                    Paragraph(f"Priority rationale: {_escape(gap.reason)}", body_style)
+                )
+            story.append(KeepTogether(gap_heading))
+            if gap.remediation is None:
+                story.append(
+                    Paragraph("Remediation: needs human review.", italic_style)
+                )
+            else:
+                remedy = gap.remediation
+                story.append(
+                    Paragraph(f"Recommendation: {_escape(remedy.task)}", body_style)
+                )
+                story.append(
+                    Paragraph(
+                        f"What to do: {_escape(remedy.task_description)}", body_style
+                    )
+                )
+                for index, step in enumerate(remedy.how_to, 1):
+                    story.append(Paragraph(f"{index}. {_escape(step)}", body_style))
+                story.append(
+                    Paragraph(
+                        f"Evidence to close: {_escape('; '.join(remedy.evidence_to_close))}. "
+                        f"Basis: reviewed result version {gap.result_version} "
+                        f"({_escape(gap.basis.replace('_', ' '))}).",
+                        body_style,
+                    )
+                )
+
     if comparison is not None:
         story.extend(
             _comparison_story(
                 comparison,
+                10 if gap_list is not None else 9,
                 section_heading_style,
                 body_style,
                 italic_style,
@@ -722,8 +800,96 @@ def render_report_pdf(
     return buffer.getvalue()
 
 
+def _maturity_story(
+    view: ReportView,
+    section_heading_style,
+    body_style,
+    italic_style,
+    table_cell_style,
+    table_cell_bold,
+    table_header_style,
+    grid_table_style,
+) -> list:
+    """ "8. Maturity" (AGRC-193): current and target level per subcategory, labelled as provisional."""
+    heading = Paragraph("8. Maturity (provisional)", section_heading_style)
+    maturity = view.maturity
+    if maturity is None or not maturity.controls:
+        return [
+            Spacer(1, 10),
+            KeepTogether(
+                [heading, Paragraph("No subcategories in scope.", italic_style)]
+            ),
+        ]
+
+    def level(value, label):
+        return "—" if value is None else f"{value} {label}"
+
+    averages = (
+        f"Assessed {maturity.assessed}; not applicable {maturity.not_applicable}; "
+        f"not enough information {maturity.insufficient_information}; pending review {maturity.pending_review}. "
+    )
+    if maturity.average_current is not None:
+        averages += (
+            f"Average current {maturity.average_current:.2f}, average target {maturity.average_target:.2f}, "
+            f"{maturity.below_target} below target."
+        )
+    rows = [
+        [
+            Paragraph("Control", table_header_style),
+            Paragraph("Current", table_header_style),
+            Paragraph("Target", table_header_style),
+            Paragraph("Gap", table_header_style),
+            Paragraph("Basis", table_header_style),
+        ]
+    ]
+    state_labels = {
+        "not_applicable": "Not applicable",
+        "insufficient_information": "Not enough information",
+        "pending_review": "Pending review",
+    }
+    for control in maturity.controls:
+        if control.state == "assessed":
+            basis = (
+                "Consultant"
+                if control.current_basis == "consultant"
+                else "Rule (provisional)"
+            )
+            if control.target_basis == "provisional_default":
+                basis += "; default target"
+            if control.requires_review:
+                basis += "; needs review"
+            cells = [
+                level(control.current, control.current_label),
+                level(control.target, control.target_label),
+                str(control.gap),
+                basis,
+            ]
+        else:
+            cells = ["—", "—", "—", state_labels[control.state]]
+        rows.append(
+            [Paragraph(_escape(control.code), table_cell_bold)]
+            + [Paragraph(_escape(cell), table_cell_style) for cell in cells]
+        )
+    table = Table(
+        rows, colWidths=[2.2 * cm, 3.8 * cm, 3.8 * cm, 1.4 * cm, 5.8 * cm], repeatRows=1
+    )
+    table.setStyle(grid_table_style)
+    return [
+        Spacer(1, 10),
+        KeepTogether(
+            [
+                heading,
+                Paragraph(_escape(maturity.disclaimer), italic_style),
+                Paragraph(_escape(averages), body_style),
+            ]
+        ),
+        table,
+    ]
+
+
 def _comparison_story(
     comparison: AssessmentComparison,
+    section_number: int,
     section_heading_style,
     body_style,
     italic_style,
@@ -734,13 +900,13 @@ def _comparison_story(
     grid_table_style,
     kv_table_style,
 ) -> list:
-    """Optional "8. Comparison" section (HU-24), only when a previous assessment was selected."""
+    """Optional comparison section (HU-24), only when a previous assessment was selected."""
     previous = comparison.previous
     current = comparison.current
     story: list = [
         Spacer(1, 10),
         Paragraph(
-            _escape(f"8. Comparison with {previous.title}"),
+            _escape(f"{section_number}. Comparison with {previous.title}"),
             section_heading_style,
         ),
     ]

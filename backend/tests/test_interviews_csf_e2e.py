@@ -147,6 +147,12 @@ def test_a_csf_0_3_interview_covers_the_mvp_scope_and_starts_with_its_first_ques
     }
     assert [turn["turn_type"] for turn in body["turns"]] == ["question"]
     assert body["turns"][0]["content"] == CSF.questions[0].text
+    assert body["progress"]["total"] == len(CSF.questions)
+    assert body["progress"]["completed"] == 0
+    assert body["progress"]["percentage"] == 0
+    assert [item["code"] for item in body["progress"]["questions"]] == [
+        question.code for question in CSF.questions
+    ]
 
 
 def test_one_answer_drafts_every_subcategory_its_question_maps_to(csf_interview):
@@ -164,6 +170,12 @@ def test_one_answer_drafts_every_subcategory_its_question_maps_to(csf_interview)
     # One question closes with one decision, recorded once for all of its subcategories.
     assert len({draft["trace_id"] for draft in drafts.values()}) == 1
     assert next_question(receipt)["content"].endswith(CSF.questions[1].text)
+    assert receipt["progress"]["completed"] == 1
+    assert receipt["progress"]["remaining"] == len(CSF.questions) - 1
+    assert [item["code"] for item in receipt["progress"]["questions"] if item["completed"]] == [first.code]
+    restored = client.get(base, headers=AUTH, params={"session_id": session_id})
+    assert restored.status_code == 200
+    assert restored.json()["progress"] == receipt["progress"]
 
 
 def test_a_later_answer_to_the_same_subcategory_is_combined_with_the_earlier_one(csf_interview):
@@ -182,6 +194,8 @@ def test_a_later_answer_to_the_same_subcategory_is_combined_with_the_earlier_one
 
     first_receipt = answer(client, base, session_id, opened["turns"][0])
     second_receipt = answer(client, base, session_id, next_question(first_receipt))
+    assert first_receipt["progress"]["completed"] == 1
+    assert second_receipt["progress"]["completed"] == 2
 
     before, after = drafts_by_code(first_receipt), drafts_by_code(second_receipt)
     for code in only_first:
@@ -250,3 +264,27 @@ def test_an_invalid_question_file_stops_the_interview_with_503(csf_interview, mo
 
     assert response.status_code == 503
     assert response.json()["detail"] == "The assessment knowledge base is unavailable."
+
+
+def test_progress_does_not_count_another_assessment_in_the_same_organization(csf_interview):
+    client, base, assessment, thread_ids, db = csf_interview
+    other = start_assessment(
+        db,
+        assessment.organization_id,
+        assessment.created_by_user_id,
+        AssessmentCreate(title="Second MVP assessment", kb_version="csf-0.3"),
+    )
+    other_base = (
+        f"/api/v1/organizations/{assessment.organization_id}/assessments/{other.id}/interview"
+    )
+    opened = client.post(other_base, headers=AUTH, json={"session_type": "kickoff"})
+    assert opened.status_code == 201, opened.text
+    session_id = opened.json()["session"]["id"]
+    thread_ids.append(uuid.UUID(session_id))
+    receipt = answer(client, other_base, session_id, opened.json()["turns"][0])
+    assert receipt["progress"]["completed"] == 1
+
+    original = client.get(base, headers=AUTH)
+    assert original.status_code == 200, original.text
+    assert original.json()["progress"]["completed"] == 0
+    assert original.json()["progress"]["total"] == len(CSF.questions)

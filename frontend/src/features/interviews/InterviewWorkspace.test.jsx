@@ -367,6 +367,44 @@ describe("InterviewWorkspace", () => {
     expect(submitInterviewTurn).not.toHaveBeenCalled();
   });
 
+  it("shows persisted question progress and updates it from the answer receipt", async () => {
+    const initialProgress = {
+      completed: 0,
+      total: 2,
+      remaining: 2,
+      percentage: 0,
+      questions: [
+        { code: "IAM-01", module: "Access", completed: false },
+        { code: "IAM-02", module: "Access", completed: false },
+      ],
+    };
+    openInterview.mockResolvedValue(interview({ progress: initialProgress }));
+    submitInterviewTurn.mockResolvedValue(
+      receipt({
+        progress: {
+          ...initialProgress,
+          completed: 1,
+          remaining: 1,
+          percentage: 50,
+          questions: [
+            { ...initialProgress.questions[0], completed: true },
+            initialProgress.questions[1],
+          ],
+        },
+      }),
+    );
+    renderWorkspace({ initialAssessmentId: "assessment-1" });
+    await openSelectedInterview();
+
+    expect(screen.getByText("Assessment progress: 0 of 2 questions")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("View completed and remaining questions"));
+    expect(screen.getByText("IAM-01 · Access — Remaining")).toBeInTheDocument();
+
+    sendAnswer("We use Okta with MFA.");
+    expect(await screen.findByText("Assessment progress: 1 of 2 questions")).toBeInTheDocument();
+    expect(screen.getByText("IAM-01 · Access — Completed")).toBeInTheDocument();
+  });
+
   it("sends one request when the answer is submitted twice while saving", async () => {
     let resolveTurn;
     submitInterviewTurn.mockReturnValue(
@@ -682,6 +720,30 @@ describe("InterviewWorkspace", () => {
     renderWorkspace();
 
     expect(await screen.findByText(/not a member of any organization/)).toBeInTheDocument();
+  });
+
+  it("retries the organization list without opening an interview", async () => {
+    listOrganizations.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    const retry = await screen.findByRole("button", { name: "Retry loading organizations" });
+    expect(screen.getByRole("alert")).toHaveTextContent("temporarily unavailable");
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByLabelText("Organization")).toHaveValue("org-1"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(listOrganizations).toHaveBeenCalledTimes(2);
+    expect(openInterview).not.toHaveBeenCalled();
+    expect(submitInterviewTurn).not.toHaveBeenCalled();
+  });
+
+  it("retries the assessment list without opening an interview", async () => {
+    listAssessments.mockRejectedValueOnce(new ApiError(502, {}));
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry loading assessments" }));
+    expect(await screen.findByRole("option", { name: /NIST CSF baseline/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(listAssessments).toHaveBeenCalledTimes(2);
+    expect(openInterview).not.toHaveBeenCalled();
+    expect(submitInterviewTurn).not.toHaveBeenCalled();
   });
 
   it("shows an error when organizations cannot be loaded", async () => {

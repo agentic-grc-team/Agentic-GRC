@@ -1,8 +1,10 @@
 """Gap list of an assessment (HU-17). Pure unit tests on the service, no database."""
 
 from datetime import datetime, timezone
+from io import BytesIO
 from uuid import uuid4
 
+import pdfplumber
 import pytest
 
 from app.schemas.report import (
@@ -14,11 +16,13 @@ from app.schemas.report import (
     ResultReview,
     ResultVersion,
 )
-from app.services.assessment_scope import CONTROLS_AWAITING_RULES
+from app.services.assessment_scope import CONTROLS_AWAITING_RULES, KB_SCOPES
 from app.services.gaps import build_gap_list
+from app.services.report_signing import canonical_snapshot
 from app.services.remediation import REMEDIATION_TEMPLATES
 from app.services.remediation import RULE_ID as REMEDIATION_RULE_ID
 from app.services.reports.builder import build_report_view
+from app.services.reports.pdf import render_report_pdf
 from app.services.risk_classification import (
     CONTROL_RULES,
     RULE_ID,
@@ -98,6 +102,27 @@ def test_only_final_partially_or_not_implemented_results_are_gaps():
     gap_list = build_gap_list(data, NOW)
 
     assert codes(gap_list) == ["PR.AA-05"]
+
+
+def test_report_pdf_and_signed_snapshot_use_reviewed_gap_details():
+    data = report_input(**{"PR.AA-03": [consultant_version("not_implemented")]})
+    view = build_report_view(data, NOW)
+    gaps = build_gap_list(data, NOW, view=view)
+    snapshot, canonical, digest = canonical_snapshot(view, gaps)
+
+    assert snapshot["gap_list"]["gaps"][0]["control_code"] == "PR.AA-03"
+    assert snapshot["gap_list"]["gaps"][0]["remediation"] is not None
+    later = NOW.replace(minute=NOW.minute + 1)
+    _, later_canonical, later_digest = canonical_snapshot(
+        build_report_view(data, later), build_gap_list(data, later)
+    )
+    assert (canonical, digest) == (later_canonical, later_digest)
+
+    with pdfplumber.open(BytesIO(render_report_pdf(view, gap_list=gaps))) as pdf:
+        text = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert "Gaps, risks and remediation" in text
+    assert "PR.AA-03" in text
+    assert gaps.gaps[0].remediation.task in text
 
 
 def test_an_unreviewed_agent_draft_is_not_a_gap_but_counts_as_pending():
@@ -215,15 +240,44 @@ def test_no_results_give_no_gaps():
     assert gap_list.pending_controls == 2
 
 
-def test_a_rule_naming_a_risk_without_severity_is_not_classified_instead_of_failing(
+def test_a_risk_without_a_severity_from_aligo_is_shown_as_pending_and_ranked_after_rated_ones(
     monkeypatch,
 ):
+    # AGRC-202: a risk named in Aligo's guide without a severity is shown with severity None,
+    # never an invented one, and a gap with no rated risk comes after the rated ones.
     monkeypatch.setitem(
         CONTROL_RULES,
         "PR.AA-01",
         ControlRule(
             priority="High", risks=("Unaddressed vulnerabilities",), reason="Test rule."
         ),
+    )
+    data = report_input(
+        **{
+            "PR.AA-01": [consultant_version("not_implemented")],
+            "PR.AA-03": [consultant_version("not_implemented")],
+        }
+    )
+
+    gap_list = build_gap_list(data, NOW)
+
+    assert codes(gap_list) == ["PR.AA-03", "PR.AA-01"]
+    pending = gap_list.gaps[1]
+    assert pending.classified is True
+    assert pending.priority == "High"
+    assert [(risk.name, risk.severity) for risk in pending.risks] == [
+        ("Unaddressed vulnerabilities", None)
+    ]
+    assert pending.remediation is not None
+
+
+def test_a_rule_naming_a_risk_outside_aligo_list_is_not_classified_instead_of_failing(
+    monkeypatch,
+):
+    monkeypatch.setitem(
+        CONTROL_RULES,
+        "PR.AA-01",
+        ControlRule(priority="High", risks=("Data loss",), reason="Test rule."),
     )
     data = report_input(
         **{
@@ -401,21 +455,34 @@ def test_the_justification_cites_the_evidence_the_reviewer_had_but_not_later_fil
     assert "added-later.pdf" not in gap.remediation.justification
 
 
-@pytest.mark.parametrize("code", sorted(CONTROLS_AWAITING_RULES))
-def test_a_gap_on_a_control_awaiting_its_rules_is_listed_without_a_classification(code):
-    # The controls csf-0.3 adds have no risk rule or remediation template until AGRC-202.
-    # Their gaps are still listed, after the classified ones, and flagged for human review.
+def test_no_control_in_a_kb_scope_is_still_awaiting_its_rules():
+    # AGRC-202 gave every csf-0.3 subcategory a provisional rule and template.
+    assert CONTROLS_AWAITING_RULES == frozenset()
+
+
+def test_every_csf_0_3_gap_is_classified_with_a_recommendation_in_criticality_order():
+    # The full 22-subcategory scope with every control not implemented: nothing is left
+    # unclassified or without a recommendation, and the order follows priority, then the most
+    # severe rated risk, with gaps whose risks Aligo has not rated after the rated ones.
     data = report_input(
-        **{
-            code: [consultant_version("not_implemented")],
-            "PR.AA-03": [consultant_version("not_implemented")],
-        }
+        **{code: [consultant_version("not_implemented")] for code in KB_SCOPES["csf-0.3"]}
     )
 
     gap_list = build_gap_list(data, NOW)
 
-    assert codes(gap_list) == ["PR.AA-03", code]
-    gap = gap_list.gaps[1]
-    assert (gap.classified, gap.priority, gap.risks) == (False, None, [])
-    assert gap.remediation is None
-    assert gap.remediation_needs_review is True
+    assert sorted(codes(gap_list)) == sorted(KB_SCOPES["csf-0.3"])
+    assert all(gap.classified and gap.remediation is not None for gap in gap_list.gaps)
+    assert not any(gap.remediation_needs_review for gap in gap_list.gaps)
+    assert codes(gap_list)[0] == "PR.DS-11"  # the only Critical control
+    rank = {"Extreme": 0, "High": 1, "Medium": 2, "Low": 3}
+    keys = [
+        (
+            ["Critical", "High", "Medium", "Low"].index(gap.priority),
+            min((rank[risk.severity] for risk in gap.risks if risk.severity), default=4),
+            gap.control_code,
+        )
+        for gap in gap_list.gaps
+    ]
+    assert keys == sorted(keys)
+    high = [gap.control_code for gap in gap_list.gaps if gap.priority == "High"]
+    assert high[-2:] == ["GV.PO-01", "ID.AM-02"]

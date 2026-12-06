@@ -72,7 +72,7 @@ def test_a_report_without_a_snapshot_has_no_tenant_evidence():
 def test_the_json_export_includes_the_tenant_evidence_with_its_date_and_settings():
     exported = ReportExport(report=view_with_tenant()).model_dump(mode="json")
 
-    assert exported["export_version"] == "1.3"
+    assert exported["export_version"] == "1.5"
     tenant = exported["report"]["tenant_evidence"]
     assert tenant["collected_at"] == "2026-11-29T09:30:00Z"
     assert tenant["source"] == "sample"

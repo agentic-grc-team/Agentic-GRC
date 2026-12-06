@@ -17,14 +17,17 @@ The text is a fixed template that quotes the document, not a model call, so it c
 than the passage says and it adds no model latency. A model can word it later behind the same
 table, with its own prompt_id and prompt_version.
 
-Generating and deciding both lock the assessment row, so they run one at a time.
+Generating and deciding both lock the assessment row, so they run one at a time. They also wait
+for interview turns that are running on the assessment, and the next turn waits for them (see
+hold_document_answers), so a turn never asks a question with an answer that is accepted while it
+runs.
 """
 
 import hashlib
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agent.schemas import KnowledgeBase
@@ -91,7 +94,25 @@ def proposal_text(file_name: str, page: int | None, excerpt: str) -> str:
     return f'Our {file_name}{where} states: "{excerpt}"'
 
 
+def hold_document_answers(db: Session, assessment_id: UUID, *, exclusive: bool) -> None:
+    """Hold the assessment's accepted document answers until the transaction ends (AGRC-227).
+
+    An interview turn loads the accepted answers when it starts and may ask a new question at the
+    end, after a model call. If a proposal for that question's control were accepted in between,
+    the question would go out without it, and the answer would never be shown or cited. So a turn
+    holds this lock shared, which lets turns of other sessions run together, and generating or
+    deciding proposals holds it exclusively: a decision waits for the running turns, then sees
+    the questions they asked, and a turn that starts later loads the answers the decision kept.
+
+    It is a transaction-level advisory lock, so it adds no wait to the other writers of the
+    assessment row. Callers take it before any row lock.
+    """
+    lock = func.pg_advisory_xact_lock if exclusive else func.pg_advisory_xact_lock_shared
+    db.execute(select(lock(func.hashtextextended(f"document-answers:{assessment_id}", 0))))
+
+
 def _lock_open_assessment(db: Session, organization_id: UUID, assessment_id: UUID) -> Assessment:
+    hold_document_answers(db, assessment_id, exclusive=True)
     assessment = db.scalar(
         select(Assessment)
         .where(Assessment.organization_id == organization_id, Assessment.id == assessment_id)

@@ -1,9 +1,11 @@
 """AGRC-223/224/225: real signing, PostgreSQL persistence and HTTP verification."""
 
 from datetime import datetime, timezone
+from io import BytesIO
 from uuid import UUID, uuid4
 
 import pytest
+import pdfplumber
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select, update
@@ -11,7 +13,12 @@ from sqlalchemy.exc import DBAPIError
 
 from app.api.v1.dependencies import get_db_session
 from app.core.config import get_settings
-from app.db.models import OrganizationMembership, SignedReport
+from app.db.models import (
+    AssessmentControl,
+    Organization,
+    OrganizationMembership,
+    SignedReport,
+)
 from app.main import app
 from app.security.auth import get_current_user
 from app.services.report_signing import load_signing_key, verify_pdf_signature
@@ -21,6 +28,7 @@ from tests.test_report_db_source import (
     make_assessment,
     make_control,
     make_organization,
+    make_result,
     make_user,
 )
 from tests.test_report_signing import _encoded_private_key
@@ -149,6 +157,42 @@ def test_signing_round_trip_and_regeneration(db, signing_context):
     assert _verify(client, first["report_id"], pdf).json()["result"] == "valid"
     assert _verify(client, second["report_id"], pdf).json()["result"] == "modified"
     assert db.get(SignedReport, UUID(first["report_id"])).pdf_bytes == pdf
+
+
+def test_signed_pdf_contains_reviewed_gaps_and_provisional_notice(db, signing_context):
+    client, base, assessment, actor, *_ = signing_context
+    control = db.scalar(
+        select(AssessmentControl).where(
+            AssessmentControl.assessment_id == assessment.id
+        )
+    )
+    make_result(
+        db,
+        db.get(Organization, assessment.organization_id),
+        control,
+        author_actor="aligo_consultant",
+        author_user_id=actor[0].id,
+        control_status="not_implemented",
+    )
+    signed = _finalize(client, base)
+    pdf_bytes = db.get(SignedReport, UUID(signed["report_id"])).pdf_bytes
+    with pdfplumber.open(BytesIO(pdf_bytes)) as pdf:
+        content = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert "Gaps, risks and remediation" in content
+    assert "PR.AA-03" in content
+    assert (
+        "Priorities, risk classifications and remediation templates are provisional"
+        in content
+    )
+
+
+def test_signed_pdf_explains_when_no_reviewed_gaps_exist(signing_context):
+    client, base, *_ = signing_context
+    signed = _finalize(client, base)
+    with pdfplumber.open(BytesIO(client.get(base + ".pdf").content)) as pdf:
+        content = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert signed["version_no"] == 1
+    assert "No reviewed gaps are available." in content
 
 
 def test_signing_access_and_revocation(db, signing_context):

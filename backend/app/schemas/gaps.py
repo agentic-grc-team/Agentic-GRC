@@ -16,7 +16,9 @@ from app.schemas.report import (
 
 class GapRisk(BaseModel):
     name: str
-    severity: str
+    # Extreme, High, Medium or Low. None for a risk named in Aligo's guide whose severity Aligo has
+    # not given yet: it is shown as pending, never invented (AGRC-202).
+    severity: str | None = None
 
 
 class GapRemediation(BaseModel):
@@ -98,7 +100,7 @@ class GapAnalysisRunRead(BaseModel):
 class ReportPreview(ReportView):
     """The report page's data: the report view plus the gap list built from that same view.
 
-    Only the on-screen preview carries the gap list. The PDF and JSON exports keep ReportView.
+    The PDF and JSON exports also carry the same reviewed gap analysis.
     """
 
     gap_list: GapList
