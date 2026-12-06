@@ -11,6 +11,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
+from app.agent.llm import LOOPBACK_HOSTS
+
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = Path(os.environ.get("AGRC_ENV_FILE", str(BACKEND_DIR / ".env")))
@@ -144,7 +146,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_deployment_security(self) -> Settings:
         model_host = urlsplit(self.agrc_ollama_host)
-        is_local_model_host = model_host.hostname in {"localhost", "127.0.0.1", "::1"}
+        is_local_model_host = model_host.hostname in LOOPBACK_HOSTS
         if not is_local_model_host:
             if model_host.scheme != "https":
                 raise ValueError("A remote interview model host must use HTTPS.")
@@ -248,7 +250,7 @@ class Settings(BaseSettings):
         """True when interview prompts leave the deployment (Gemini, or a remote Ollama host)."""
         if self.agrc_llm_provider != "ollama":
             return True
-        return urlsplit(self.agrc_ollama_host).hostname not in {"localhost", "127.0.0.1", "::1"}
+        return urlsplit(self.agrc_ollama_host).hostname not in LOOPBACK_HOSTS
 
     @property
     def gemini_key(self) -> str | None:
