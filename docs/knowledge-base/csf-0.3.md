@@ -237,9 +237,10 @@ it otherwise.
 - **Rules and templates for the 19 new subcategories** are provisional (AGRC-202, rules and
   templates 0.2): the PO approved them, and Aligo has not confirmed them yet. Some of their risks
   have no severity from Aligo and are shown as pending, and RC.RP-02 has no risk.
-- **Passage-matching terms for the 19 new subcategories.** Not written yet
-  (`CONTROLS_AWAITING_TERMS`): documents get no proposed passages or answer proposals for them, and
-  the passage-match response lists them in `controls_without_terms`.
+- **Passage-matching terms are lexical.** Matcher `lexical-0.3` has English and Spanish terms for
+  all 22 subcategories, so documents get proposed passages and answer proposals for them. A passage
+  that describes a practice without naming any of its terms is not found (see
+  `docs/design/hu12-passage-matching.md`).
 - **Microsoft 365 checks** cover PR.AA-01, PR.AA-03 and PR.AA-05 only.
 - **Questions from YAML only.** There is no loader for the knowledge-base tables, so a csf-0.3
   interview uses the YAML questions, which is allowed only in `synthetic` data mode. Block interviews
