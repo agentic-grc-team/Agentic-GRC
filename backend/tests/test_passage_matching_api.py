@@ -169,11 +169,30 @@ def test_the_list_can_be_limited_to_one_file_and_to_a_minimum_confidence(api, se
 
 
 def test_an_in_scope_control_without_terms_is_reported(api, setup, db):
-    make_control(db, setup.organization, setup.assessment, control_code="DE.CM-01", control_title="Networks are monitored")
+    # No knowledge base has GV.OC-01 in scope, so it has no terms.
+    make_control(db, setup.organization, setup.assessment, control_code="GV.OC-01", control_title="Mission is understood")
 
     body = api(setup.consultant).get(url(setup)).json()
 
-    assert body["controls_without_terms"] == ["DE.CM-01"]
+    assert body["controls_without_terms"] == ["GV.OC-01"]
+
+
+def test_a_csf_0_3_control_gets_its_passages_and_is_not_reported_without_terms(api, setup, db):
+    backups = make_control(db, setup.organization, setup.assessment, control_code="PR.DS-11", control_title="Backups")
+    text_file(
+        db, setup.organization,
+        "5. Respaldo\nLas copias de seguridad se ejecutan de forma diaria y una copia fuera de línea se guarda aparte.",
+        name="continuidad.docx", assessment_id=setup.assessment.id,
+    )
+
+    body = api(setup.consultant).get(url(setup)).json()
+
+    [match] = [match for match in body["matches"] if match["control_code"] == "PR.DS-11"]
+    assert match["assessment_control_id"] == str(backups.id)
+    assert match["file_name"] == "continuidad.docx"
+    assert match["matched_terms"][:2] == ["copia de seguridad", "copia fuera de linea"]
+    assert match["verification"] == "not_verified"
+    assert body["controls_without_terms"] == []
 
 
 def test_a_representative_of_the_organization_can_read_the_matches(api, setup, db):
