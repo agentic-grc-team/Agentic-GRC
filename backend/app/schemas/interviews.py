@@ -160,6 +160,8 @@ class InterviewRead(BaseModel):
     draft_results: list[InterviewDraftResultRead] = Field(default_factory=list)
     progress: InterviewProgress | None = None
     resumed: bool = False
+    # ADR 0005: the interview prompts go to a hosted model, so only synthetic data may be entered.
+    hosted_model: bool = False
 
 
 class InterviewTurnReceipt(BaseModel):

@@ -125,7 +125,7 @@ _FALLBACK_NOTES = {
 
 
 def _timings(meta) -> dict:
-    """Where the time of a successful model call went, as reported by Ollama (AGRC-262)."""
+    """Where the time of a successful model call went, as reported by the provider (AGRC-262)."""
     t = meta.timings
     return {
         "load_ms": t.load_ms,
@@ -133,6 +133,7 @@ def _timings(meta) -> dict:
         "prompt_ms": t.prompt_ms,
         "output_tokens": t.output_tokens,
         "generation_ms": t.generation_ms,
+        **({"thinking_tokens": t.thinking_tokens} if t.thinking_tokens is not None else {}),
         "attempts": meta.attempts,
     }
 

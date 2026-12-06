@@ -551,21 +551,13 @@ def _accepted_document_answers(db: Session, assessment: Assessment) -> dict[str,
 
 def _build_graph(context: _AgentContext, checkpointer=None, tracer=None):
     from app.agent.graph import build_graph
-    from app.agent.llm import OllamaLLM
     from app.agent.nodes import Deps
+    from app.agent.providers import llm_from_settings
     from app.agent.trace import TraceRecorder
 
     settings = get_settings()
     try:
-        llm = OllamaLLM(
-            settings.agrc_llm_model,
-            settings.agrc_ollama_host,
-            settings.agrc_llm_timeout_s,
-            settings.agrc_llm_retries,
-            keep_alive=settings.agrc_llm_keep_alive,
-            num_predict=settings.agrc_llm_num_predict,
-            api_key=settings.ollama_api_key,
-        )
+        llm = llm_from_settings(settings)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
