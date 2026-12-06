@@ -301,7 +301,7 @@ export default function InterviewWorkspace({
         </p>
       )}
 
-      {interview?.hosted_model && (
+      {interview?.data?.hosted_model && (
         <p className="hosted-model-notice" role="note">
           This interview uses a hosted AI model. Enter synthetic test data only, never real
           information about your organization.
