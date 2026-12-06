@@ -57,7 +57,7 @@ Settings you are most likely to change:
 
 | Need | Variable | Note |
 |---|---|---|
-| Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | Keep it under the 120 s nginx/proxy timeout, counting two calls per turn |
+| Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | 60 s on the Beta since 2026-12-06 (AGRC-262): on the Tesla M10 the csf-0.3 calls take 24–35 s each, and 40 s still timed out now and then. Keep two calls per turn near the 120 s nginx/proxy timeout. If fallbacks come back, first check that Ollama is on the GPU (section 7) |
 | Model unloads between interviews | `AGRC_LLM_KEEP_ALIVE` | Also `OLLAMA_KEEP_ALIVE` in `ollama.service` |
 | Connect the Microsoft 365 test tenant, or a client secret expired | `MS365_*` | Follow [`m365-tenant-setup.md`](m365-tenant-setup.md); the API refuses to start if a value is missing |
 | Database password rotated | `DB_PASSWORD` | Change it in PostgreSQL first (`sudo -u postgres psql -c '\password agentic_grc'`, which prompts and keeps it out of shell history), then here |
@@ -144,6 +144,8 @@ interview turn after a reboot is slower.
 | `502 Bad Gateway` | API not running | `journalctl -u agentic-grc-api -n 100`, fix the cause, restart the API |
 | `504 Gateway Timeout` on an interview turn | Model slower than the 120 s proxy timeout | `curl .../api/ps` to check the model is loaded; run `warm-up-model`; check `journalctl -u ollama` |
 | Turns answer but follow-ups look generic | LLM timeout: the agent used the keyword fallback | Check `/api/ps` and the Ollama log; adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
+| Many turns fall back to keywords; Ollama calls end with `500` at the timeout (`journalctl -u ollama \| grep '/api/chat'`); about 3–4 tokens/s | Ollama is running on the CPU. Usually an unattended upgrade replaced the NVIDIA driver while the old kernel module stayed loaded: `nvidia-smi` prints `Failed to initialize NVML: Driver/library version mismatch`, and `journalctl -u ollama -b \| grep "inference compute"` shows `library=cpu` and `total_vram="0 B"` (AGRC-262, 2026-12-04) | Reboot the app VM so the new driver loads, then check `nvidia-smi` lists the Tesla M10 and the Ollama log shows `library=Vulkan` and `offloaded 33/33 layers to GPU`. Keep the NVIDIA packages out of unattended upgrades (step 2 of the app VM in [`deployment-vm.md`](deployment-vm.md)), and update them by hand only when a reboot is planned |
+| nginx is `failed` after an unattended upgrade; `journalctl -u nginx` shows `host not found in upstream "<ref>.supabase.co"` | The installed Supabase location still has a static `proxy_pass` by name, so nginx needs DNS to start, and DNS failed at that moment (2026-12-04) | `sudo systemctl start nginx` once DNS answers. To stop it happening again, install the current `location /supabase/` (resolver and variable, AGRC-241); with it nginx starts without DNS |
 | API restarts in a loop | Bad value in `backend.env`, or the database is unreachable | Read the first error in `journalctl -u agentic-grc-api -b`; check the database port (section 4) |
 | Database errors in the API log | PostgreSQL down, `pg_hba.conf` or SSL rejecting the app VM | `systemctl status postgresql` and the PostgreSQL log on the database VM |
 | Login works in Supabase but the app refuses the user | User missing from `auth.users` on the database VM | Insert the user as in step 5 of the database setup in [`deployment-vm.md`](deployment-vm.md) |
@@ -182,7 +184,8 @@ restore can be undone.
 sudo systemctl stop agentic-grc-api
 
 # database VM
-sudo -u postgres /usr/local/bin/agentic-grc-backup            # safety dump of the current state
+# run from a directory postgres can read: from your home, find fails at the end ("Failed to restore initial working directory")
+cd /tmp && sudo -u postgres /usr/local/bin/agentic-grc-backup; cd -   # safety dump of the current state
 sudo -u postgres ls -lt /var/backups/agentic-grc | head      # choose the dump to restore
 sudo -u postgres pg_restore --clean --if-exists -d agentic_grc /var/backups/agentic-grc/agentic_grc-<timestamp>.dump
 
