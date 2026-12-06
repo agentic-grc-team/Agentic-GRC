@@ -94,8 +94,8 @@ informs it, a `confidence` and whether Aligo has confirmed it (`confirmation`, `
 
 ### Combining the answers of one subcategory
 
-When a later question in the same interview maps to a subcategory that an earlier question already
-assessed, the agent proposes one status from all of those answers instead of letting the last answer
+When a later question of the assessment maps to a subcategory that an earlier question already
+assessed, in the same session or an earlier one (section 4), the agent proposes one status from all of those answers instead of letting the last answer
 replace the earlier ones (`backend/app/agent/aggregation.py`). The rules are conservative and
 provisional until Aligo confirms them:
 
@@ -128,6 +128,15 @@ agent's state, so nothing an answer said is lost.
   answer, opening a new session is refused with 409 ("Every interview question of this assessment has
   already been answered"). The questions left out are kept in the session's state
   (`skipped_question_codes`), so it can be paused and resumed like any other.
+- **Earlier answers are combined, not replaced (AGRC-260).** A new session starts with the answers
+  earlier sessions gave to the questions it leaves out, taken from their checkpoints: each question's
+  own status and the turns and documents behind it. A question of the new session about a
+  subcategory an earlier session already assessed combines with that answer (section 3), exactly as
+  within one session, so a "no" after another participant's "yes" gives partially implemented and goes
+  to human review instead of replacing it. Answers from earlier sessions count as given first. Their
+  turns are cited by their saved ids (`interview_turn:<uuid>`), because turn numbers only mean
+  something inside their own session; an answer whose turns were never saved is left out rather than
+  cited wrongly.
 - **Accepted documents, once.** An answer the representative accepted from a document (HU-13) is
   shown with one question of the session only: the one that maps to its subcategory most strongly
   (the earliest on a tie). The other questions about that subcategory do not repeat it; their result
@@ -236,13 +245,6 @@ it otherwise.
   interview uses the YAML questions, which is allowed only in `synthetic` data mode. Block interviews
   need stored questions, so all 35 questions are asked in one session, which can be paused and
   resumed.
-- **Combining answers works within one interview session.** A later session does not ask the
-  questions an earlier one answered (section 4), but when it answers another question about an
-  already assessed subcategory, it does not combine with the earlier session's answers: its result
-  becomes a new draft version, or only a trace once an expert has reviewed the subcategory. So a
-  later "no" can replace an earlier "yes" for the same subcategory without going to review. Seeding a
-  new session with the earlier sessions' results, so it combines with them, is a follow-up (#114
-  review).
 - **Answers are not weighted.** A side mapping counts the same as a direct one when answers are
   combined.
 - **Evaluation cases.** `evals/interpret_cases_csf.yaml` covers 8 of the 11 multi-mapping questions with

@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.schemas.gaps import GapList
 from app.db.models import Assessment, SignedReport, User
 from app.schemas.report import (
     ReportExport,
@@ -57,10 +58,16 @@ def load_signing_key(value: SecretStr | str | None) -> SigningKey | None:
     )
 
 
-def canonical_snapshot(view: ReportView) -> tuple[dict, bytes, str]:
-    snapshot = ReportExport(report=view).model_dump(mode="json")
+def canonical_snapshot(
+    view: ReportView, gap_list: GapList | None = None
+) -> tuple[dict, bytes, str]:
+    snapshot = ReportExport(
+        report=view, gap_list=gap_list.model_dump(mode="json") if gap_list else None
+    ).model_dump(mode="json")
     content_snapshot = json.loads(json.dumps(snapshot))
     content_snapshot["report"].pop("generated_at", None)
+    if content_snapshot["gap_list"] is not None:
+        content_snapshot["gap_list"].pop("generated_at", None)
     canonical = json.dumps(
         content_snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
@@ -146,6 +153,7 @@ def finalize_signed_report(
     view: ReportView,
     user: User,
     settings: Settings,
+    gap_list: GapList | None = None,
 ) -> SignedReport:
     key = load_signing_key(settings.report_signing_private_key)
     if key is None:
@@ -182,7 +190,7 @@ def finalize_signed_report(
         key_id=key.key_id,
         verification_url=verification_url,
     )
-    snapshot, _, snapshot_digest = canonical_snapshot(view)
+    snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list)
     previous = latest_signed_report(db, view.organization.id, view.assessment.id)
     if (
         previous is not None
@@ -192,7 +200,7 @@ def finalize_signed_report(
         raise ValueError(
             "The report content already matches the latest signed version."
         )
-    pdf_bytes = render_report_pdf(view, signature_stamp=stamp)
+    pdf_bytes = render_report_pdf(view, signature_stamp=stamp, gap_list=gap_list)
     pdf_digest, signature = sign_pdf_digest(pdf_bytes, key)
     record = SignedReport(
         id=report_id,

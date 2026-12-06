@@ -314,3 +314,35 @@ def test_an_answer_closed_before_its_sources_were_recorded_still_cites_its_turns
     assert [source.ref for source in combined.sources] == ["turn:2", "turn:4"]
     # Its review flag is still taken into account.
     assert combined.requires_human_review is True
+
+
+# --- Answers from an earlier session (AGRC-260) --------------------------------------------------
+
+
+def test_answers_from_an_earlier_session_come_first_when_a_later_question_combines():
+    """Q1 was answered in an earlier session; Q3 combines with Q1 and with Q2 of this session.
+
+    The earlier session's answer was given first, so it comes first, and its turn is cited by the
+    saved id it has in the database.
+    """
+    first_state, _ = interview([I(category="no", summary="Nobody reviews access.")], codes=("Q1",))
+    earlier = {
+        "Q1": {
+            "result": {**first_state["results"]["Q1"], "supporting_turns": []},
+            "sources": {**first_state["answer_sources"]["Q1"], "turns": [
+                {"type": "interview_turn", "ref": "interview_turn:00000000-0000-0000-0000-000000000002"}
+            ]},
+        }
+    }
+    queue = [I(category="no", summary="Still nobody."), I(category="no", summary="No review at all.")]
+    tracer = TraceRecorder()
+    nodes = InterviewNodes(Deps(llm=FakeLLM({"interpret_answer": lambda _user: queue.pop(0)}), kb=KB, tracer=tracer))
+    state = initial_state("org", "a1", ["Q2", "Q3"], skipped_question_codes=["Q1"], earlier_answers=earlier)
+
+    run_scripted(nodes, state, ["No", "No"])
+
+    combined = [trace for trace in tracer.records if trace.output.get("question_code") == "Q3"]
+    [q3] = combined
+    assert [item["question_code"] for item in q3.output["combined_from"]] == ["Q1", "Q2", "Q3"]
+    assert q3.sources[0].ref == "interview_turn:00000000-0000-0000-0000-000000000002"
+    assert q3.requires_human_review is False  # the three answers agree

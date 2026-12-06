@@ -84,8 +84,8 @@ The files mirror the `questions` + `question_control_mappings` tables of the DB 
 them for the real KB (E0-03) only changes the loader. In the backend, `AGRC_KB_PATH` replaces only
 the version written in that file; the scripts load the file it names.
 
-When a later question maps to a subcategory that an earlier question of the same interview already
-assessed, `close_control` proposes one status from all of those answers (`aggregation.py`, rule
+When a later question maps to a subcategory that an earlier question of the assessment already
+assessed (in this session, or in an earlier one: `earlier_answers` in `initial_state`, AGRC-260), `close_control` proposes one status from all of those answers (`aggregation.py`, rule
 `rule:combined_answers`) instead of letting the last answer replace the earlier ones.
 
 ## Evaluation set
