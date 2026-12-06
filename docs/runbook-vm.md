@@ -184,7 +184,8 @@ restore can be undone.
 sudo systemctl stop agentic-grc-api
 
 # database VM
-sudo -u postgres /usr/local/bin/agentic-grc-backup            # safety dump of the current state
+# run from a directory postgres can read: from your home, find fails at the end ("Failed to restore initial working directory")
+cd /tmp && sudo -u postgres /usr/local/bin/agentic-grc-backup; cd -   # safety dump of the current state
 sudo -u postgres ls -lt /var/backups/agentic-grc | head      # choose the dump to restore
 sudo -u postgres pg_restore --clean --if-exists -d agentic_grc /var/backups/agentic-grc/agentic_grc-<timestamp>.dump
 
