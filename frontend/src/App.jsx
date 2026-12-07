@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { checkApiHealth } from "./api/client.js";
 import { useAuth } from "./auth/AuthProvider.jsx";
@@ -14,6 +14,7 @@ import AssessmentWorkspace from "./features/assessments/AssessmentWorkspace.jsx"
 import LandingPage from "./features/landing/LandingPage.jsx";
 import BrandLockup from "./components/BrandLockup.jsx";
 import { currentAppPath, toBrowserPath } from "./basePath.js";
+import { clearInterviewDrafts } from "./features/interviews/draftStorage.js";
 
 const EVIDENCE_PATH = "/evidence";
 const organizationRoleLabels = {
@@ -213,6 +214,9 @@ function App() {
   const [reviewOrganizationId, setReviewOrganizationId] = useState("");
   const [interviewAssessmentId, setInterviewAssessmentId] = useState("");
   const [organizationContext, setOrganizationContext] = useState(null);
+  // The account last signed in to this tab. It outlives an expired session, so signing in again
+  // as the same person continues where they left off, while another account starts fresh.
+  const lastUserIdRef = useRef(null);
   const isEvidencePage = pathname === EVIDENCE_PATH;
   const isExpertReview = !isEvidencePage && currentView === "expert-reviews";
   const headerOrganizationId = isExpertReview ? reviewOrganizationId : selectedOrganizationId;
@@ -336,6 +340,29 @@ function App() {
     }
   }, [isLoading, user]);
 
+  function resetWorkspace() {
+    setSelectedOrganizationId("");
+    setReviewOrganizationId("");
+    setInterviewAssessmentId("");
+    setOrganizationContext(null);
+    setCurrentView("organizations");
+    if (currentAppPath() !== "/") {
+      navigate("/");
+    }
+  }
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const previousUserId = lastUserIdRef.current;
+    lastUserIdRef.current = user.id;
+    if (previousUserId && previousUserId !== user.id) {
+      resetWorkspace();
+      clearInterviewDrafts();
+    }
+    // resetWorkspace only uses state setters and the current path.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   function openInterview(organizationId, assessmentId) {
     setSelectedOrganizationId(organizationId);
     setInterviewAssessmentId(assessmentId);
@@ -343,10 +370,9 @@ function App() {
   }
 
   function handleSignOut() {
-    setSelectedOrganizationId("");
-    setReviewOrganizationId("");
-    setInterviewAssessmentId("");
-    signOut();
+    lastUserIdRef.current = null;
+    resetWorkspace();
+    void signOut();
   }
 
   const verificationMatch = currentAppPath().match(/^\/verify-report\/([0-9a-f-]{36})$/i);
