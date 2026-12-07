@@ -240,7 +240,88 @@ def test_expert_review_saves_decision_and_trace(db, outcome):
     assert review_trace.organization_id == organization.id
     assert review_trace.assessment_id == assessment.id
 
+    pending = list_pending_reviews(db, user)
+    if outcome == "accepted":
+        assert pending == []
+    else:
+        # AGRC-264: a rejected result stays in the queue until the consultant gives their version.
+        assert [(item.result_id, item.rejected, item.rejection_comment) for item in pending] == [
+            (str(result.id), True, "Evidence checked.")
+        ]
+
+
+def test_expert_review_rejected_result_takes_a_consultant_version(db):
+    """AGRC-264: rejecting a result must not leave the assessment stuck awaiting review."""
+    organization, user, assessment, control, result, original_trace = make_review_context(db)
+
+    rejection = save_review_decision(
+        db, result.id, ReviewDecision(outcome="rejected", comment="Wrong reading of the answer."), user
+    )
+    db.commit()
+    assert db.get(Assessment, assessment.id).status == "awaiting_review"
+
+    # A rejected result cannot be accepted or rejected again: only the consultant's version.
+    for outcome in ("accepted", "rejected"):
+        with pytest.raises(HTTPException) as error:
+            save_review_decision(db, result.id, ReviewDecision(outcome=outcome, comment="Again."), user)
+        assert error.value.status_code == 409
+        db.rollback()
+
+    returned = save_review_decision(
+        db,
+        result.id,
+        ReviewDecision(
+            outcome="modified",
+            comment="Consultant version after the rejection.",
+            modified_result={"control_status": "not_implemented", "explanation": "MFA is not enforced."},
+        ),
+        user,
+    )
+    db.commit()
+    db.expire_all()
+
+    assert returned.id == rejection.id
+    reviews = db.scalars(
+        select(ControlResultReview).where(ControlResultReview.control_result_id == result.id)
+    ).all()
+    assert [review.outcome for review in reviews] == ["rejected"]
+
+    new_result = db.scalars(
+        select(ControlResult).where(
+            ControlResult.assessment_control_id == control.id,
+            ControlResult.version_no == 2,
+        )
+    ).one()
+    assert new_result.based_on_result_id == result.id
+    assert new_result.author_actor == "aligo_consultant"
+    assert new_result.author_user_id == user.id
+    assert new_result.control_status == "not_implemented"
+    assert new_result.explanation == "MFA is not enforced."
+
+    trace = db.get(DecisionTraceRecord, new_result.trace_id)
+    assert trace.decision_type == "human_review"
+    assert trace.review_outcome == "modified"
+    assert trace.reviews_trace_id == original_trace.id
+    assert trace.output["after_rejection"] is True
+    assert trace.output["resulting_result_id"] == str(new_result.id)
+    assert trace.output["control_result_review_id"] == str(rejection.id)
+
     assert list_pending_reviews(db, user) == []
+    assert db.get(Assessment, assessment.id).status == "completed"
+
+    # The rejected result is now superseded: a second consultant version is refused.
+    with pytest.raises(HTTPException) as error:
+        save_review_decision(
+            db,
+            result.id,
+            ReviewDecision(
+                outcome="modified",
+                comment="Twice.",
+                modified_result={"control_status": "implemented", "explanation": "Enforced."},
+            ),
+            user,
+        )
+    assert error.value.status_code == 409
 
 
 def test_expert_review_modify_creates_new_version(db):

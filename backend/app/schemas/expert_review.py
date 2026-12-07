@@ -31,6 +31,9 @@ class ReviewItem(BaseModel):
     requires_human_review: bool
     justification: str | None = None
     not_assessed_reason: str | None = None
+    # AGRC-264: the reviewer rejected this result. Only a consultant version can finish the control.
+    rejected: bool = False
+    rejection_comment: str | None = None
 
 
 class ReviewEvidenceSource(BaseModel):

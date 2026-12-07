@@ -38,7 +38,7 @@ STATUS_LABELS: dict[str, str] = {
 
 PENDING_REASON_LABELS: dict[str, str] = {
     "awaiting_review": "Awaiting expert review",
-    "rejected_awaiting_new_version": "Rejected by reviewer — new assessment required",
+    "rejected_awaiting_new_version": "Rejected by reviewer — consultant version pending",
     "modified_awaiting_consultant_version": "Modified by reviewer — consultant version pending",
     "no_result": "Not yet assessed",
 }

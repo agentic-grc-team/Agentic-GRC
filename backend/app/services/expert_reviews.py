@@ -24,7 +24,13 @@ def load_reviewable_result(
     db: Session,
     result_id: UUID,
     user: User,
+    allow_rejected: bool = False,
 ) -> ControlResult:
+    """The latest agent result of an in-scope control, locked for a review decision.
+
+    A result can be reviewed once. With allow_rejected, a result whose review rejected it is also
+    returned, so the consultant can still give their own version (AGRC-264).
+    """
     result = db.get(ControlResult, result_id)
 
     if result is None:
@@ -85,15 +91,11 @@ def load_reviewable_result(
             detail="This result has been superseded by a newer version.",
         )
 
-    existing_review_id = db.scalar(
-        select(ControlResultReview.id).where(
-            ControlResultReview.organization_id == result.organization_id,
-            ControlResultReview.assessment_id == result.assessment_id,
-            ControlResultReview.control_result_id == result.id,
-        )
-    )
+    existing_review = find_review(db, result)
 
-    if existing_review_id is not None:
+    if existing_review is not None and not (
+        allow_rejected and existing_review.outcome == "rejected"
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This result has already been reviewed.",
@@ -101,13 +103,40 @@ def load_reviewable_result(
 
     return result
 
+
+def find_review(db: Session, result: ControlResult) -> ControlResultReview | None:
+    return db.scalar(
+        select(ControlResultReview).where(
+            ControlResultReview.organization_id == result.organization_id,
+            ControlResultReview.assessment_id == result.assessment_id,
+            ControlResultReview.control_result_id == result.id,
+        )
+    )
+
 def save_review_decision(
     db: Session,
     result_id: UUID,
     decision: ReviewDecision,
     user: User,
 ) -> ControlResultReview:
-    result = load_reviewable_result(db, result_id, user)
+    """Save a review decision and return its review.
+
+    After a rejection the decision is the consultant's version (AGRC-264): it returns the rejection
+    review the new version follows, since a result has only one review.
+    """
+    result = load_reviewable_result(db, result_id, user, allow_rejected=True)
+
+    # AGRC-264: a rejected result stays the control's latest version, so the assessment cannot be
+    # completed until a newer one exists. The interview does not ask the question again, and the
+    # review history is append-only, so the consultant gives their version here: a new consultant
+    # result and a human_review trace, without a second review of the same result.
+    rejection = find_review(db, result)
+
+    if rejection is not None and decision.outcome != "modified":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This result was rejected. Only a consultant version can be added to it.",
+        )
 
     assessment = db.get(Assessment, result.assessment_id)
     control = db.get(AssessmentControl, result.assessment_control_id)
@@ -142,7 +171,7 @@ def save_review_decision(
             detail="A matching agent status trace is required to review this result.",
         )
 
-    review_id = uuid4()
+    review_id = rejection.id if rejection is not None else uuid4()
     resulting_result_id = None
     modified = decision.modified_result
 
@@ -152,6 +181,9 @@ def save_review_decision(
         "outcome": decision.outcome,
         "comment": decision.comment,
     }
+
+    if rejection is not None:
+        output["after_rejection"] = True
 
     if decision.outcome == "modified":
         if modified is None:
@@ -235,6 +267,10 @@ def save_review_decision(
         db.add(new_result)
         db.flush()
 
+    if rejection is not None:
+        refresh_assessment_status(db, result.organization_id, result.assessment_id)
+        return rejection
+
     review = ControlResultReview(
         id=review_id,
         organization_id=result.organization_id,
@@ -270,17 +306,8 @@ def list_pending_reviews(
         .exists()
     )
 
-    has_review = (
-        select(ControlResultReview.id)
-        .where(
-            ControlResultReview.control_result_id == ControlResult.id,
-        )
-        .correlate(ControlResult)
-        .exists()
-    )
-
     statement = (
-        select(ControlResult, AssessmentControl, Assessment.title)
+        select(ControlResult, AssessmentControl, Assessment.title, ControlResultReview)
         .join(
             AssessmentControl,
             (AssessmentControl.id == ControlResult.assessment_control_id)
@@ -298,11 +325,16 @@ def list_pending_reviews(
             (Assessment.id == ControlResult.assessment_id)
             & (Assessment.organization_id == ControlResult.organization_id),
         )
+        .outerjoin(
+            ControlResultReview,
+            ControlResultReview.control_result_id == ControlResult.id,
+        )
         .where(
             AssessmentControl.in_scope.is_(True),
             ControlResult.author_actor == "agent",
             ~has_newer_version,
-            ~has_review,
+            # AGRC-264: a rejected result stays in the queue until the consultant gives their version.
+            (ControlResultReview.id.is_(None)) | (ControlResultReview.outcome == "rejected"),
         )
         .order_by(ControlResult.created_at, ControlResult.id)
     )
@@ -328,7 +360,7 @@ def list_pending_reviews(
     rows = db.execute(statement).all()
     items = []
 
-    for result, control, assessment_title in rows:
+    for result, control, assessment_title, review in rows:
         items.append(
             ReviewItem(
                 result_id=str(result.id),
@@ -346,6 +378,8 @@ def list_pending_reviews(
                 requires_human_review=result.requires_human_review,
                 justification=result.justification,
                 not_assessed_reason=result.not_assessed_reason,
+                rejected=review is not None,
+                rejection_comment=review.comment if review is not None else None,
             )
         )
 
