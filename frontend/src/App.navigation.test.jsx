@@ -4,21 +4,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.jsx";
 import { getOrganization } from "./features/organizations/api.js";
 
-const { authMock } = vi.hoisted(() => ({
-  authMock: {
-    user: {
-      id: "user-a",
-      email: "admin@example.com",
-      accessToken: "token-a",
-      is_platform_admin: false,
+const { authMock, USER_A } = vi.hoisted(() => {
+  const USER_A = {
+    id: "user-a",
+    email: "admin@example.com",
+    accessToken: "token-a",
+    is_platform_admin: false,
+  };
+  return {
+    USER_A,
+    authMock: {
+      user: USER_A,
+      isLoading: false,
+      authError: "",
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      isSupabaseConfigured: true,
     },
-    isLoading: false,
-    authError: "",
-    signIn: vi.fn(),
-    signOut: vi.fn(),
-    isSupabaseConfigured: true,
-  },
-}));
+  };
+});
 
 vi.mock("./auth/AuthProvider.jsx", () => ({ useAuth: () => authMock }));
 vi.mock("./api/client.js", () => ({ checkApiHealth: vi.fn().mockResolvedValue({}) }));
@@ -79,7 +83,71 @@ function breadcrumb() {
 describe("App navigation", () => {
   beforeEach(() => {
     window.history.replaceState({}, "", "/");
+    window.sessionStorage.clear();
     getOrganization.mockResolvedValue(null);
+    authMock.user = USER_A;
+    authMock.signOut.mockClear();
+  });
+
+  it("returns to Client onboarding after signing out from another screen", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Assessments" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to interview" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(authMock.signOut).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Organizations view")).toBeInTheDocument();
+    expect(breadcrumb()).toBe("Organization setup");
+  });
+
+  it("leaves the evidence page when signing out", () => {
+    window.history.replaceState({}, "", "/evidence");
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByText("Organizations view")).toBeInTheDocument();
+  });
+
+  it("continues the interview when the same account signs in after an expired session", () => {
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Assessments" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to interview" }));
+    window.sessionStorage.setItem(
+      "agrc.interview-draft:session-1",
+      JSON.stringify({ content: "Draft" }),
+    );
+
+    authMock.user = null;
+    rerender(<App />);
+    expect(screen.queryByText(/Interview view/)).not.toBeInTheDocument();
+
+    authMock.user = { ...USER_A, accessToken: "token-a-renewed" };
+    rerender(<App />);
+
+    expect(screen.getByText("Interview view org-1/assessment-1")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("agrc.interview-draft:session-1")).not.toBeNull();
+  });
+
+  it("starts fresh when another account signs in after an expired session", () => {
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Assessments" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to interview" }));
+    window.sessionStorage.setItem(
+      "agrc.interview-draft:session-1",
+      JSON.stringify({ content: "Draft" }),
+    );
+
+    authMock.user = null;
+    rerender(<App />);
+    authMock.user = { ...USER_A, id: "user-b", email: "other@example.com", accessToken: "token-b" };
+    rerender(<App />);
+
+    expect(screen.getByText("Organizations view")).toBeInTheDocument();
+    expect(screen.queryByText(/Interview view/)).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem("agrc.interview-draft:session-1")).toBeNull();
   });
 
   it("renders a single navigation list and a single breadcrumb", () => {
