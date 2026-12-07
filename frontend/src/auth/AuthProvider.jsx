@@ -100,6 +100,11 @@ export function AuthProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState("");
   const accountRequestRef = useRef(null);
+  // Bumped by signOut so that an account lookup still in flight cannot sign the user back in.
+  const latestRequestRef = useRef(0);
+  // The pending Supabase sign-out. While it runs the session is still in storage, so auth events
+  // that carry a session are ignored instead of restoring the workspace the user just left.
+  const pendingSignOutRef = useRef(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -116,7 +121,6 @@ export function AuthProvider({ children }) {
 
     const supabase = getSupabaseClient();
     let isMounted = true;
-    let latestRequest = 0;
     let loadedUserId = null;
 
     function endExpiredSession() {
@@ -158,7 +162,7 @@ export function AuthProvider({ children }) {
     const unregisterRefresher = setAccessTokenRefresher(refreshAccessToken);
 
     async function loadSession(session) {
-      const requestId = ++latestRequest;
+      const requestId = ++latestRequestRef.current;
       if (!session?.access_token) {
         loadedUserId = null;
         accountRequestRef.current = null;
@@ -171,13 +175,13 @@ export function AuthProvider({ children }) {
 
       try {
         const account = await getAccountOnce(session.access_token, accountRequestRef);
-        if (isMounted && requestId === latestRequest) {
+        if (isMounted && requestId === latestRequestRef.current) {
           loadedUserId = session.user?.id ?? account.id;
           setUser(accountFromSession(account, session));
           setAuthError("");
         }
       } catch (error) {
-        if (isMounted && requestId === latestRequest) {
+        if (isMounted && requestId === latestRequestRef.current) {
           if (error instanceof ApiError && error.status === 401) {
             setUser(null);
             void supabase.auth.signOut({ scope: "local" });
@@ -186,7 +190,7 @@ export function AuthProvider({ children }) {
           }
         }
       } finally {
-        if (isMounted && requestId === latestRequest) {
+        if (isMounted && requestId === latestRequestRef.current) {
           setIsLoading(false);
         }
       }
@@ -195,6 +199,9 @@ export function AuthProvider({ children }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (pendingSignOutRef.current && session) {
+        return;
+      }
       // A refreshed token belongs to the account already loaded: swap the token in place rather
       // than looking the account up again, so a failed lookup cannot leave the old token in use.
       if (
@@ -203,7 +210,7 @@ export function AuthProvider({ children }) {
         loadedUserId &&
         session.user?.id === loadedUserId
       ) {
-        ++latestRequest;
+        ++latestRequestRef.current;
         setUser((current) => (current ? accountFromSession(current, session) : current));
         return;
       }
@@ -245,6 +252,9 @@ export function AuthProvider({ children }) {
   const signIn = useCallback(async (email, password) => {
     setAuthError("");
     try {
+      // Supabase removes the stored session only when its sign-out finishes; signing in before
+      // that could have the new session removed by the old sign-out.
+      await pendingSignOutRef.current;
       const supabase = getSupabaseClient();
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
@@ -282,13 +292,31 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // The workspace closes at once; revoking the session with Supabase happens after. Until that
+  // request ends, nothing may restore the user: not a lookup started before the click, and not an
+  // auth event fired by Supabase while the stored session still exists (AGRC-263).
   const signOut = useCallback(async () => {
+    ++latestRequestRef.current;
     setAuthError("");
     accountRequestRef.current = null;
     setUser(null);
+    setIsLoading(false);
     clearInterviewDrafts();
-    if (isSupabaseConfigured()) {
-      await getSupabaseClient().auth.signOut();
+    if (!isSupabaseConfigured() || pendingSignOutRef.current) {
+      await pendingSignOutRef.current;
+      return;
+    }
+    const pending = getSupabaseClient()
+      .auth.signOut()
+      .catch(() => {})
+      .then(() => undefined);
+    pendingSignOutRef.current = pending;
+    try {
+      await pending;
+    } finally {
+      if (pendingSignOutRef.current === pending) {
+        pendingSignOutRef.current = null;
+      }
     }
   }, []);
 

@@ -284,7 +284,14 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         return;
       }
 
-      setNotice(`The result was successfully ${outcomeLabels[response.outcome]}.`);
+      const afterRejection = review.rejected === true;
+      setNotice(
+        response.outcome === "rejected"
+          ? "The result was rejected. Provide the consultant version to finish this control."
+          : afterRejection
+            ? "The consultant version was saved."
+            : `The result was successfully ${outcomeLabels[response.outcome]}.`,
+      );
       setNoticeExiting(false);
       setIsCoolingDown(true);
       cooldownTimerRef.current = setTimeout(() => setIsCoolingDown(false), DECISION_COOLDOWN_MS);
@@ -292,6 +299,21 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         setNoticeExiting(true);
         noticeExitTimerRef.current = setTimeout(() => setNotice(""), NOTICE_EXIT_MS);
       }, NOTICE_DURATION_MS);
+
+      // AGRC-264: a rejected result stays the control's latest version, so it stays in the queue
+      // until the consultant gives their version; the assessment cannot be completed before that.
+      if (response.outcome === "rejected") {
+        setReviews((currentReviews) =>
+          currentReviews.map((item) =>
+            item.result_id === resultId
+              ? { ...item, rejected: true, rejection_comment: trimmedComment }
+              : item,
+          ),
+        );
+        setComment("");
+        resetEditor();
+        return;
+      }
 
       setReviews((currentReviews) => currentReviews.filter((item) => item.result_id !== resultId));
 
@@ -433,7 +455,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
             <optgroup key={assessmentId} label={items[0].assessment_title || assessmentId}>
               {items.map((item) => (
                 <option key={item.result_id} value={item.result_id}>
-                  {item.control_code}
+                  {item.rejected ? `${item.control_code} (rejected)` : item.control_code}
                 </option>
               ))}
             </optgroup>
@@ -445,6 +467,21 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
       )}
       <h1>{review.control_code}</h1>
       <h2>{review.control_title}</h2>
+
+      {review.rejected && (
+        <div className="review-section" role="note">
+          <h3>Rejected AI result</h3>
+          <p>
+            You rejected this result. Provide the consultant version so the control has a final
+            result and the assessment can be completed.
+          </p>
+          {review.rejection_comment && (
+            <p>
+              <strong>Rejection comment:</strong> {review.rejection_comment}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="review-summary">
         <p>
@@ -606,7 +643,13 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
       {error && <p role="alert">{error}</p>}
 
       <div className="review-actions">
-        {!isEditing && (
+        {!isEditing && review.rejected && (
+          <button type="button" disabled={isSubmitting || isCoolingDown} onClick={startEditing}>
+            Provide consultant version
+          </button>
+        )}
+
+        {!isEditing && !review.rejected && (
           <>
             <button
               type="button"
@@ -637,7 +680,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
               disabled={isSubmitting || isCoolingDown}
               onClick={() => handleDecision("modified")}
             >
-              Submit modified result
+              {review.rejected ? "Submit consultant version" : "Submit modified result"}
             </button>
 
             <button type="button" disabled={isSubmitting} onClick={cancelEditing}>

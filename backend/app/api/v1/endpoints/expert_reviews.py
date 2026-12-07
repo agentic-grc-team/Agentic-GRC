@@ -82,8 +82,9 @@ def submit_review_decision(
 
         response = ReviewDecisionResponse(
             result_id=str(review.control_result_id),
-            outcome=review.outcome,
-            comment=review.comment,
+            # The decision just saved: after a rejection, the review is the earlier rejection.
+            outcome=decision.outcome,
+            comment=decision.comment,
             message="Review decision saved successfully.",
         )
 

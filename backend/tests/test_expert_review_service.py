@@ -271,6 +271,13 @@ def persistence_context(monkeypatch):
         load_result,
     )
 
+    # No earlier review: the rejection path (AGRC-264) has its own tests.
+    find_review = Mock(return_value=None)
+    monkeypatch.setattr(
+        "app.services.expert_reviews.find_review",
+        find_review,
+    )
+
     saved_trace = SimpleNamespace(id=uuid4())
     save_trace = Mock(return_value=saved_trace)
     monkeypatch.setattr(
@@ -295,6 +302,7 @@ def persistence_context(monkeypatch):
         save_trace=save_trace,
         load_result=load_result,
         refresh_status=refresh_status,
+        find_review=find_review,
     )
 
 
@@ -332,6 +340,7 @@ def test_saves_review_and_matching_human_trace(
         context.db,
         context.result.id,
         context.user,
+        allow_rejected=True,
     )
 
     context.save_trace.assert_called_once()
