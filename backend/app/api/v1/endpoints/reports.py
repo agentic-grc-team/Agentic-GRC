@@ -10,6 +10,7 @@ from app.security.membership import active_membership
 from app.core.config import Settings, get_settings
 from app.db.models import SignedReport, User
 from app.schemas.gaps import ReportPreview
+from app.schemas.posture import PostureTrend
 from app.schemas.report import (
     AssessmentComparison,
     ComparisonCandidate,
@@ -23,6 +24,7 @@ from app.security.auth import get_current_user
 from app.services.gaps import build_gap_list
 from app.services.reports.builder import build_report_view
 from app.services.reports.comparison import build_comparison, list_comparison_candidates
+from app.services.reports.posture import build_posture_trend
 from app.services.reports.pdf import render_report_pdf
 from app.services.reports.source import ReportDataSource, get_report_source
 from app.services.report_signing import (
@@ -208,6 +210,37 @@ def get_comparison_candidates_endpoint(
     # Same access rule as the report: non-members and unknown assessments get 404.
     load_report_input(organization_id, assessment_id, user, db, source)
     return list_comparison_candidates(db, organization_id, assessment_id)
+
+
+@router.get(
+    "/{organization_id}/assessments/{assessment_id}/posture-trend",
+    response_model=PostureTrend,
+)
+def get_posture_trend_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+) -> PostureTrend:
+    """AGRC-271: compliance and average maturity of this assessment and the earlier completed ones.
+
+    Each point is read from that assessment's own report, with the same access rule as the report.
+    """
+    data = load_report_input(organization_id, assessment_id, user, db, source)
+    generated_at = datetime.now(timezone.utc)
+    candidates = list_comparison_candidates(db, organization_id, assessment_id)
+
+    def load_view(previous_id: UUID):
+        previous = source.load(db, organization_id, previous_id)
+        return build_report_view(previous, generated_at) if previous is not None else None
+
+    return build_posture_trend(
+        organization_id,
+        build_report_view(data, generated_at),
+        [candidate.id for candidate in candidates],
+        load_view,
+    )
 
 
 @router.get(

@@ -10,6 +10,7 @@ import {
   getAssessmentComparison,
   getComparisonCandidates,
   finalizeReport,
+  getPostureTrend,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
@@ -26,6 +27,7 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  getPostureTrend: vi.fn(),
 }));
 
 vi.mock("../organizations/api.js", () => ({
@@ -250,6 +252,8 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    getPostureTrend.mockReset();
+    getPostureTrend.mockResolvedValue({ points: [] });
     listOrganizations.mockResolvedValue(mockOrganizations);
     listAssessments.mockResolvedValue(mockAssessments);
     getReportPreview.mockResolvedValue(mockReportView);

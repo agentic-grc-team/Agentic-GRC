@@ -17,6 +17,7 @@ import GapList from "./GapList.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
 import MaturitySection from "./MaturitySection.jsx";
+import PostureDashboard from "./PostureDashboard.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
 import "./ReportWorkspace.css";
 
@@ -882,6 +883,14 @@ export default function ReportWorkspace({
           </div>
 
           <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
+
+          <PostureDashboard
+            key={`posture:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+            maturity={preview.maturity}
+            organizationId={selectedOrgId}
+            assessmentId={selectedAssessmentId}
+            accessToken={accessToken}
+          />
 
           <MaturitySection maturity={preview.maturity} />
         </>

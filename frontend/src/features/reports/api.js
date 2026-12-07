@@ -32,6 +32,16 @@ export function revokeReportSignature(organizationId, assessmentId, reportId, re
   );
 }
 
+// AGRC-271: compliance and average maturity of this assessment and the earlier completed ones.
+export function getPostureTrend(organizationId, assessmentId, accessToken) {
+  return apiRequest(
+    `${reportPath(organizationId, assessmentId).replace(/report$/, "posture-trend")}`,
+    {
+      accessToken,
+    },
+  );
+}
+
 export function getReportVerification(reportId) {
   return apiRequest(`/reports/verify/${encodeURIComponent(reportId)}`);
 }
