@@ -167,6 +167,104 @@ describe("AuthProvider", () => {
     expect(supabaseMock.auth.signOut).toHaveBeenCalledOnce();
   });
 
+  it("stays signed out while the Supabase sign-out request is still running", async () => {
+    let onAuthChange;
+    let finishSignOut;
+    supabaseMock.auth.onAuthStateChange.mockImplementation((callback) => {
+      onAuthChange = callback;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    supabaseMock.auth.signInWithPassword.mockResolvedValue({ data: { session }, error: null });
+    supabaseMock.auth.signOut.mockReturnValue(
+      new Promise((resolve) => {
+        finishSignOut = () => resolve({ error: null });
+      }),
+    );
+    getCurrentAccount.mockResolvedValue({ id: "user-1", email: "admin@example.com" });
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText("admin@example.com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.getByText("signed out")).toBeInTheDocument();
+
+    // Supabase still holds the session until its logout request ends, and may announce it again.
+    await act(async () => {
+      onAuthChange("SIGNED_IN", session);
+      onAuthChange("TOKEN_REFRESHED", session);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText("signed out")).toBeInTheDocument();
+
+    await act(async () => {
+      finishSignOut();
+      onAuthChange("SIGNED_OUT", null);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText("signed out")).toBeInTheDocument();
+  });
+
+  it("ignores an account lookup that finishes after the user signed out", async () => {
+    let resolveAccount;
+    getCurrentAccount.mockReturnValue(
+      new Promise((resolve) => {
+        resolveAccount = resolve;
+      }),
+    );
+    supabaseMock.auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(getCurrentAccount).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await act(async () => {
+      resolveAccount({ id: "user-1", email: "admin@example.com" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText("signed out")).toBeInTheDocument();
+  });
+
+  it("waits for a pending sign-out before signing in again", async () => {
+    let finishSignOut;
+    supabaseMock.auth.signInWithPassword.mockResolvedValue({ data: { session }, error: null });
+    getCurrentAccount.mockResolvedValue({ id: "user-1", email: "admin@example.com" });
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText("admin@example.com");
+    supabaseMock.auth.signOut.mockReturnValue(
+      new Promise((resolve) => {
+        finishSignOut = () => resolve({ error: null });
+      }),
+    );
+    supabaseMock.auth.signInWithPassword.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(supabaseMock.auth.signInWithPassword).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishSignOut();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await screen.findByText("admin@example.com");
+    expect(supabaseMock.auth.signInWithPassword).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a safe sign-in error when Supabase rejects credentials", async () => {
     supabaseMock.auth.signInWithPassword.mockResolvedValue({
       data: { session: null },
