@@ -138,6 +138,20 @@ def save_review_decision(
             detail="This result was rejected. Only a consultant version can be added to it.",
         )
 
+    accepted_levels = {
+        name: value
+        for name, value in (
+            ("maturity_current", decision.maturity_current),
+            ("maturity_target", decision.maturity_target),
+        )
+        if value is not None
+    }
+    if accepted_levels and result.control_status == "not_applicable":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A not_applicable result has no maturity.",
+        )
+
     assessment = db.get(Assessment, result.assessment_id)
     control = db.get(AssessmentControl, result.assessment_control_id)
 
@@ -184,6 +198,9 @@ def save_review_decision(
 
     if rejection is not None:
         output["after_rejection"] = True
+
+    if accepted_levels:
+        output["maturity"] = accepted_levels
 
     if decision.outcome == "modified":
         if modified is None:
@@ -281,6 +298,8 @@ def save_review_decision(
         comment=decision.comment,
         reviewed_by_user_id=user.id,
         review_trace_id=trace.id,
+        maturity_current=decision.maturity_current,
+        maturity_target=decision.maturity_target,
     )
 
     db.add(review)

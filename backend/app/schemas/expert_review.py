@@ -113,6 +113,10 @@ class ReviewDecision(BaseModel):
     outcome: Literal["accepted", "modified", "rejected"]
     comment: str = ""
     modified_result: ModifiedResult | None = None
+    # AGRC-270: the consultant's maturity while accepting the agent's result (Aligo's 1-5 scale).
+    # A modified result carries its levels in modified_result instead (AGRC-192).
+    maturity_current: int | None = Field(default=None, ge=1, le=5)
+    maturity_target: int | None = Field(default=None, ge=1, le=5)
 
     @field_validator("comment")
     @classmethod
@@ -134,6 +138,13 @@ class ReviewDecision(BaseModel):
         elif self.modified_result is not None:
             raise ValueError(
                 "Only a modified decision can include a modified result."
+            )
+
+        if self.outcome != "accepted" and (
+            self.maturity_current is not None or self.maturity_target is not None
+        ):
+            raise ValueError(
+                "Maturity levels go in the modified result; a rejection has none."
             )
 
         return self

@@ -985,6 +985,18 @@ class ControlResultReview(Base):
             "outcome = 'accepted' OR length(btrim(comment)) > 0",
             name="comment_required",
         ),
+        CheckConstraint(
+            "maturity_current IS NULL OR maturity_current BETWEEN 1 AND 5",
+            name="maturity_current_range",
+        ),
+        CheckConstraint(
+            "maturity_target IS NULL OR maturity_target BETWEEN 1 AND 5",
+            name="maturity_target_range",
+        ),
+        CheckConstraint(
+            "outcome = 'accepted' OR (maturity_current IS NULL AND maturity_target IS NULL)",
+            name="maturity_only_when_accepted",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -1007,6 +1019,9 @@ class ControlResultReview(Base):
     review_trace_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), nullable=True
     )
+    # AGRC-270: levels the consultant set while accepting; a modified result keeps them on its version.
+    maturity_current: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    maturity_target: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
 
 EVIDENCE_MAX_BYTES = 10 * 1024 * 1024

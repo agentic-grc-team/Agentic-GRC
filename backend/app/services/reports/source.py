@@ -325,6 +325,7 @@ class DbReportSource:
             )
 
             review = None
+            rev = None
             if result.author_actor == "agent":
                 rev = reviews_by_result_id.get(result.id)
                 if rev is not None:
@@ -376,8 +377,18 @@ class DbReportSource:
                 evidence_pending=bool(result.evidence_pending),
                 created_at=result.created_at,
                 review=review,
-                maturity_current=result.maturity_current,
-                maturity_target=result.maturity_target,
+                # AGRC-270: levels set while accepting live on the review, since accepting keeps
+                # the agent's version, which has none.
+                maturity_current=(
+                    result.maturity_current
+                    if result.maturity_current is not None or rev is None or rev.outcome != "accepted"
+                    else rev.maturity_current
+                ),
+                maturity_target=(
+                    result.maturity_target
+                    if result.maturity_target is not None or rev is None or rev.outcome != "accepted"
+                    else rev.maturity_target
+                ),
             )
 
             if result.assessment_control_id in versions_by_control_id:
