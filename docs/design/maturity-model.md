@@ -59,6 +59,8 @@ So missing information never looks like a low score. The model doesn't depend on
 
 When a consultant **modifies** a result in expert review, they can set the current and the target level (1–5) on the new consultant version. The `human_review` trace records both levels.
 
+When a consultant **accepts** a result (AGRC-270), they can also set either level. The agent version stays unchanged: the levels are stored on the review (`control_result_reviews.maturity_current` / `maturity_target`, migration 0022) and recorded in the `human_review` trace output. The report uses them as the consultant's levels (basis `consultant`). A level left on the default keeps the rule or the default target.
+
 - The editor starts from the reviewed version's levels and only sends the ones the consultant changes. A level the request leaves out keeps the reviewed version's value.
 - Choosing "Derive by rule" or "Default target" over a saved level sends `null`, which clears it, so the rule or the default target applies again.
 - Any level is allowed with any status: the consultant decides. The editor warns when a *Not implemented* result gets level 2 or higher, and asks for the reason in the review comment.
@@ -74,5 +76,4 @@ When a consultant **modifies** a result in expert review, they can set the curre
 
 - "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.
 - Verification only covers the three Microsoft 365 checks. Most subcategories cannot reach level 3 without a consultant. When consultant verification of evidence is recorded (the reserved `expert_verified` assurance), it can count too.
-- A consultant sets levels only when modifying a result in expert review, not when accepting it. Accepting keeps the agent version, which never has a level.
 - Findings that explain the gap (classification guide §7) are not linked yet.
