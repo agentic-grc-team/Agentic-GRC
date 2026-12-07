@@ -119,6 +119,18 @@ describe("OrganizationWorkspace", () => {
     expect(screen.queryByRole("heading", { name: "Organization members" })).not.toBeInTheDocument();
   });
 
+  it("lets a platform administrator manage members where they are not an administrator", async () => {
+    listOrganizations.mockResolvedValue([{ ...existingOrganization, role: "consultant" }]);
+    render(
+      <OrganizationWorkspace accessToken="test-token" currentUserId="user-1" isPlatformAdmin />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Organization members" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Invite a teammate" })).toBeInTheDocument();
+  });
+
   it("shows an overview instead of onboarding instructions to a representative", async () => {
     listOrganizations.mockResolvedValue([{ ...existingOrganization, role: "representative" }]);
 
