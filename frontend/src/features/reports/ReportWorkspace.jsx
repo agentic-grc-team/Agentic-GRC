@@ -14,11 +14,15 @@ import {
   revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
+import GapRunHistory from "./GapRunHistory.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
 import MaturitySection from "./MaturitySection.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
 import "./ReportWorkspace.css";
+
+// The backend decides who may regenerate gaps; the button is only shown to these roles.
+const EXPERT_ROLES = ["administrator", "consultant"];
 
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
@@ -751,6 +755,19 @@ export default function ReportWorkspace({
           />
 
           <GapList gapList={preview.gap_list} />
+
+          {selectedAssessmentId !== DEMO_ASSESSMENT_ID && (
+            <GapRunHistory
+              key={`${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+              organizationId={selectedOrgId}
+              assessmentId={selectedAssessmentId}
+              accessToken={accessToken}
+              canRegenerate={EXPERT_ROLES.includes(
+                organizations.find((organization) => organization.id === selectedOrgId)?.role,
+              )}
+              isCompleted={preview.assessment?.status === "completed"}
+            />
+          )}
 
           <div className="report-section">
             <h3>Reviewed results</h3>
