@@ -26,6 +26,7 @@ from app.schemas.report import (
     AssessmentInfo,
     ControlInScope,
     EvidenceReference,
+    LINKED_EVIDENCE_VERIFICATION_LABELS,
     LinkedEvidenceFile,
     OrganizationInfo,
     ReportInput,
@@ -488,6 +489,7 @@ def _linked_evidence_by_control(
             EvidenceFile.sha256,
             EvidenceFile.created_at,
             EvidenceControlLink.created_at,
+            EvidenceControlLink.verified_at,
         )
         .join(
             EvidenceFile,
@@ -504,7 +506,8 @@ def _linked_evidence_by_control(
     ).all()
 
     linked: dict[UUID, list[LinkedEvidenceFile]] = {}
-    for control_id, file_id, file_name, extension, size_bytes, sha256, uploaded_at, linked_at in rows:
+    for control_id, file_id, file_name, extension, size_bytes, sha256, uploaded_at, linked_at, verified_at in rows:
+        verification = "verified" if verified_at is not None else "not_verified"
         linked.setdefault(control_id, []).append(
             LinkedEvidenceFile(
                 id=file_id,
@@ -514,6 +517,9 @@ def _linked_evidence_by_control(
                 sha256=sha256,
                 uploaded_at=uploaded_at,
                 linked_at=linked_at,
+                verification=verification,
+                verification_label=LINKED_EVIDENCE_VERIFICATION_LABELS[verification],
+                verified_at=verified_at,
             )
         )
     return linked

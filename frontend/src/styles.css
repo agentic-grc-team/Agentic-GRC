@@ -1873,6 +1873,21 @@ a.rail-navigation-item {
   line-height: 1.75;
 }
 
+/* AGRC-269: verification of a linked file in expert review. */
+.review-verification {
+  margin: 6px 0 0;
+  color: #b8c1c8;
+  font-size: 12px;
+}
+
+.review-verification.is-verified {
+  color: #6de0a2;
+}
+
+.review-verification button {
+  margin-left: 6px;
+}
+
 .review-comment {
   display: block;
   margin-top: 22px;

@@ -133,6 +133,10 @@ MATRIX = [
     # Expert review of agent results: addressed by result id only
     Route("GET", "/api/v1/expert-reviews/{result_id}/trace", "/api/v1/expert-reviews/{result}/trace", EXPERTS),
     Route("GET", "/api/v1/expert-reviews/{result_id}/evidence", "/api/v1/expert-reviews/{result}/evidence", EXPERTS),
+    Route("PUT", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
+          "/api/v1/expert-reviews/{result}/evidence/{any}/verification", EXPERTS, json={"note": "Matrix check"}),
+    Route("DELETE", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
+          "/api/v1/expert-reviews/{result}/evidence/{any}/verification", EXPERTS),
     Route("POST", "/api/v1/expert-reviews/{result_id}/decision", "/api/v1/expert-reviews/{result}/decision", EXPERTS,
           json={"outcome": "accepted", "comment": "Matrix check"}),
 ]

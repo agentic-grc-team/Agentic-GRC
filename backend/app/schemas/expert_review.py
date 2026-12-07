@@ -1,4 +1,6 @@
+from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -44,11 +46,44 @@ class ReviewEvidenceSource(BaseModel):
     document: EvidenceFileRead | None = None
 
 
+class EvidenceVerificationRead(BaseModel):
+    """AGRC-269: a consultant or administrator verified a linked file for this control."""
+
+    verified_at: datetime
+    # True when the caller verified it. Other reviewers are not named in expert review.
+    verified_by_you: bool = False
+    note: str | None = None
+
+
+class LinkedDocumentRead(EvidenceFileRead):
+    """A file linked to the control, with its verification if a consultant verified it."""
+
+    verification: EvidenceVerificationRead | None = None
+
+
+class EvidenceVerificationRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class EvidenceVerificationResponse(BaseModel):
+    result_id: str
+    evidence_file_id: UUID
+    verification: EvidenceVerificationRead | None = None
+
+
 class ReviewEvidence(BaseModel):
     result_id: str
     evidence_pending: bool
     sources: list[ReviewEvidenceSource] = Field(default_factory=list)
-    linked_documents: list[EvidenceFileRead] = Field(default_factory=list)
+    linked_documents: list[LinkedDocumentRead] = Field(default_factory=list)
     skipped_source_count: int = 0
     # HU-14: whether the sources of this control agree. A flag to review; it never changes the result.
     consistency: ControlConsistency | None = None

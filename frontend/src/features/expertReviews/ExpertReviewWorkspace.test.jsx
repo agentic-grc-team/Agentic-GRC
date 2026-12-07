@@ -14,6 +14,8 @@ vi.mock("./api.js", () => ({
   getReviewEvidence: vi.fn(),
   getReviewTrace: vi.fn(),
   submitReviewDecision: vi.fn(),
+  verifyLinkedEvidence: vi.fn(),
+  withdrawEvidenceVerification: vi.fn(),
 }));
 
 const pendingReview = {

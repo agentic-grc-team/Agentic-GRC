@@ -41,6 +41,28 @@ export function getReviewEvidence(resultId, accessToken) {
   });
 }
 
+// AGRC-269: verify a file linked to the result's control, or withdraw the verification.
+export function verifyLinkedEvidence(resultId, evidenceFileId, note, accessToken) {
+  return apiRequest(
+    `/expert-reviews/${encodeURIComponent(resultId)}/evidence/${encodeURIComponent(evidenceFileId)}/verification`,
+    {
+      method: "PUT",
+      accessToken: accessToken,
+      body: JSON.stringify({ note: note.trim() === "" ? null : note.trim() }),
+    },
+  );
+}
+
+export function withdrawEvidenceVerification(resultId, evidenceFileId, accessToken) {
+  return apiRequest(
+    `/expert-reviews/${encodeURIComponent(resultId)}/evidence/${encodeURIComponent(evidenceFileId)}/verification`,
+    {
+      method: "DELETE",
+      accessToken: accessToken,
+    },
+  );
+}
+
 export function getReviewTrace(resultId, accessToken) {
   return apiRequest(`/expert-reviews/${encodeURIComponent(resultId)}/trace`, {
     accessToken: accessToken,

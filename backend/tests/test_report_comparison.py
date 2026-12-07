@@ -241,7 +241,7 @@ def test_json_export_includes_the_comparison_only_when_asked(two_assessments):
     assert plain["comparison"] is None
 
     compared = json.loads(client.get(f"{BASE}/report.json", params={"compare_with": str(PREVIOUS_ID)}).text)
-    assert compared["export_version"] == "1.5"
+    assert compared["export_version"] == "1.6"
     assert compared["comparison"]["previous"]["id"] == str(PREVIOUS_ID)
     assert compared["comparison"]["current"]["compliance"] == compared["report"]["summary"]["compliance"]
 
