@@ -439,3 +439,10 @@
 .report-signature-card.is-revoked .eyebrow {
   color: #fca5a5;
 }
+
+/* AGRC-268: "Why?" opens the reasoning trace of a reviewed result under the table. */
+.report-why-button {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
