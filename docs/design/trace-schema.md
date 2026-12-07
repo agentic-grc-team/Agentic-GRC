@@ -95,6 +95,8 @@ Rules that follow from Aligo's evidence rubric and classification guide:
 
 When `review_outcome` is `modified`, the corrected result is stored in the `output` of the `human_review` record. A review is always made by a person, never by the agent.
 
+After a rejection (AGRC-264), the consultant's version is a second `human_review` trace for the same result with `review_outcome = modified` and `output.after_rejection = true`. Its review id is the earlier rejection's, because a result has only one review row (`uq_control_result_reviews_result`); the trace's own outcome, not the review row's, says what this decision was.
+
 The trace is the audit log of how a result was reached. The current result of a control lives in `control_results` (a new consultant-authored version when the result is modified, schema v0.3), and reports read final results from there, not from traces.
 
 ## 5. Relationships

@@ -327,7 +327,9 @@ def list_pending_reviews(
         )
         .outerjoin(
             ControlResultReview,
-            ControlResultReview.control_result_id == ControlResult.id,
+            (ControlResultReview.control_result_id == ControlResult.id)
+            & (ControlResultReview.organization_id == ControlResult.organization_id)
+            & (ControlResultReview.assessment_id == ControlResult.assessment_id),
         )
         .where(
             AssessmentControl.in_scope.is_(True),
