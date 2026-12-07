@@ -279,6 +279,9 @@ export default function OrganizationWorkspace({
     isPlatformAdmin || organizations.some((organization) => organization.role === "administrator");
   const isRepresentativeWorkspace =
     !isPlatformAdmin && selectedOrganization?.role === "representative";
+  // Same rule as the API (_organization_administrator): platform administrators manage the
+  // members of any organization, whatever their own role in it.
+  const canAdministerSelected = isPlatformAdmin || selectedOrganization?.role === "administrator";
 
   useEffect(() => {
     onOrganizationChange?.(selectedOrganizationId);
@@ -578,7 +581,7 @@ export default function OrganizationWorkspace({
                 <span className="empty-state-status">READY</span>
               </div>
 
-              {selectedOrganization.role === "administrator" && (
+              {canAdministerSelected && (
                 <section className="invite-card" aria-labelledby="invite-title">
                   <div className="section-heading">
                     <div>
@@ -624,7 +627,7 @@ export default function OrganizationWorkspace({
                 </section>
               )}
 
-              {selectedOrganization.role === "administrator" && (
+              {canAdministerSelected && (
                 <MemberManagement
                   key={selectedOrganization.id}
                   organizationId={selectedOrganization.id}
