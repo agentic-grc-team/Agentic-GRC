@@ -758,7 +758,7 @@ export default function ReportWorkspace({
 
           {selectedAssessmentId !== DEMO_ASSESSMENT_ID && (
             <GapRunHistory
-              key={`${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+              key={`gap-runs:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
               organizationId={selectedOrgId}
               assessmentId={selectedAssessmentId}
               accessToken={accessToken}
