@@ -123,7 +123,7 @@ the deployed server; on a slower machine it would only measure fallbacks.
 | --- | --- |
 | Accuracy | Runs whose status equals the reference; a run without usable output counts as wrong. Also per outcome class, with the confusion between statuses |
 | Consistency | Cases whose status is the same in every run (3 runs by default; temperature 0 does not guarantee identical output) |
-| Traceability | Single prompt: it cites at least one source and every citation ID is one it was given. Agent: the result rests on the participant's answers, at least one quote the model took as the basis of its reading is literally in the sources, and no quote is invented |
+| Traceability | Single prompt: it cites at least one source ID and every source ID it cites is one it was given; a citation that is not a source ID, such as NIST's evidence mark "E - asset workbook" copied from the notes, is recorded but not counted. Agent: the result rests on the participant's answers, at least one quote the model took as the basis of its reading is literally in the sources, and no quote is invented |
 | Time | Wall time per case, median and 95th percentile, and the number of model calls |
 
 Every run is kept in `backend/evals/results/<time>-nist-baseline-<model>.json` (not committed): the

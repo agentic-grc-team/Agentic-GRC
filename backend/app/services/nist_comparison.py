@@ -261,14 +261,19 @@ def run_single_shot(case: EvaluationCase, llm: LLM, run: int = 1) -> RunResult:
         return RunResult(SINGLE_SHOT, case.id, run, None, _ms_since(start), len(counting.calls), False,
                          {"error": error.reason})
     known = {source.id for source in case.sources}
-    cited = set(row.citations) | set(_cited_ids(f"{row.column_g} {row.column_h}"))
-    traceable = bool(cited) and cited <= known
+    cited = {citation.strip() for citation in row.citations} | set(_cited_ids(f"{row.column_g} {row.column_h}"))
+    # Traceable: it cites at least one source ID, and every source ID it cites is one it was given.
+    # A citation that is not a source ID, such as NIST's evidence mark "E - asset workbook" copied
+    # from the interview notes, quotes a source rather than inventing one: recorded, not counted.
+    source_ids = {citation for citation in cited if _CITATION.fullmatch(citation)}
+    traceable = bool(source_ids) and source_ids <= known
     return RunResult(
         SINGLE_SHOT, case.id, run, PREFIX_STATUS[row.column_h_prefix], _ms_since(start), len(counting.calls),
         traceable,
         {
             "row": row.model_dump(),
-            "unknown_citations": sorted(cited - known),
+            "unknown_citations": sorted(source_ids - known),
+            "other_citations": sorted(cited - source_ids),
             "subcategory_echoed": row.subcategory.strip() == case.subcategory,
         },
     )

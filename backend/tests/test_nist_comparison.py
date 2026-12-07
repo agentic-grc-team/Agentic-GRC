@@ -187,6 +187,25 @@ def test_a_baseline_row_citing_only_given_sources_is_traceable():
     assert result.detail["unknown_citations"] == [] and result.detail["subcategory_echoed"] is True
 
 
+def test_a_baseline_row_citing_nists_evidence_marks_stays_traceable():
+    # Seen with llama3.1:8b: it listed the notes' "[E - ...]" marks among its citations.
+    row = profile_row(citations=["INT-CIO", "E - asset workbook", "POL-HB-CM-8"])
+
+    result = run_single_shot(case(), fake(row=lambda user: row))
+
+    assert result.traceable is True
+    assert result.detail["other_citations"] == ["E - asset workbook"]
+    assert result.detail["unknown_citations"] == []
+
+
+def test_a_baseline_row_citing_no_source_id_is_not_traceable():
+    row = profile_row(citations=["E - asset workbook"], column_g="Required.", column_h="Done.")
+
+    result = run_single_shot(case(), fake(row=lambda user: row))
+
+    assert result.traceable is False and result.detail["other_citations"] == ["E - asset workbook"]
+
+
 def test_a_baseline_row_citing_an_unknown_source_or_nothing_is_not_traceable():
     invented = run_single_shot(case(), fake(row=lambda user: profile_row(citations=["INT-CIO", "RR-07"])))
     inline = run_single_shot(case(), fake(row=lambda user: profile_row(citations=[], column_h="Done [POL-HB-CA-2].")))

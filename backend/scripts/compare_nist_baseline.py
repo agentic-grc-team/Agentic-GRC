@@ -73,11 +73,11 @@ def main(argv: list[str] | None = None, llm=None) -> int:
         )
     warm_ms = llm.warm_up()
     print(f"Model {llm.model_name} · {len(cases)} cases · {args.repeats} runs · {', '.join(approaches)}"
-          + (f" · loaded in {warm_ms} ms" if warm_ms is not None else " · model not loaded"))
+          + (f" · loaded in {warm_ms} ms" if warm_ms is not None else " · model not loaded"), flush=True)
 
     def progress(result):
         print(f"  run {result.run} {result.approach:<11} {result.case_id:<34} {str(result.status):<22} "
-              f"{result.latency_ms / 1000:6.1f} s")
+              f"{result.latency_ms / 1000:6.1f} s", flush=True)  # shows progress when piped to a log
 
     results = nist_comparison.run_all(cases, llm, kb, args.repeats, approaches, settings.max_follow_ups, progress)
     summary = nist_comparison.summarize(cases, results)
