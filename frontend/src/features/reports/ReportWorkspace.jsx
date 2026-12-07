@@ -8,12 +8,14 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  downloadRoadmapCsv,
   finalizeReport,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
+import RemediationRoadmap from "./RemediationRoadmap.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
 import MaturitySection from "./MaturitySection.jsx";
@@ -397,7 +399,12 @@ export default function ReportWorkspace({
     const assessmentId = selectedAssessmentId;
     const token = tokenRef.current;
     const downloadId = ++downloadRequestRef.current;
-    const download = format === "json" ? downloadReportJson : downloadReportPdf;
+    const download =
+      format === "json"
+        ? downloadReportJson
+        : format === "csv"
+          ? downloadRoadmapCsv
+          : downloadReportPdf;
 
     setSignatureError("");
     setIsDownloading(true);
@@ -419,7 +426,13 @@ export default function ReportWorkspace({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
 
-      setDownloadStatus(format === "json" ? "JSON export downloaded." : "Report downloaded.");
+      setDownloadStatus(
+        format === "json"
+          ? "JSON export downloaded."
+          : format === "csv"
+            ? "Roadmap CSV downloaded."
+            : "Report downloaded.",
+      );
     } catch (err) {
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
       setDownloadError(describeReportError(err));
@@ -751,6 +764,12 @@ export default function ReportWorkspace({
           />
 
           <GapList gapList={preview.gap_list} />
+
+          <RemediationRoadmap
+            roadmap={preview.roadmap}
+            onDownloadCsv={() => handleDownload("csv")}
+            isDownloading={isDownloading}
+          />
 
           <div className="report-section">
             <h3>Reviewed results</h3>

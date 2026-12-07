@@ -12,6 +12,7 @@ from app.schemas.report import (
     LinkedEvidenceFile,
     ReportView,
 )
+from app.schemas.roadmap import RemediationRoadmap
 
 
 class GapRisk(BaseModel):
@@ -104,3 +105,5 @@ class ReportPreview(ReportView):
     """
 
     gap_list: GapList
+    # AGRC-274: the gap list's actions as a roadmap, in the same order as the CSV export.
+    roadmap: RemediationRoadmap
