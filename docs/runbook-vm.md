@@ -64,6 +64,29 @@ Settings you are most likely to change:
 
 After changing a systemd unit file: `sudo systemctl daemon-reload` and then restart that service.
 
+### Database and authentication security (checked 2026-12-06, AGRC-241)
+
+| Area | Setting on the Beta | Check on the database VM |
+|---|---|---|
+| Where PostgreSQL listens | Only `localhost` and the database VM's private IPv6 address | `sudo ss -ltnp \| grep 5432` |
+| Who can connect from the network | One `pg_hba.conf` rule: `hostssl agentic_grc agentic_grc <app VM IPv6>/128 scram-sha-256`. Every other remote connection is refused; local admin access uses `peer` | `sudo -u postgres psql -XAt -c "select type, database, user_name, address, auth_method from pg_hba_file_rules"` |
+| Encryption in transit | `ssl = on`, minimum TLS 1.2; the API's connections negotiate TLS 1.3 | `sudo -u postgres psql -d agentic_grc -XAt -c "select a.usename, s.version from pg_stat_ssl s join pg_stat_activity a using (pid) where a.usename = 'agentic_grc'"` |
+| Passwords | `password_encryption = scram-sha-256` | `sudo -u postgres psql -XAt -c "show password_encryption"` |
+| App role | `agentic_grc` can log in but is not a superuser and cannot create roles or databases or bypass RLS | `sudo -u postgres psql -XAt -c "select rolsuper, rolcreaterole, rolcreatedb, rolbypassrls from pg_roles where rolname = 'agentic_grc'"` (all `f`) |
+| Credentials | `DB_PASSWORD` and the Supabase keys live only in `/etc/agentic-grc/backend.env` (`root:agrc 640`), never in the repository | See above |
+| Sign-in | Supabase Auth, reached through the nginx `/supabase/` proxy over IPv4 with certificate verification | Section 7, "Signing in…" row |
+
+Known limitations, accepted for the Beta:
+
+- **RLS is enabled on the app tables but has no policies.** Organization isolation is enforced by
+  the API, and `backend/tests/test_authorization_matrix.py` checks it on every organization-scoped
+  route (AGRC-239). Because `agentic_grc` owns most tables, RLS without policies does not restrict
+  the app role; it only blocks other non-owner roles.
+- **The host firewall (`ufw`) is inactive on both VMs.** PostgreSQL only listens on private
+  addresses and `pg_hba.conf` accepts only the app VM, and the VMs are reachable only through the
+  university jump host. Turning `ufw` on is a hardening step for a production deployment (Aligo
+  infrastructure).
+
 ## 3. Start, stop and status
 
 Start order matters: database first, then the model, then the API, then nginx. systemd already
