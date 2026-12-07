@@ -8,6 +8,7 @@ import yaml
 
 from app.services import knowledge_bases
 from app.services.assessment_scope import KB_SCOPES
+from app.services.kb_coverage import ALIGO_BLOCKS  # Aligo's 36 modules by block (handover)
 from app.services.knowledge_bases import (
     KB_FILES,
     InvalidKnowledgeBase,
@@ -16,19 +17,6 @@ from app.services.knowledge_bases import (
     load_knowledge_base,
 )
 
-# Aligo's topical modules by audience block (handover, 02_assessment_process/assessment_process.md).
-ALIGO_BLOCKS = {
-    "A": ["Access", "Active Directory", "Passwords and Secrets", "Remote Access",
-          "Endpoints and Mobile Devices", "Email and Messages", "Domain and DNS"],
-    "B": ["Cloud Security", "Hosted Server", "Hosted Network", "On-Premises Server", "On-Premises Network",
-          "Website and Web Application", "Change and Configuration Management"],
-    "C": ["Logging and Monitoring", "Incident Response", "Threat Intelligence", "Vulnerability Management",
-          "Data Protection", "Privacy"],
-    "D": ["Information Security Management", "Risk Management", "Compliance and Auditing", "Business Continuity",
-          "Operations and Maintenance", "Third-Party Management", "Card Payments"],
-    "E": ["Human Resources", "Awareness", "Asset Management", "Physical Infrastructure", "Environmental Control"],
-    "F": ["Software Development", "System Development", "AI Governance and Development", "Generative AI"],
-}
 
 CSF_0_3 = load_knowledge_base("csf-0.3")
 DEMO = load_knowledge_base("demo-0.2")
