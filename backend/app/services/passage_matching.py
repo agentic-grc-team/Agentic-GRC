@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AssessmentControl, EvidenceControlLink, EvidenceFile
 
-MATCHER_VERSION = "lexical-0.3"
+MATCHER_VERSION = "lexical-0.4"
 
 # A match needs at least one core term. With only one core term the confidence is
 # MIN_MATCH_CONFIDENCE; each further core or supporting term raises it.
@@ -829,6 +829,9 @@ CONTROL_TERMS = {
             "alerta del firewall",
             "registro del firewall",
             "log del firewall",
+            # "registros de los firewalls": the plural article is a different word from "del".
+            "registro de los firewall",
+            "log de los firewall",
             "centro de operaciones de seguridad",
             "monitoreo 24 7",
             "monitoring 24 7",
@@ -846,6 +849,8 @@ CONTROL_TERMS = {
             "alerta",
             "sospechoso",
             "perimetral",
+            # Supporting only: "SOC 2" is also an audit report, which says nothing about monitoring.
+            "soc",
         ),
     ),
     "DE.CM-03": ControlTerms(
@@ -1168,6 +1173,13 @@ CONTROL_TERMS = {
             "escalar a",
             "se escala a",
             "escalado a",
+            # Spanish contracts "a el" to "al": "se escala al CISO", "escalar al oficial de seguridad".
+            # A plural verb ("se escalan") is not a plural noun, so it needs its own terms.
+            "escalar al",
+            "se escala al",
+            "escalado al",
+            "se escalan a",
+            "se escalan al",
             "notificar a la alta direccion",
             "notificar a la gerencia",
             "informar a la gerencia",

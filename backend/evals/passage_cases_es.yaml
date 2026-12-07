@@ -197,6 +197,13 @@ cases:
   - id: network-trafico-sospechoso
     text: "Se monitorea la red perimetral y el tráfico sospechoso se bloquea en el firewall."
     expected: [DE.CM-01]
+  # "SOC" is only a supporting term ("SOC 2" is an audit report); here the firewall logs are the core.
+  - id: network-soc-registros-de-los-firewalls
+    text: "El SOC monitorea los registros de los firewalls 24/7."
+    expected: [DE.CM-01]
+  - id: network-logs-de-los-firewalls
+    text: "El equipo de seguridad revisa los logs de los firewalls cada mañana."
+    expected: [DE.CM-01]
 
   # --- DE.CM-03: personnel activity and sign-ins ----------------------------------------------
   - id: activity-registro-de-auditoria
@@ -255,6 +262,16 @@ cases:
     expected: [RS.MA-04]
   - id: incident-escalar-a-la-gerencia
     text: "Un incidente de seguridad grave se escala a la alta dirección en un máximo de dos horas."
+    expected: [RS.MA-04]
+  # "a" + "el" contracts to "al", and a plural verb is not a plural noun (#121 review).
+  - id: incident-se-escala-al-ciso
+    text: "Todo incidente de seguridad de la información se escala al CISO en menos de 4 horas."
+    expected: [RS.MA-04]
+  - id: incident-se-escalan-al-oficial
+    text: "Los incidentes de seguridad de la información se escalan al oficial de seguridad de la información."
+    expected: [RS.MA-04]
+  - id: incident-escalar-al-gerente
+    text: "Si el incidente de seguridad es grave, el analista debe escalar al gerente de TI."
     expected: [RS.MA-04]
 
   # --- RS.MA-05: criteria to start recovery ---------------------------------------------------
@@ -356,4 +373,16 @@ cases:
     expected: []
   - id: none-politica-sst-aprobada
     text: "La política de seguridad y salud en el trabajo fue aprobada por la gerencia y se publicó en la cartelera."
+    expected: []
+  - id: none-informe-soc-2-del-proveedor
+    text: "El informe SOC 2 del proveedor de nube se revisa cada año."
+    expected: []
+  - id: none-tarifa-se-escala-al-indice
+    text: "La tarifa del contrato se escala al índice de precios al consumidor cada año."
+    expected: []
+  - id: none-queja-se-escala-al-supervisor
+    text: "Si la queja no se resuelve, el asesor la escala al supervisor de turno."
+    expected: []
+  - id: none-reclamos-se-escalan-al-jefe
+    text: "Los reclamos de los clientes se escalan al jefe de servicio en 24 horas."
     expected: []
