@@ -6,7 +6,7 @@
 | Implementation | `backend/app/services/passage_matching.py`, `GET .../assessments/{assessment_id}/passage-matches` |
 | Owner | Mihailo |
 | Used by | HU-13 answer proposals (AGRC-129, Natalia), the consultant's passage view (Miloš), HU-12 tests (AGRC-128, Abedin) |
-| Status | Matcher `lexical-0.3` (terms for the 22 csf-0.3 controls); acceptance criteria below are proposed by the PO |
+| Status | Matcher `lexical-0.4` (terms for the 22 csf-0.3 controls); acceptance criteria below are proposed by the PO |
 
 ## What it does
 
@@ -24,7 +24,7 @@ A match only says that a passage is about a control. It never says the control i
 - never change a control result, and never count as `evidence_refs`;
 - are the input of HU-13, where the representative confirms an answer before it is used.
 
-## How passages are matched (`lexical-0.3`)
+## How passages are matched (`lexical-0.4`)
 
 - **Passages.** A passage ends at a blank line, a heading, a page break or about 700 characters. Wrapped PDF lines of one paragraph stay together. A heading (numbered like `3.2 Access Review`, in capitals, or a short line ending with a colon) becomes the `section` of the passages under it. A short line in Title Case is not taken as a heading, because it may be a sentence without a final period and would then never appear in an excerpt.
 - **Terms.** Each control has core terms and supporting terms, in English and Spanish (clients upload Spanish policies). Text and terms are compared in lower case without accents, as whole words, allowing hyphens and a plural on every word: `Autenticación multifactor` matches `autenticacion multifactor`, `multi-factor` matches `multi factor`, and `deshabilitar la cuenta` matches `deshabilitar las cuentas` (Spanish pluralises the whole phrase, not only its last word).
@@ -46,7 +46,7 @@ A match only says that a passage is about a control. It never says the control i
 | `excerpt` | Literal passage text, whitespace collapsed, at most 300 characters around the first core term |
 | `matched_terms` | Core terms first, then supporting terms: the explanation of the match |
 | `confidence` | 0–1, see above |
-| `matcher_version` | `lexical-0.3` |
+| `matcher_version` | `lexical-0.4` |
 | `verification` | Always `not_verified`: a match is a suggestion, never verified evidence. Same marker as linked files in the report ("Not yet verified by Aligo") |
 | `linked` | The file is already linked to this control. Linking does not verify it either |
 
@@ -110,6 +110,10 @@ Words that are traps in policy text are supporting terms or are only used in a l
 The review of #121 found the same practice outside IT and security: 15 passages from ordinary Colombian HR, finance, customer-service, facilities and health-and-safety policies ("la política de vacaciones fue aprobada por la gerencia", "el inventario de activos fijos", "escalar a la gerencia comercial", "el triaje de pacientes", "el plan de recuperación de cartera") matched, 9 of them above the 0.65 proposal threshold. Context words fix this for ID.AM-01, ID.AM-02, PR.DS-11, DE.CM-03, GV.PO-01, GV.PO-02, RS.MA-02 to RS.MA-05, RC.RP-02 and RC.RP-05 without losing their IT and security passages. The context lists avoid words with a second meaning: "seguridad" alone and "política de seguridad" are also occupational safety ("seguridad y salud en el trabajo"), so the security context is "seguridad de la información", "ciberseguridad", "incidente de seguridad" and similar. A second check found three more: "security" alone is also a security guard, so the English security context uses "information security", "security incident", "security team" and similar; "backup" alone is also a person ("each manager names a backup who approves the requests in the HR system"), so PR.DS-11 uses phrases that say what is copied ("backups", "backup of", "backed up", "daily backup"). The same check found two misses, now matched: "configuration management database" written out (ID.AM-01 and ID.AM-02), and the round-the-clock services that matched DE.CM-01 and DE.CM-09 but not DE.CM-03 ("MDR", "managed detection", "centro de operaciones de seguridad", "monitoreo 24/7").
 
 Three checks keep the terms honest: every new control has an English passage that matches exactly it, and 27 English traps match nothing (`tests/test_passage_matching.py`); the Spanish set in `evals/passage_cases_es.yaml` now has 37 passages about the new controls and 25 more traps, 16 of them from the review above, and each passage must match exactly its expected controls among all 22 controls of csf-0.3; and every question that maps to a new control has an evidence example in the knowledge base that matches one of its controls when it sits under the question's module as a heading, so the terms recognise the evidence the questions ask for.
+## Spanish contractions and SOC (`lexical-0.4`)
+
+A third check of #121 found two real security passages without a match. "Todo incidente de seguridad de la información se escala al CISO" missed RS.MA-04, because Spanish contracts "a el" to "al" and the term was `se escala a`. "El SOC monitorea los registros de los firewalls 24/7" missed DE.CM-01, because neither the acronym nor the plural "de los firewalls" was a term. `lexical-0.4` adds the contracted and plural-verb phrasings for RS.MA-04 (`escalar al`, `se escala al`, `escalado al`, `se escalan a`, `se escalan al`) and `registro de los firewall` / `log de los firewall` for DE.CM-01. Each word of a term may already be plural, so these also cover "registros de los firewalls" and "logs de los firewalls". "SOC" is only a supporting term: "SOC 2" is also an audit report, which says nothing about monitoring, so the acronym alone never makes a match. The RS.MA-04 context words still apply, so "la tarifa se escala al índice de precios" or a customer complaint escalated to a supervisor match nothing.
+
 ## Not in this version
 
 - Text inside DOCX tables is not extracted, so passages in tables are not matched yet.
