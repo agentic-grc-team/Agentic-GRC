@@ -57,7 +57,7 @@ Settings you are most likely to change:
 
 | Need | Variable | Note |
 |---|---|---|
-| Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | Keep it under the 120 s nginx/proxy timeout, counting two calls per turn |
+| Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | 60 s on the Beta since 2026-12-06 (AGRC-262): on the Tesla M10 the csf-0.3 calls take 24–35 s each, and 40 s still timed out now and then. Keep two calls per turn near the 120 s nginx/proxy timeout. If fallbacks come back, first check that Ollama is on the GPU (section 7) |
 | Model unloads between interviews | `AGRC_LLM_KEEP_ALIVE` | Also `OLLAMA_KEEP_ALIVE` in `ollama.service` |
 | Connect the Microsoft 365 test tenant, or a client secret expired | `MS365_*` | Follow [`m365-tenant-setup.md`](m365-tenant-setup.md); the API refuses to start if a value is missing |
 | Database password rotated | `DB_PASSWORD` | Change it in PostgreSQL first (`sudo -u postgres psql -c '\password agentic_grc'`, which prompts and keeps it out of shell history), then here |
@@ -143,11 +143,13 @@ interview turn after a reboot is slower.
 | Public URL does not answer | nginx down, or the university proxy cannot reach the app VM | `systemctl status nginx`; `curl http://127.0.0.1/` on the VM. If it works locally, report it to the proxy admins |
 | `502 Bad Gateway` | API not running | `journalctl -u agentic-grc-api -n 100`, fix the cause, restart the API |
 | `504 Gateway Timeout` on an interview turn | Model slower than the 120 s proxy timeout | `curl .../api/ps` to check the model is loaded; run `warm-up-model`; check `journalctl -u ollama` |
-| Turns answer but follow-ups look generic | LLM timeout: the agent used the keyword fallback | Check `/api/ps` and the Ollama log; adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
+| Turns answer but follow-ups look generic | The agent used the keyword fallback | The interpretation trace says why: `output.fallback.reason` is `timeout` (with `latency_ms` near `AGRC_LLM_TIMEOUT_S`), `unavailable` or `invalid_output`, and a successful call keeps `output.model_timings` (prompt and output tokens and milliseconds). For a timeout, check `/api/ps` and the Ollama log and adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
+| Many turns fall back to keywords; Ollama calls end with `500` at the timeout (`journalctl -u ollama \| grep '/api/chat'`); about 3–4 tokens/s | Ollama is running on the CPU. Usually an unattended upgrade replaced the NVIDIA driver while the old kernel module stayed loaded: `nvidia-smi` prints `Failed to initialize NVML: Driver/library version mismatch`, and `journalctl -u ollama -b \| grep "inference compute"` shows `library=cpu` and `total_vram="0 B"` (AGRC-262, 2026-12-04) | Reboot the app VM so the new driver loads, then check `nvidia-smi` lists the Tesla M10 and the Ollama log shows `library=Vulkan` and `offloaded 33/33 layers to GPU`. Keep the NVIDIA packages out of unattended upgrades (step 2 of the app VM in [`deployment-vm.md`](deployment-vm.md)), and update them by hand only when a reboot is planned |
+| nginx is `failed` after an unattended upgrade; `journalctl -u nginx` shows `host not found in upstream "<ref>.supabase.co"` | The installed Supabase location still has a static `proxy_pass` by name, so nginx needs DNS to start, and DNS failed at that moment (2026-12-04) | `sudo systemctl start nginx` once DNS answers. To stop it happening again, install the current `location /supabase/` (resolver and variable, AGRC-241); with it nginx starts without DNS |
 | API restarts in a loop | Bad value in `backend.env`, or the database is unreachable | Read the first error in `journalctl -u agentic-grc-api -b`; check the database port (section 4) |
 | Database errors in the API log | PostgreSQL down, `pg_hba.conf` or SSL rejecting the app VM | `systemctl status postgresql` and the PostgreSQL log on the database VM |
 | Login works in Supabase but the app refuses the user | User missing from `auth.users` on the database VM | Insert the user as in step 5 of the database setup in [`deployment-vm.md`](deployment-vm.md) |
-| Sign-in stays on "Signing in…", nginx `error.log` shows `upstream timed out … while connecting to upstream` with an `upstream` address starting with `64:ff9b::` | nginx resolved Supabase once, at start, to a NAT64 address that no longer works | `sudo systemctl restart nginx` so it resolves the name again. `curl -sS -o /dev/null -w '%{http_code}\n' https://<ref>.supabase.co/auth/v1/health` from the VM should answer `401` (no key) quickly |
+| Sign-in stays on "Signing in…" for about a minute, sometimes; nginx `error.log` shows `upstream timed out … while connecting to upstream` with an `upstream` address starting with `64:ff9b::` | The installed nginx site predates AGRC-241: it proxies to Supabase by name resolved at start, including NAT64 addresses that never connect from the VM, so some requests wait for the 60 s connect timeout. Restarting nginx does not help | Install the current [`nginx/agentic-grc.conf`](../deploy/vm/nginx/agentic-grc.conf) (IPv4-only `resolver`) as in [`deployment-vm.md`](deployment-vm.md). Check: `curl -6 -m 10 https://<ref>.supabase.co/auth/v1/health` times out while `curl -4` answers `401` quickly; after the fix, `for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' http://127.0.0.1/supabase/auth/v1/health; done` stays under 1 s |
 | Sign-in fails and `access.log` shows `POST /supabase/auth/v1/token…` with `401` | Frontend built with a wrong publishable key (a wrong password answers `400`) | Rebuild the frontend as in step 7 of [`deployment-vm.md`](deployment-vm.md), taking the key from `backend.env` |
 | Blank page or missing assets | Frontend built without `VITE_BASE_PATH=/agentic-grc/` | Rebuild (step 7) and run the `grep` check from the guide |
 | "Collect Microsoft 365 configuration" shows an error | Collection off, secret expired, a permission missing, or no outbound HTTPS | Look up the message in section 7 of [`m365-tenant-setup.md`](m365-tenant-setup.md) |
@@ -182,7 +184,8 @@ restore can be undone.
 sudo systemctl stop agentic-grc-api
 
 # database VM
-sudo -u postgres /usr/local/bin/agentic-grc-backup            # safety dump of the current state
+# run from a directory postgres can read: from your home, find fails at the end ("Failed to restore initial working directory")
+cd /tmp && sudo -u postgres /usr/local/bin/agentic-grc-backup; cd -   # safety dump of the current state
 sudo -u postgres ls -lt /var/backups/agentic-grc | head      # choose the dump to restore
 sudo -u postgres pg_restore --clean --if-exists -d agentic_grc /var/backups/agentic-grc/agentic_grc-<timestamp>.dump
 

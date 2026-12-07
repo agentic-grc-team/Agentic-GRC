@@ -136,7 +136,11 @@ def get_report_pdf_endpoint(
         if compare_with is not None
         else None
     )
-    pdf_bytes = render_report_pdf(view, comparison=comparison)
+    pdf_bytes = render_report_pdf(
+        view,
+        comparison=comparison,
+        gap_list=build_gap_list(data, generated_at, view=view),
+    )
 
     headers = {
         "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'
@@ -170,7 +174,11 @@ def get_report_json_endpoint(
         if compare_with is not None
         else None
     )
-    export = ReportExport(report=view, comparison=comparison)
+    export = ReportExport(
+        report=view,
+        comparison=comparison,
+        gap_list=build_gap_list(data, generated_at, view=view).model_dump(mode="json"),
+    )
 
     headers = {
         "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.json"'
@@ -247,7 +255,9 @@ def get_report_signature_state_endpoint(
     latest = latest_signed_report(db, organization_id, assessment_id)
     active = latest_active_signed_report(db, organization_id, assessment_id)
     view = build_report_view(data, datetime.now(timezone.utc))
-    _, _, current_digest = canonical_snapshot(view)
+    _, _, current_digest = canonical_snapshot(
+        view, build_gap_list(data, view.generated_at, view=view)
+    )
     try:
         signing_available = (
             load_signing_key(settings.report_signing_private_key) is not None
@@ -294,7 +304,13 @@ def finalize_report_endpoint(
         )
     view = build_report_view(data, datetime.now(timezone.utc))
     try:
-        signed = finalize_signed_report(db, view, user, settings)
+        signed = finalize_signed_report(
+            db,
+            view,
+            user,
+            settings,
+            gap_list=build_gap_list(data, view.generated_at, view=view),
+        )
         db.commit()
         db.refresh(signed)
     except LookupError as exc:

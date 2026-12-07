@@ -74,22 +74,18 @@ def _uuid(value: str) -> UUID:
 
 
 def warm_up_model() -> int:
-    from app.agent.llm import OllamaLLM
+    from app.agent.providers import configured_model_name, llm_from_settings
     from app.core.config import get_settings
 
     settings = get_settings()
-    llm = OllamaLLM(
-        model_name=settings.agrc_llm_model,
-        host=settings.agrc_ollama_host,
-        timeout_s=settings.agrc_llm_timeout_s,
-        retries=settings.agrc_llm_retries,
-        keep_alive=settings.agrc_llm_keep_alive,
-        num_predict=settings.agrc_llm_num_predict,
-        api_key=settings.ollama_api_key,
-    )
+    model = configured_model_name(settings)
+    if settings.agrc_llm_provider == "gemini":
+        print(f"Provider gemini ({model}): hosted by Google, nothing to load.")
+        return 0
+    llm = llm_from_settings(settings)
     load_time = llm.warm_up()
     if load_time is not None:
-        print(f"Model {settings.agrc_llm_model} loaded in {load_time} ms (keep-alive {settings.agrc_llm_keep_alive}).")
+        print(f"Model {model} loaded in {load_time} ms (keep-alive {settings.agrc_llm_keep_alive}).")
         return 0
     print(f"Could not reach the model at {settings.agrc_ollama_host}. Is Ollama running?")
     return 1

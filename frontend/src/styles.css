@@ -431,25 +431,6 @@ a:focus-visible {
   margin: 16px 35px 0;
 }
 
-.login-panel {
-  display: flex;
-  width: min(520px, calc(100% - 48px));
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  padding: 44px 0 65px;
-  text-align: center;
-}
-.login-art {
-  position: relative;
-  display: grid;
-  width: 112px;
-  height: 112px;
-  place-items: center;
-  margin-bottom: 31px;
-}
 .login-core {
   z-index: 1;
   display: grid;
@@ -463,46 +444,6 @@ a:focus-visible {
   color: var(--mint);
   font: 700 13px var(--display);
   letter-spacing: 0.1em;
-}
-.orbit {
-  position: absolute;
-  inset: 6px;
-  border: 1px solid #29392f;
-  border-radius: 50%;
-  transform: rotate(-26deg) scaleY(0.6);
-}
-.orbit-two {
-  inset: 0;
-  border-color: #25332b;
-  transform: rotate(39deg) scaleY(0.68);
-}
-.orbit-dot {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--mint-strong);
-  box-shadow: 0 0 12px #6de0a2;
-}
-.dot-one {
-  top: 15px;
-  right: 25px;
-}
-.dot-two {
-  bottom: 17px;
-  left: 25px;
-  width: 4px;
-  height: 4px;
-  opacity: 0.68;
-}
-.login-panel h1 {
-  margin: 12px 0 0;
-  color: #f0f2f1;
-  font: 600 clamp(30px, 4vw, 42px)/1.15 var(--display);
-  letter-spacing: -0.045em;
-}
-.login-panel h1 span {
-  color: var(--mint);
 }
 .login-description {
   max-width: 395px;
@@ -568,13 +509,15 @@ a:focus-visible {
   color: #e3d1ad;
   font: 10px var(--mono);
 }
-.login-api-state {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 20px;
-  color: #687381;
-  font-size: 10px;
+.hosted-model-notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #51493a;
+  border-radius: 8px;
+  background: #211d17;
+  color: #e9d9b9;
+  font-size: 11px;
+  line-height: 1.6;
 }
 .inline-error {
   margin: 0 0 14px;
@@ -1305,8 +1248,19 @@ a:focus-visible {
 .login-password-control input::-ms-reveal {
   display: none;
 }
+/* Browser autofill paints its own light background; keep the dark field so the text and
+   the password toggle stay readable. */
+.login-form input:-webkit-autofill,
+.login-form input:-webkit-autofill:hover,
+.login-form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  box-shadow: 0 0 0 1000px #0e1218 inset;
+  transition: background-color 9999s ease-out 0s;
+}
 .login-password-toggle {
   position: absolute;
+  z-index: 1;
   inset-block: 2px;
   inset-inline-end: 2px;
   display: grid;
@@ -2560,4 +2514,749 @@ body {
 .app-shell.role-representative .read-recovery .secondary-button:hover:not(:disabled) {
   border-color: var(--mint-strong);
   background: #253e2d;
+}
+
+/* Landing page for signed-out visitors: no app rail or top bar, same tokens as the app. */
+.landing {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  overflow-x: clip;
+}
+.landing-header-inner,
+.landing-main,
+.landing-footer {
+  width: min(1180px, calc(100% - 48px));
+  margin: 0 auto;
+}
+/* Sticky, but invisible until the page scrolls: then a dark, slightly blurred bar. */
+.landing-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+.landing-header.is-scrolled {
+  border-bottom-color: var(--line-soft);
+  background: rgba(11, 14, 19, 0.82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.landing-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 0;
+}
+.landing-header .brand-lockup,
+.landing-footer .brand-lockup {
+  padding: 0;
+}
+.landing-header .brand-name,
+.landing-footer .brand-name {
+  display: block;
+}
+.landing-nav {
+  display: flex;
+  gap: 28px;
+}
+.landing-nav a {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+.landing-nav a:hover {
+  color: var(--text);
+}
+.landing a:focus-visible {
+  border-radius: 4px;
+}
+.landing-main {
+  flex: 1;
+}
+
+.landing-hero {
+  display: grid;
+  grid-template-areas:
+    "copy avatar"
+    "signin avatar";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 64px;
+  padding: 40px 0 112px;
+}
+.landing-copy {
+  position: relative;
+  z-index: 1;
+  grid-area: copy;
+}
+/* Every NIST CSF 2.0 subcategory ID, barely visible behind the assistant and fading out
+   before it reaches the copy and the form. Static, decorative, desktop only. */
+.landing-hero {
+  position: relative;
+}
+/* A few NIST CSF 2.0 IDs appear around and behind the assistant, decode, glow while drifting
+   upwards and fade out. Positions come from HeroTexture.jsx; nothing is drawn between them. */
+.landing-hero-texture {
+  position: absolute;
+  top: 0;
+  right: calc((100vw - 100%) / -2);
+  bottom: 0;
+  left: 30%;
+  z-index: 0;
+  overflow: hidden;
+  font: 500 14px/1 var(--mono);
+  letter-spacing: 0.1em;
+  pointer-events: none;
+  user-select: none;
+}
+.landing-hero-texture span {
+  position: absolute;
+  color: rgba(185, 245, 210, 0.9);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+.landing-hero-texture span.is-showing {
+  /* The duration is set from HeroTexture.jsx (LIFE_MS) so both stay in step. */
+  animation: landing-code-life 9s ease-in-out forwards;
+}
+.landing-hero-texture span.is-static {
+  opacity: 0.3;
+}
+/* Slow fade in while the ID decodes, a calm stay while it drifts up a little, slow fade out. */
+@keyframes landing-code-life {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(8px);
+    text-shadow: 0 0 0 rgba(109, 224, 162, 0);
+  }
+  16% {
+    opacity: 0.95;
+    text-shadow: 0 0 18px rgba(109, 224, 162, 0.75);
+  }
+  30% {
+    opacity: 0.7;
+    text-shadow: 0 0 10px rgba(109, 224, 162, 0.35);
+  }
+  78% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-22px);
+    text-shadow: 0 0 0 rgba(109, 224, 162, 0);
+  }
+}
+.landing-eyebrow {
+  color: var(--mint-strong);
+}
+.landing-copy h1 {
+  margin: 18px 0 0;
+  color: #f2f4f5;
+  font: 600 clamp(34px, 4vw, 54px)/1.05 var(--display);
+  letter-spacing: -0.04em;
+}
+.landing-copy h1 span {
+  display: block;
+  color: var(--mint);
+}
+.landing-lead {
+  max-width: 470px;
+  margin: 20px 0 32px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.landing-signin {
+  position: relative;
+  z-index: 1;
+  grid-area: signin;
+  max-width: 420px;
+  scroll-margin-top: 24px;
+}
+.login-panel {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  padding: 26px 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  text-align: left;
+}
+.login-panel h2 {
+  margin: 0;
+  color: var(--text);
+  font: 600 17px/1.3 var(--display);
+}
+.login-panel .login-description {
+  margin: 6px 0 20px;
+}
+.login-panel .login-form,
+.login-panel .login-divider,
+.login-panel .google-sign-in-button {
+  width: 100%;
+}
+.login-service-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid #51493a;
+  border-radius: 10px;
+  background: #211d17;
+}
+.login-service-notice p {
+  margin: 0;
+  color: #e9d9b9;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.login-service-notice .secondary-button {
+  flex: none;
+  min-height: 32px;
+  border-color: #6a5e45;
+  background: transparent;
+  color: #f1e2c2;
+}
+
+/* The AGRC assistant next to the sign-in form: no frame, only the character. */
+.landing-avatar {
+  position: relative;
+  z-index: 1;
+  grid-area: avatar;
+  align-self: center;
+  justify-self: start;
+  width: min(440px, 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+  animation: landing-rise 0.8s ease-out 0.12s both;
+}
+/* Only the assistant's own outline reacts to the mouse, not the empty box around it. */
+.landing-avatar {
+  pointer-events: none;
+}
+.landing-avatar-hit {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+.landing-avatar-figure {
+  position: relative;
+  aspect-ratio: 760 / 1013;
+  transform-origin: 50% 100%;
+  animation: landing-avatar-breathe 6s ease-in-out infinite;
+}
+.landing-avatar-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.landing-avatar-body {
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.landing-avatar-head {
+  position: absolute;
+  inset: 0;
+  transform-origin: 55% 53%;
+  transition: transform 900ms cubic-bezier(0.34, 1.35, 0.5, 1);
+}
+.landing-avatar.is-smile .landing-avatar-head {
+  transform: rotate(-2.5deg);
+}
+.landing-avatar.is-greeting .landing-avatar-head {
+  transform: rotate(-4deg) translateY(-0.6%);
+}
+.landing-avatar.is-privacy .landing-avatar-head {
+  transform: rotate(3deg) translateY(0.4%);
+}
+.landing-avatar-eyes-closed {
+  opacity: 0;
+  transition: opacity 90ms ease;
+}
+.landing-avatar.is-privacy .landing-avatar-eyes-closed {
+  transition-duration: 220ms;
+}
+.landing-avatar-smile {
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+.landing-avatar-eyes-closed.is-visible,
+.landing-avatar-smile.is-visible {
+  opacity: 1;
+}
+.landing-avatar-shield-glow {
+  position: absolute;
+  top: 44%;
+  left: 4%;
+  width: 36%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(109, 224, 162, 0.32), transparent);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: landing-avatar-shield 4.8s ease-in-out infinite;
+}
+.landing-avatar.is-smile .landing-avatar-shield-glow {
+  animation-duration: 2.4s;
+}
+@keyframes landing-avatar-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.004);
+  }
+}
+@keyframes landing-avatar-shield {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.landing-section-header {
+  max-width: 760px;
+}
+.landing-section-header h2,
+.landing-closing h2 {
+  margin: 14px 0 0;
+  color: var(--text);
+  font: 600 clamp(26px, 3vw, 38px)/1.15 var(--display);
+  letter-spacing: -0.03em;
+}
+.landing-section-header > p:not(.eyebrow) {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.landing-how:focus,
+.landing-roles:focus {
+  outline: none;
+}
+.landing-how,
+.landing-roles {
+  padding: 96px 0;
+  border-top: 1px solid var(--line-soft);
+  scroll-margin-top: 16px;
+}
+.landing-features {
+  display: grid;
+  gap: 120px;
+  margin: 72px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.landing-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  align-items: center;
+  gap: 64px;
+}
+.landing-feature:nth-child(even) {
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+}
+.landing-feature:nth-child(even) .landing-feature-copy {
+  order: 2;
+}
+.landing-feature-index {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  color: var(--mint-strong);
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.landing-feature-index span {
+  color: var(--quiet);
+}
+.landing-feature h3 {
+  margin: 18px 0 0;
+  color: var(--text);
+  font: 600 clamp(22px, 2.2vw, 28px)/1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+.landing-feature-copy > p:not(.landing-feature-index) {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.landing-feature-copy ul {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--line-soft);
+  list-style: none;
+}
+.landing-feature-copy li {
+  position: relative;
+  padding-left: 20px;
+  color: #c3cad2;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.landing-feature-copy li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 8px;
+  height: 1px;
+  background: var(--mint-strong);
+  content: "";
+}
+.landing-shot {
+  margin: 0;
+}
+.landing-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+.landing-shot figcaption {
+  margin-top: 12px;
+  color: var(--quiet);
+  font: 10px var(--mono);
+  letter-spacing: 0.08em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.landing-role-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 56px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* Each card uses the colours the workspace takes on for that role after sign-in. */
+.landing-role {
+  --role-accent: var(--mint-strong);
+  --role-light: var(--mint);
+  --role-panel: var(--panel);
+  --role-line: var(--line);
+  padding: 28px 26px 26px;
+  border: 1px solid var(--role-line);
+  border-radius: 16px;
+  background: var(--role-panel);
+  box-shadow: inset 0 2px 0 var(--role-accent);
+}
+.landing-role.is-administrator {
+  --role-accent: #bba3ff;
+  --role-light: #ddd1ff;
+  --role-panel: #1b1828;
+  --role-line: #44385e;
+}
+.landing-role.is-representative {
+  --role-accent: #65f59b;
+  --role-light: #9effbd;
+  --role-panel: #15231b;
+  --role-line: #365a43;
+}
+.landing-role h3 {
+  margin: 0;
+  color: var(--role-light);
+  font: 600 18px/1.3 var(--display);
+}
+.landing-role > p {
+  min-height: 3.2em;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.landing-role-sections {
+  display: grid;
+  gap: 4px;
+  margin: 22px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--role-line);
+  list-style: none;
+}
+.landing-role-sections li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  color: #c9d0d6;
+  font-size: 12px;
+}
+.landing-role-icon {
+  display: inline-grid;
+  width: 16px;
+  place-items: center;
+  color: var(--role-accent);
+}
+.landing-role-sections li.is-excluded {
+  color: var(--quiet);
+  opacity: 0.45;
+}
+.landing-role-sections li.is-excluded .landing-role-icon {
+  color: inherit;
+}
+
+.landing-closing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 72px;
+  padding: 40px 44px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+.landing-closing h2 {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 28px);
+}
+.landing-closing p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.landing-closing .primary-button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 12px;
+  text-decoration: none;
+}
+.landing-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 24px 48px;
+  margin-top: 24px;
+  padding: 36px 0 28px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--quiet);
+  font-size: 11px;
+}
+.landing-footer-brand {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.landing-footer-brand p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.landing-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  padding-top: 6px;
+}
+.landing-footer-nav a {
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+.landing-footer-nav a:hover,
+.landing-footer-nav a:focus-visible {
+  color: var(--mint);
+}
+.landing-footer-meta {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-soft);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.loading-screen-standalone {
+  min-height: 100vh;
+}
+
+.landing-copy,
+.landing-signin {
+  animation: landing-rise 0.7s ease-out both;
+}
+.landing.has-reveal [data-reveal] {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s ease;
+}
+.landing.has-reveal [data-reveal].is-revealed {
+  opacity: 1;
+  transform: none;
+}
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .landing-hero {
+    gap: 40px;
+  }
+  .landing-feature {
+    gap: 48px;
+  }
+}
+@media (max-width: 900px) {
+  /* Stacked layout: the IDs use the whole width around the assistant, a little smaller, and the
+     sign-in card sits above the assistant so its lower half tucks behind the card. */
+  .landing-hero-texture {
+    right: 0;
+    left: 0;
+    font-size: 12px;
+  }
+  .landing-signin {
+    z-index: 2;
+  }
+  .landing-hero {
+    grid-template-areas:
+      "copy"
+      "avatar"
+      "signin";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    padding-bottom: 80px;
+  }
+  .landing-lead,
+  .landing-signin {
+    max-width: 560px;
+  }
+  /* Stacked: the assistant peeks over the top edge of the sign-in card, looking at the form. */
+  .landing-avatar {
+    --avatar-width: clamp(170px, 34vw, 250px);
+    width: var(--avatar-width);
+    margin: calc(var(--avatar-width) * 1013 / 760 * -0.14) 4%
+      calc(var(--avatar-width) * 1013 / 760 * -0.4) 0;
+    justify-self: end;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .landing-signin {
+    width: 100%;
+  }
+  .landing-features {
+    gap: 80px;
+    margin-top: 48px;
+  }
+  .landing-feature,
+  .landing-feature:nth-child(even) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .landing-feature:nth-child(even) .landing-feature-copy {
+    order: 0;
+  }
+  .landing-feature-copy {
+    max-width: 600px;
+  }
+  .landing-role-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-role > p {
+    min-height: 0;
+  }
+  .landing-role-sections {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  /* Phones: the whole assistant, centred and a little larger, stands above the card; its lower
+     edge fades out instead of tucking behind the card. */
+  .landing-avatar {
+    --avatar-width: clamp(210px, 62vw, 270px);
+    justify-self: center;
+    margin-inline: 0;
+    margin-bottom: 8px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+  }
+  .landing-header-inner,
+  .landing-main,
+  .landing-footer {
+    width: calc(100% - 32px);
+  }
+  .landing-footer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .landing-nav {
+    gap: 18px;
+  }
+  .landing-hero {
+    padding-top: 16px;
+  }
+  .login-panel {
+    padding: 22px 18px 20px;
+  }
+  .login-service-notice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .landing-how,
+  .landing-roles {
+    padding: 72px 0;
+  }
+  .landing-closing {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 28px 22px;
+  }
+}
+@media (max-width: 360px) {
+  .landing-nav {
+    gap: 12px;
+  }
+  .landing-nav a {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-copy,
+  .landing-signin,
+  .landing-avatar,
+  .landing-avatar-figure,
+  .landing-avatar-shield-glow {
+    animation: none;
+  }
+  .landing-avatar:is(.is-idle, .is-smile, .is-greeting, .is-privacy) .landing-avatar-head {
+    transform: none;
+    transition: none;
+  }
 }

@@ -755,6 +755,7 @@ def _build_interview_read(
         ],
         progress=_interview_progress(db, assessment, controls),
         resumed=resumed,
+        hosted_model=get_settings().hosted_model_in_use,
     )
 
 

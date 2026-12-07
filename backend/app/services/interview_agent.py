@@ -43,6 +43,8 @@ from app.services.langgraph_checkpointer import (
 from app.services.evidence_links import document_reference, resolve_requested_evidence_control
 
 _TURN_REF = re.compile(r"^turn:(\d+)$")
+# A turn of an earlier session of the same assessment, cited by an answer it combines with (AGRC-260).
+_PERSISTED_TURN_REF = re.compile(r"^interview_turn:([0-9a-f-]{36})$")
 
 
 @dataclass(frozen=True)
@@ -173,6 +175,8 @@ def _run_interview_graph(
                         in_scope_control_codes=context.control_codes,
                         kb_version=context.knowledge_base.kb_version,
                         skipped_question_codes=skipped,
+                        # AGRC-260: and it combines with those answers instead of overwriting them.
+                        earlier_answers=_earlier_answers(db, context, graph, skipped),
                     ),
                     config,
                 )
@@ -387,6 +391,92 @@ def _remaining_question_codes(db: Session, context: _AgentContext) -> tuple[list
     return remaining, [code for code in context.question_codes if code in answered]
 
 
+def _earlier_answers(db: Session, context: _AgentContext, graph, skipped: list[str]) -> dict[str, dict]:
+    """The answers earlier sessions gave to the questions this session skips (AGRC-260).
+
+    They come from those sessions' checkpoints: the question's own result, as it closed, and the
+    turns and documents behind it. Without them a question of this session that maps to the same
+    subcategory would replace the earlier answer instead of combining with it.
+
+    A turn of an earlier session is cited by its persisted id (interview_turn:<uuid>), since turn
+    numbers only mean something inside their own session. For the same reason the result's
+    supporting_turns are dropped. An answer whose turns cannot all be found is left out, so nothing
+    is cited that does not exist; that question then behaves as before AGRC-260.
+    """
+    wanted = set(skipped)
+    if not wanted:
+        return {}
+    sessions = db.scalars(
+        select(AssessmentSession)
+        .where(
+            AssessmentSession.organization_id == context.session.organization_id,
+            AssessmentSession.assessment_id == context.assessment.id,
+            AssessmentSession.id != context.session.id,
+        )
+        .order_by(AssessmentSession.started_at.asc().nulls_first(), AssessmentSession.id)
+    ).all()
+    answers: dict[str, dict] = {}
+    for earlier in sessions:  # oldest first, so a later answer to the same question wins
+        state = graph.get_state(interview_thread_config(earlier.id)).values
+        if (
+            not state
+            or state.get("assessment_id") != str(context.assessment.id)
+            or state.get("kb_version") != context.knowledge_base.kb_version
+        ):
+            continue
+        turn_ids = {
+            turn.sequence_no: turn.id
+            for turn in db.scalars(
+                select(InterviewTurn).where(
+                    InterviewTurn.organization_id == earlier.organization_id,
+                    InterviewTurn.session_id == earlier.id,
+                )
+            )
+        }
+        for code in state.get("results", {}):
+            if code in wanted:
+                answer = _answer_from_checkpoint(state, code, turn_ids)
+                if answer is not None:
+                    answers[code] = answer
+    return answers
+
+
+def _answer_from_checkpoint(state: dict, code: str, turn_ids: dict[int, UUID]) -> dict | None:
+    """One question's answer in an earlier session's checkpoint, ready for a new session's state.
+
+    None when the question was closed without an answer (not assessed) or when one of its turns was
+    never saved, so a new session never cites a turn that does not exist.
+    """
+    result = state["results"][code]
+    if result.get("status") == "not_assessed":
+        return None
+    recorded = state.get("answer_sources", {}).get(code)
+    if recorded is None:  # closed before answer_sources was recorded: its turns are still known
+        recorded = {
+            "turns": [
+                {"type": "interview_turn", "ref": f"turn:{turn['seq']}"}
+                for turn in state.get("turns", [])
+                if turn["question_code"] == code and turn["speaker"] == "participant"
+            ],
+            "documents": [],
+            "requires_human_review": result["requires_human_review"],
+        }
+    turns = [_persisted_turn_source(source, turn_ids) for source in recorded["turns"]]
+    if not turns or None in turns:
+        return None
+    return {"result": {**result, "supporting_turns": []}, "sources": {**recorded, "turns": turns}}
+
+
+def _persisted_turn_source(source: dict, turn_ids: dict[int, UUID]) -> dict | None:
+    """An earlier session's turn source with the turn's persisted id, or None if it was not saved."""
+    ref = source.get("ref", "")
+    if _PERSISTED_TURN_REF.fullmatch(ref):
+        return {"type": "interview_turn", "ref": ref}
+    match = _TURN_REF.fullmatch(ref)
+    turn_id = turn_ids.get(int(match.group(1))) if match else None
+    return {"type": "interview_turn", "ref": f"interview_turn:{turn_id}"} if turn_id else None
+
+
 def _questions_answered_in_assessment(db: Session, assessment: Assessment) -> set[str]:
     """Questions an interview of this assessment already closed with an answer (AGRC-228).
 
@@ -461,21 +551,13 @@ def _accepted_document_answers(db: Session, assessment: Assessment) -> dict[str,
 
 def _build_graph(context: _AgentContext, checkpointer=None, tracer=None):
     from app.agent.graph import build_graph
-    from app.agent.llm import OllamaLLM
     from app.agent.nodes import Deps
+    from app.agent.providers import llm_from_settings
     from app.agent.trace import TraceRecorder
 
     settings = get_settings()
     try:
-        llm = OllamaLLM(
-            settings.agrc_llm_model,
-            settings.agrc_ollama_host,
-            settings.agrc_llm_timeout_s,
-            settings.agrc_llm_retries,
-            keep_alive=settings.agrc_llm_keep_alive,
-            num_predict=settings.agrc_llm_num_predict,
-            api_key=settings.ollama_api_key,
-        )
+        llm = llm_from_settings(settings)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -627,6 +709,13 @@ def _persist_graph_traces(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="The interview agent emitted an unsupported trace source.",
                 )
+            persisted = _PERSISTED_TURN_REF.fullmatch(raw_source.get("ref", ""))
+            if persisted:
+                # A turn of an earlier session, cited by the answer this one combines with (AGRC-260).
+                # record_interview_trace checks it belongs to this organization and assessment.
+                source_ids.append(UUID(persisted.group(1)))
+                sources.append(TraceSource(type="interview_turn", ref=raw_source["ref"]))
+                continue
             match = _TURN_REF.fullmatch(raw_source.get("ref", ""))
             turn = sequence_to_turn.get(int(match.group(1))) if match else None
             if turn is None:

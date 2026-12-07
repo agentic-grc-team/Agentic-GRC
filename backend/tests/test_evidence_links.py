@@ -169,6 +169,7 @@ def test_list_by_control_passes_assessment_filter_to_the_lookup(client, monkeypa
         return []
 
     monkeypatch.setattr(f"{ENDPOINT}.list_evidence_for_control", fake_list_for_control)
+    monkeypatch.setattr(f"{ENDPOINT}.get_assessment", lambda db, organization_id, assessment_id: object())
 
     response = client.get(
         "/api/v1/evidence/",

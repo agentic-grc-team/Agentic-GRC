@@ -61,7 +61,17 @@ M10: about 40 s per turn when the model is warm, and over 60 s when a call hits 
    resolves it from the app VM (`getent hosts db-agentic-grc.gita.lan`), so no `/etc/hosts` entry is needed.
 2. Ollama: copy the Vulkan build to `/opt/ollama` and the models to `/var/lib/ollama/models`,
    create the `ollama` user, install [`systemd/ollama.service`](../deploy/vm/systemd/ollama.service)
-   and `sudo systemctl enable --now ollama`.
+   and `sudo systemctl enable --now ollama`. Then keep the NVIDIA driver out of unattended upgrades.
+   When an upgrade replaces the driver without a reboot, the loaded kernel module no longer matches
+   the libraries, and Ollama silently falls back to the CPU (about 3–4 tokens/s, so many interview
+   turns time out; AGRC-262):
+   ```bash
+   echo 'Unattended-Upgrade::Package-Blacklist { "nvidia-"; "libnvidia-"; };' \
+     | sudo tee /etc/apt/apt.conf.d/51agentic-grc-no-nvidia > /dev/null
+   sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i -m1 "initial blacklist"   # nvidia- libnvidia-
+   ```
+   Update the driver by hand (`sudo apt upgrade`) only together with a planned reboot, and check
+   afterwards that `nvidia-smi` lists the Tesla M10.
 3. Backend:
    ```bash
    sudo useradd --system --home-dir /var/lib/agentic-grc --create-home --shell /usr/sbin/nologin agrc
@@ -198,4 +208,10 @@ in once with a Supabase user that has never used the VM, and check that the API 
   Afterwards run `sudo systemctl restart agentic-grc-api` so the warm-up sets it back to forever;
   otherwise the first interview turn after 30 min reloads the model and times out (keyword fallback).
 - After a reboot, the API waits for Ollama and the warm-up loads the model cold (~41 s). The API
-  answers once that finishes (`journalctl -u agentic-grc-api -b | grep model`).
+  answers once that finishes (`journalctl -u agentic-grc-api -b | grep model`); until then nginx
+  returns `502`.
+- **GPU check after any reboot or driver change:** `nvidia-smi` must list the Tesla M10, and
+  `journalctl -u ollama -b | grep -E "inference compute|offloaded"` must show `library=Vulkan` and
+  `offloaded 33/33 layers to GPU`. A short call
+  (`curl -s http://127.0.0.1:11434/api/generate -d '{"model":"llama3.1:8b","prompt":"Say OK.","stream":false,"options":{"num_predict":5}}'`)
+  takes about 2 s on the GPU (measured 2026-12-06) and much longer on the CPU.

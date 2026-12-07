@@ -1,8 +1,10 @@
 """Gap list of an assessment (HU-17). Pure unit tests on the service, no database."""
 
 from datetime import datetime, timezone
+from io import BytesIO
 from uuid import uuid4
 
+import pdfplumber
 import pytest
 
 from app.schemas.report import (
@@ -16,9 +18,11 @@ from app.schemas.report import (
 )
 from app.services.assessment_scope import CONTROLS_AWAITING_RULES, KB_SCOPES
 from app.services.gaps import build_gap_list
+from app.services.report_signing import canonical_snapshot
 from app.services.remediation import REMEDIATION_TEMPLATES
 from app.services.remediation import RULE_ID as REMEDIATION_RULE_ID
 from app.services.reports.builder import build_report_view
+from app.services.reports.pdf import render_report_pdf
 from app.services.risk_classification import (
     CONTROL_RULES,
     RULE_ID,
@@ -98,6 +102,27 @@ def test_only_final_partially_or_not_implemented_results_are_gaps():
     gap_list = build_gap_list(data, NOW)
 
     assert codes(gap_list) == ["PR.AA-05"]
+
+
+def test_report_pdf_and_signed_snapshot_use_reviewed_gap_details():
+    data = report_input(**{"PR.AA-03": [consultant_version("not_implemented")]})
+    view = build_report_view(data, NOW)
+    gaps = build_gap_list(data, NOW, view=view)
+    snapshot, canonical, digest = canonical_snapshot(view, gaps)
+
+    assert snapshot["gap_list"]["gaps"][0]["control_code"] == "PR.AA-03"
+    assert snapshot["gap_list"]["gaps"][0]["remediation"] is not None
+    later = NOW.replace(minute=NOW.minute + 1)
+    _, later_canonical, later_digest = canonical_snapshot(
+        build_report_view(data, later), build_gap_list(data, later)
+    )
+    assert (canonical, digest) == (later_canonical, later_digest)
+
+    with pdfplumber.open(BytesIO(render_report_pdf(view, gap_list=gaps))) as pdf:
+        text = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert "Gaps, risks and remediation" in text
+    assert "PR.AA-03" in text
+    assert gaps.gaps[0].remediation.task in text
 
 
 def test_an_unreviewed_agent_draft_is_not_a_gap_but_counts_as_pending():
