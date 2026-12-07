@@ -373,7 +373,10 @@ def test_saved_agent_result_can_be_rejected(db):
     ).all()
 
     assert [version.id for version in versions] == [result_id]
-    assert list_pending_reviews(db, user) == []
+    # AGRC-264: the rejected result waits in the queue for the consultant's version.
+    assert [(item.result_id, item.rejected) for item in list_pending_reviews(db, user)] == [
+        (str(result_id), True)
+    ]
 
 
 def test_saved_agent_result_can_be_modified_without_maturity(db):
