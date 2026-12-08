@@ -82,6 +82,42 @@ class Question(BaseModel):
         return self
 
 
+class ConsistencyRule(BaseModel):
+    """HU-07: an answer that says a practice is in place needs another practice to be in place too.
+
+    If the participant says `question` is implemented or partially implemented, but every question in
+    `requires_any` that was answered in the same interview is not implemented, the two answers
+    cannot both be true. That is recorded as a contradiction for a consultant to review; no status
+    is changed. A rule is provisional until the client confirms it, like a mapping.
+    """
+
+    id: str
+    question: str
+    requires_any: list[str] = Field(min_length=1)
+    justification: str
+    confirmation: Literal["provisional", "client_confirmed"] = "provisional"
+    confirmed_on: date | None = None
+
+    @field_validator("justification")
+    @classmethod
+    def check_justification(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Every consistency rule needs a justification.")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def check_rule(self) -> ConsistencyRule:
+        if self.question in self.requires_any:
+            raise ValueError(f"Consistency rule {self.id} makes {self.question} depend on itself.")
+        if len(self.requires_any) != len(set(self.requires_any)):
+            raise ValueError(f"Consistency rule {self.id} lists a required question more than once.")
+        if self.confirmation == "client_confirmed" and self.confirmed_on is None:
+            raise ValueError(f"The client-confirmed consistency rule {self.id} needs confirmed_on.")
+        if self.confirmation == "provisional" and self.confirmed_on is not None:
+            raise ValueError(f"The provisional consistency rule {self.id} cannot have confirmed_on.")
+        return self
+
+
 class KBModule(BaseModel):
     """A topical module of the questionnaire (Aligo's interview axis) and the block it belongs to."""
 
@@ -114,6 +150,8 @@ class KnowledgeBase(BaseModel):
     # The topical modules, in interview order. Optional: without them a question's module is free text.
     modules: list[KBModule] = []
     questions: list[Question] = Field(min_length=1)
+    # HU-07: pairs of answers that cannot both be true. Optional.
+    consistency_rules: list[ConsistencyRule] = []
 
     @model_validator(mode="after")
     def check_structure(self) -> KnowledgeBase:
@@ -121,6 +159,15 @@ class KnowledgeBase(BaseModel):
         repeated = sorted({code for code in codes if codes.count(code) > 1})
         if repeated:
             raise ValueError(f"Question codes must be unique: {', '.join(repeated)}.")
+        rule_ids = [rule.id for rule in self.consistency_rules]
+        if len(rule_ids) != len(set(rule_ids)):
+            raise ValueError("Consistency rule ids must be unique.")
+        for rule in self.consistency_rules:
+            unknown_questions = [code for code in [rule.question, *rule.requires_any] if code not in codes]
+            if unknown_questions:
+                raise ValueError(
+                    f"Consistency rule {rule.id} names unknown questions: {', '.join(unknown_questions)}."
+                )
         if self.modules:
             names = [module.name for module in self.modules]
             if len(names) != len(set(names)):
@@ -144,6 +191,14 @@ class KnowledgeBase(BaseModel):
                 raise ValueError(
                     "A knowledge base marked as not provisional cannot contain provisional mappings: "
                     f"{', '.join(provisional)}."
+                )
+            provisional_rules = sorted(
+                rule.id for rule in self.consistency_rules if rule.confirmation != "client_confirmed"
+            )
+            if provisional_rules:
+                raise ValueError(
+                    "A knowledge base marked as not provisional cannot contain provisional consistency "
+                    f"rules: {', '.join(provisional_rules)}."
                 )
         return self
 
