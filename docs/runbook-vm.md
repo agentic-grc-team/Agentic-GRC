@@ -57,12 +57,35 @@ Settings you are most likely to change:
 
 | Need | Variable | Note |
 |---|---|---|
-| Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | Keep it under the 120 s nginx/proxy timeout, counting two calls per turn |
+| Interview turns fall back to keywords too often | `AGRC_LLM_TIMEOUT_S` | 60 s on the Beta since 2026-12-06 (AGRC-262): on the Tesla M10 the csf-0.3 calls take 24–35 s each, and 40 s still timed out now and then. Keep two calls per turn near the 120 s nginx/proxy timeout. If fallbacks come back, first check that Ollama is on the GPU (section 7) |
 | Model unloads between interviews | `AGRC_LLM_KEEP_ALIVE` | Also `OLLAMA_KEEP_ALIVE` in `ollama.service` |
 | Connect the Microsoft 365 test tenant, or a client secret expired | `MS365_*` | Follow [`m365-tenant-setup.md`](m365-tenant-setup.md); the API refuses to start if a value is missing |
 | Database password rotated | `DB_PASSWORD` | Change it in PostgreSQL first (`sudo -u postgres psql -c '\password agentic_grc'`, which prompts and keeps it out of shell history), then here |
 
 After changing a systemd unit file: `sudo systemctl daemon-reload` and then restart that service.
+
+### Database and authentication security (checked 2026-12-06, AGRC-241)
+
+| Area | Setting on the Beta | Check on the database VM |
+|---|---|---|
+| Where PostgreSQL listens | Only `localhost` and the database VM's private IPv6 address | `sudo ss -ltnp \| grep 5432` |
+| Who can connect from the network | One `pg_hba.conf` rule: `hostssl agentic_grc agentic_grc <app VM IPv6>/128 scram-sha-256`. Every other remote connection is refused; local admin access uses `peer` | `sudo -u postgres psql -XAt -c "select type, database, user_name, address, auth_method from pg_hba_file_rules"` |
+| Encryption in transit | `ssl = on`, minimum TLS 1.2; the API's connections negotiate TLS 1.3 | `sudo -u postgres psql -d agentic_grc -XAt -c "select a.usename, s.version from pg_stat_ssl s join pg_stat_activity a using (pid) where a.usename = 'agentic_grc'"` |
+| Passwords | `password_encryption = scram-sha-256` | `sudo -u postgres psql -XAt -c "show password_encryption"` |
+| App role | `agentic_grc` can log in but is not a superuser and cannot create roles or databases or bypass RLS | `sudo -u postgres psql -XAt -c "select rolsuper, rolcreaterole, rolcreatedb, rolbypassrls from pg_roles where rolname = 'agentic_grc'"` (all `f`) |
+| Credentials | `DB_PASSWORD` and the Supabase keys live only in `/etc/agentic-grc/backend.env` (`root:agrc 640`), never in the repository | See above |
+| Sign-in | Supabase Auth, reached through the nginx `/supabase/` proxy over IPv4 with certificate verification | Section 7, "Signing in…" row |
+
+Known limitations, accepted for the Beta:
+
+- **RLS is enabled on the app tables but has no policies.** Organization isolation is enforced by
+  the API, and `backend/tests/test_authorization_matrix.py` checks it on every organization-scoped
+  route (AGRC-239). Because `agentic_grc` owns most tables, RLS without policies does not restrict
+  the app role; it only blocks other non-owner roles.
+- **The host firewall (`ufw`) is inactive on both VMs.** PostgreSQL only listens on private
+  addresses and `pg_hba.conf` accepts only the app VM, and the VMs are reachable only through the
+  university jump host. Turning `ufw` on is a hardening step for a production deployment (Aligo
+  infrastructure).
 
 ## 3. Start, stop and status
 
@@ -143,11 +166,13 @@ interview turn after a reboot is slower.
 | Public URL does not answer | nginx down, or the university proxy cannot reach the app VM | `systemctl status nginx`; `curl http://127.0.0.1/` on the VM. If it works locally, report it to the proxy admins |
 | `502 Bad Gateway` | API not running | `journalctl -u agentic-grc-api -n 100`, fix the cause, restart the API |
 | `504 Gateway Timeout` on an interview turn | Model slower than the 120 s proxy timeout | `curl .../api/ps` to check the model is loaded; run `warm-up-model`; check `journalctl -u ollama` |
-| Turns answer but follow-ups look generic | LLM timeout: the agent used the keyword fallback | Check `/api/ps` and the Ollama log; adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
+| Turns answer but follow-ups look generic | The agent used the keyword fallback | The interpretation trace says why: `output.fallback.reason` is `timeout` (with `latency_ms` near `AGRC_LLM_TIMEOUT_S`), `unavailable` or `invalid_output`, and a successful call keeps `output.model_timings` (prompt and output tokens and milliseconds). For a timeout, check `/api/ps` and the Ollama log and adjust `AGRC_LLM_TIMEOUT_S` (section 2) |
+| Many turns fall back to keywords; Ollama calls end with `500` at the timeout (`journalctl -u ollama \| grep '/api/chat'`); about 3–4 tokens/s | Ollama is running on the CPU. Usually an unattended upgrade replaced the NVIDIA driver while the old kernel module stayed loaded: `nvidia-smi` prints `Failed to initialize NVML: Driver/library version mismatch`, and `journalctl -u ollama -b \| grep "inference compute"` shows `library=cpu` and `total_vram="0 B"` (AGRC-262, 2026-12-04) | Reboot the app VM so the new driver loads, then check `nvidia-smi` lists the Tesla M10 and the Ollama log shows `library=Vulkan` and `offloaded 33/33 layers to GPU`. Keep the NVIDIA packages out of unattended upgrades (step 2 of the app VM in [`deployment-vm.md`](deployment-vm.md)), and update them by hand only when a reboot is planned |
+| nginx is `failed` after an unattended upgrade; `journalctl -u nginx` shows `host not found in upstream "<ref>.supabase.co"` | The installed Supabase location still has a static `proxy_pass` by name, so nginx needs DNS to start, and DNS failed at that moment (2026-12-04) | `sudo systemctl start nginx` once DNS answers. To stop it happening again, install the current `location /supabase/` (resolver and variable, AGRC-241); with it nginx starts without DNS |
 | API restarts in a loop | Bad value in `backend.env`, or the database is unreachable | Read the first error in `journalctl -u agentic-grc-api -b`; check the database port (section 4) |
 | Database errors in the API log | PostgreSQL down, `pg_hba.conf` or SSL rejecting the app VM | `systemctl status postgresql` and the PostgreSQL log on the database VM |
 | Login works in Supabase but the app refuses the user | User missing from `auth.users` on the database VM | Insert the user as in step 5 of the database setup in [`deployment-vm.md`](deployment-vm.md) |
-| Sign-in stays on "Signing in…", nginx `error.log` shows `upstream timed out … while connecting to upstream` with an `upstream` address starting with `64:ff9b::` | nginx resolved Supabase once, at start, to a NAT64 address that no longer works | `sudo systemctl restart nginx` so it resolves the name again. `curl -sS -o /dev/null -w '%{http_code}\n' https://<ref>.supabase.co/auth/v1/health` from the VM should answer `401` (no key) quickly |
+| Sign-in stays on "Signing in…" for about a minute, sometimes; nginx `error.log` shows `upstream timed out … while connecting to upstream` with an `upstream` address starting with `64:ff9b::` | The installed nginx site predates AGRC-241: it proxies to Supabase by name resolved at start, including NAT64 addresses that never connect from the VM, so some requests wait for the 60 s connect timeout. Restarting nginx does not help | Install the current [`nginx/agentic-grc.conf`](../deploy/vm/nginx/agentic-grc.conf) (IPv4-only `resolver`) as in [`deployment-vm.md`](deployment-vm.md). Check: `curl -6 -m 10 https://<ref>.supabase.co/auth/v1/health` times out while `curl -4` answers `401` quickly; after the fix, `for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' http://127.0.0.1/supabase/auth/v1/health; done` stays under 1 s |
 | Sign-in fails and `access.log` shows `POST /supabase/auth/v1/token…` with `401` | Frontend built with a wrong publishable key (a wrong password answers `400`) | Rebuild the frontend as in step 7 of [`deployment-vm.md`](deployment-vm.md), taking the key from `backend.env` |
 | Blank page or missing assets | Frontend built without `VITE_BASE_PATH=/agentic-grc/` | Rebuild (step 7) and run the `grep` check from the guide |
 | "Collect Microsoft 365 configuration" shows an error | Collection off, secret expired, a permission missing, or no outbound HTTPS | Look up the message in section 7 of [`m365-tenant-setup.md`](m365-tenant-setup.md) |
@@ -182,7 +207,8 @@ restore can be undone.
 sudo systemctl stop agentic-grc-api
 
 # database VM
-sudo -u postgres /usr/local/bin/agentic-grc-backup            # safety dump of the current state
+# run from a directory postgres can read: from your home, find fails at the end ("Failed to restore initial working directory")
+cd /tmp && sudo -u postgres /usr/local/bin/agentic-grc-backup; cd -   # safety dump of the current state
 sudo -u postgres ls -lt /var/backups/agentic-grc | head      # choose the dump to restore
 sudo -u postgres pg_restore --clean --if-exists -d agentic_grc /var/backups/agentic-grc/agentic_grc-<timestamp>.dump
 
@@ -213,16 +239,34 @@ sudo -u postgres dropdb --if-exists agentic_grc_restore_check   # leftover from 
 sudo -u postgres createdb -O agentic_grc -E UTF8 -T template0 agentic_grc_restore_check
 sudo -u postgres pg_restore --exit-on-error --single-transaction -d agentic_grc_restore_check "$DUMP"
 for db in agentic_grc agentic_grc_restore_check; do
-  echo "== $db"; sudo -u postgres psql -d "$db" -XAt -F ' | ' -f /tmp/restore-check.sql
+  sudo -u postgres psql -d "$db" -XAt -F ' | ' -f /tmp/restore-check.sql > /tmp/rc-$db.txt
 done
+diff /tmp/rc-agentic_grc.txt /tmp/rc-agentic_grc_restore_check.txt   # "<" live, ">" restored
+
+# The app role can read the copy, and append-only tables still reject changes (expect an ERROR).
+sudo -u postgres psql -d agentic_grc_restore_check -X <<'SQL'
+BEGIN;
+SET ROLE agentic_grc;
+SELECT count(*) FROM public.organizations;
+UPDATE public.decision_traces SET id = id WHERE id = (SELECT id FROM public.decision_traces LIMIT 1);
+ROLLBACK;
+SQL
 sudo -u postgres dropdb agentic_grc_restore_check
+rm /tmp/rc-*.txt
 ```
 
-The check passes when `pg_restore` ends without an error and both databases show the same Alembic
-version, the same table and trigger counts, and the same rows. The live database may have more
-rows than the restored one, but only rows created after the backup time (compare the "newest"
-lines). The restored database is a full copy of the Beta data: drop it as soon as the comparison
-is done.
+`restore-check.sql` counts the rows of every table in `public`, `auth` and `agentic_grc_private`,
+so tables added by later migrations are covered without editing it. The check passes when:
+
+- `pg_restore` ends without an error.
+- The Alembic version, table counts, trigger count, tables with RLS enabled, RLS policies, table
+  owners and the grants fingerprint are the same in both databases.
+- The only other differences are rows created after the backup time: the live database may have
+  more rows than the restored one, never fewer, and its "newest" lines are after the backup time.
+- `database ACL` differs as expected: see the paragraph below.
+- The app role reads the copy, and the `UPDATE` fails with "decision_traces is append-only".
+
+The restored database is a full copy of the Beta data: drop it as soon as the comparison is done.
 
 `pg_dump` does not keep database-level permissions, so a database restored from a dump accepts
 connections from every role until the grants are applied again (see [A VM is lost](#a-vm-is-lost)).
@@ -231,7 +275,21 @@ Restoring over the live database (previous section) keeps them.
 | Date | Dump checked (`Archive created at`) | Result | Notes |
 |---|---|---|---|
 | 2026-11-21 | `agentic_grc-20261121T073023Z.dump`, created 2026-11-21 07:30:23 UTC (304 KB, PostgreSQL 18.6) | Passed | Restored on `db-agentic-grc` without errors. Same Alembic version (`20261116_0011`), tables, 8 triggers and row counts as the live database (10 assessments, 103 interview turns, 201 checkpoints; newest data 2026-11-18). Nightly runs succeeded every day from 18 to 21 Nov. The manual `pre-*.dump` files are outside the 14-day cleanup and stay until removed by hand. |
+| 2026-12-05 | `agentic_grc-20261204T073023Z.dump`, created 2026-12-04 07:30:23 UTC (3.1 MB, PostgreSQL 18.6) | Passed | Restored on `db-agentic-grc` without errors (AGRC-242). Same Alembic version (`20261202_0021`), 36 tables, 12 triggers, 30 tables with RLS enabled and no policies, same owners and the same 256 table grants as the live database. The copy had 20 assessments, 374 interview turns, 29 evidence files and 716 checkpoints (newest data 2026-12-03 22:56 UTC); the live database had only newer rows on top. Only the database ACL differed (expected). The app role read the copy and `decision_traces` still rejected `UPDATE`. Nightly runs succeeded every day from 20 Nov to 4 Dec; dumps older than 14 days are removed by the backup script. |
 | 2026-11-21 | Local rehearsal on PostgreSQL 18.7 with migrations up to `20261116_0011` and demo data | Passed | Same counts and triggers; the app role could read the copy, and the append-only triggers still rejected `UPDATE`. |
+
+### Known limitations of the backups
+
+- **The dumps stay on the database VM.** If `db-agentic-grc` is lost, its dumps are lost with it.
+  There is no off-VM copy yet, because the destination has to be storage approved for
+  organizational data (ADR 0003). Until the team agrees on one, copy a recent dump off the VM
+  before risky maintenance.
+- **Evidence files are not in the nightly backup.** They live on the app VM (next section) and are
+  only copied by hand.
+- **At most one day of data can be lost.** `pg_dump` runs once a night and WAL archiving is off
+  (`archive_mode = off`), so there is no point-in-time recovery between dumps. Take a manual dump
+  before a deployment or a migration (`pre-*.dump`).
+- **A restored database needs its database-level grants applied again** (previous section).
 
 ### Evidence files
 

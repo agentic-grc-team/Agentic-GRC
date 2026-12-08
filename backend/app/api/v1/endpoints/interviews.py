@@ -164,6 +164,7 @@ def post_interview_turn(
         )
         receipt.agent_turns = agent_turns
         receipt.draft_results = interview.draft_results
+        receipt.progress = interview.progress
         receipt.session_closed = receipt.session_closed or (
             interview.session.closed if interview.session is not None else False
         )
