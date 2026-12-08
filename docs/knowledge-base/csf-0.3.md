@@ -261,7 +261,8 @@ base, and what is still open:
 - **Consistency rules are checked within one interview session.** Since AGRC-228 a new session
   skips the questions earlier sessions answered, and the rules ignore a question the session does
   not ask, so a rule whose questions were answered in different sessions is not checked. This
-  follows the PO decision of 3 December 2026 (same session only).
+  follows the PO decision of 3 December 2026 (same session only). A required question an earlier
+  session answered as in place still makes the rule hold (AGRC-260).
 - **Answers are not weighted.** A side mapping counts the same as a direct one when answers are
   combined.
 - **Evaluation cases.** `evals/interpret_cases_csf.yaml` covers 8 of the 11 multi-mapping questions with

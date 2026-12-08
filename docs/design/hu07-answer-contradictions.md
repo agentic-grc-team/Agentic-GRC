@@ -32,7 +32,9 @@ the Beta's GPU, and the same answers must always give the same result.
    dependent answer's first, and its output names the rule, each question with its status and how
    many turns it cites. It is saved with the interview's other traces.
 3. **Effect.** No status changes. The result of the answer that completed the contradiction is sent
-   to human review; the earlier result is already saved and cannot change.
+   to human review; the earlier result is already saved and cannot change. A later answer of the same
+   session that is combined with the contradicted answer for a shared subcategory (AGRC-172) sends
+   that combined status to review too, because it rests on an answer in doubt.
 4. **Shown.** The HU-14 consistency view (`GET .../contradictions` and the "Possible contradictions"
    section in Expert review) shows it as `answer_vs_answer`, for every subcategory the two questions
    map to, with each side referencing its own answer. The Cynomi export takes it from there too.
@@ -40,5 +42,10 @@ the Beta's GPU, and the same answers must always give the same result.
 ## Not included
 
 - Asking the participant during the interview which answer is right (decided: later, if time allows).
-- Answers from different interview sessions of the same assessment.
+- Answers from different interview sessions of the same assessment (PO decision, 3 December 2026).
+  Since AGRC-228 a new session skips the questions earlier sessions answered, so after a restart or
+  with a second representative a rule whose questions fall in different sessions is not checked.
+  Since AGRC-260 the new session knows the earlier answers, so a required question an earlier session
+  answered as in place still makes the rule hold: no contradiction is reported against an inventory,
+  policy or backup the participant already confirmed. An earlier answer never starts a contradiction.
 - The demo knowledge base (demo-0.2) has no rules.

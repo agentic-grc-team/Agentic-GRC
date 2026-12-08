@@ -511,6 +511,8 @@ class InterviewNodes:
                         {"control_code": shown["control_code"], "source": source.model_dump(mode="json")}
                         for shown, source in zip(s.get("document_answers", []), self._document_sources(s))
                     ],
+                    # A later answer combined with a contradicted one goes to review too: the
+                    # combined status rests on an answer in doubt.
                     "requires_human_review": step.requires_human_review or bool(contradictions),
                 }
             },

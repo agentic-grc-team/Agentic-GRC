@@ -49,6 +49,10 @@ def find_contradictions(
     status. `asked` is the questions this session asks. A rule is evaluated only when `just_closed`
     is one of its questions and all of its questions asked in the session are closed, so each
     contradiction is found exactly once.
+
+    `statuses` can also hold answers from earlier sessions that this session does not ask
+    (AGRC-260). They never start a contradiction, but a required question one of them answered as in
+    place means the rule holds, so nothing is reported.
     """
     found = []
     for rule in rules:
@@ -63,6 +67,8 @@ def find_contradictions(
             continue  # wait until every question of the rule is answered
         if statuses[rule.question] not in IN_PLACE:
             continue
+        if any(statuses.get(code) in IN_PLACE for code in rule.requires_any):
+            continue  # an earlier session answered a required question as in place
         if all(statuses[code] == NOT_IN_PLACE for code in required):
             found.append(
                 AnswerContradiction(

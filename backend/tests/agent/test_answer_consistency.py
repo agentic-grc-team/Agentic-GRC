@@ -133,6 +133,18 @@ def test_a_required_question_that_is_not_asked_is_ignored():
     assert find_contradictions([INVENTORY_RECONCILED], {"AST-03": "implemented"}, "AST-03", asked=["AST-03"]) == []
 
 
+
+@pytest.mark.parametrize(("earlier", "found"), [("implemented", 0), ("partially_implemented", 0), ("not_implemented", 1)])
+def test_a_required_answer_from_an_earlier_session_in_place_means_the_rule_holds(earlier, found):
+    # AGRC-260: AST-01 was answered in an earlier session, so this session does not ask it, but its
+    # status is known. Only AST-02 is asked here, and it is not in place.
+    statuses = {"AST-01": earlier, "AST-02": "not_implemented", "AST-03": "implemented"}
+
+    contradictions = find_contradictions([INVENTORY_RECONCILED], statuses, "AST-03", asked=["AST-02", "AST-03"])
+    assert len(contradictions) == found
+    # An earlier session's answer never starts a contradiction on its own (same session only).
+    assert all(item.required == (("AST-02", "not_implemented"),) for item in contradictions)
+
 def test_an_answer_outside_the_rule_does_not_trigger_it():
     statuses = {"ISM-01": "not_implemented", "ISM-02": "implemented", "AST-01": "not_implemented"}
 
@@ -224,3 +236,32 @@ def test_consistent_answers_record_nothing():
 
     assert contradiction_traces(tracer) == []
     assert state["results"]["ISM-02"]["requires_human_review"] is False
+
+
+def combined_trace(tracer, question_code, control_id):
+    (trace,) = [
+        record
+        for record in tracer.records
+        if record.decision_type == "status_assessed"
+        and record.output["question_code"] == question_code
+        and record.output.get("combined_from")
+        and record.control_ids == [control_id]
+    ]
+    return trace
+
+
+@pytest.mark.parametrize(("backups", "review"), [("no", True), ("partial", False)])
+def test_a_later_answer_combined_with_a_contradicted_answer_goes_to_review(backups, review):
+    # BCM-02 contradicts BCM-01 only when there are no backups. BCM-04 is in no rule, but it shares
+    # RC.RP-05 with BCM-02, so the status combined from both rests on an answer in doubt.
+    state, tracer = interview(
+        ["BCM-01", "BCM-02", "BCM-04"],
+        {"BCM-01": backups, "BCM-02": "partial", "BCM-04": "partial"},
+    )
+
+    assert len(contradiction_traces(tracer)) == (1 if review else 0)
+    assert state["results"]["BCM-04"]["requires_human_review"] is False
+    trace = combined_trace(tracer, "BCM-04", "RC.RP-05")
+    assert [item["question_code"] for item in trace.output["combined_from"]] == ["BCM-02", "BCM-04"]
+    assert trace.requires_human_review is review
+    assert trace.output["requires_human_review"] is review
