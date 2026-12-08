@@ -405,6 +405,70 @@ def test_every_csf_0_3_subcategory_gives_a_schema_valid_finding(db, api, code, s
     assert finding["remediation"]["how_to"] == list(expected_steps)
 
 
+
+def mfa_export(db, api, admin_mfa, staff_mfa, status="partially_implemented", outcome="accepted"):  # noqa: F811
+    """A csf-0.3 assessment whose PR.AA-03 result combines the administrators' and the staff MFA answers."""
+    organization = make_organization(db)
+    consultant = member(db, organization, "consultant")
+    assessment = make_assessment(db, organization, kb_version="csf-0.3")
+    make_control(db, organization, assessment, control_code="PR.AA-03")
+    row = agent_result(
+        db,
+        organization,
+        assessment,
+        "PR.AA-03",
+        status,
+        question_code="RAC-01",
+        combined_from=[
+            {"question_code": "IAM-01", "status": admin_mfa, "reason": "Administrators."},
+            {"question_code": "RAC-01", "status": staff_mfa, "reason": "Staff."},
+        ],
+    )
+    if outcome == "accepted":
+        review(db, row, consultant)
+    else:
+        review(db, row, consultant, outcome="modified", comment="Checked.", control_status=status,
+               explanation="Staff sign in remotely with a password only.")
+    api.as_user(consultant)
+    export = api.get(url(organization.id, assessment.id)).json()
+    assert validate_payload(export) == []
+    (finding,) = export["findings"]
+    return export, finding
+
+
+def test_an_mfa_gap_only_regular_users_have_is_medium_with_the_staff_recommendation(db, api):  # noqa: F811
+    # AGRC-278: the same Aligo condition as the gap list, so the export and the report agree.
+    export, finding = mfa_export(db, api, admin_mfa="implemented", staff_mfa="not_implemented")
+
+    staff = remediation.CONDITION_TEMPLATES[("PR.AA-03", "non_privileged_mfa")]
+    assert finding["priority"] == "Medium"
+    assert finding["statement"] == staff.statement
+    assert finding["remediation"]["task"] == staff.task
+    assert finding["remediation"]["how_to"] == list(staff.partial_how_to)
+    # The risks and their severities do not change.
+    assert [risk["name"] for risk in finding["risks"]] == list(CONTROL_RULES["PR.AA-03"].risks)
+    (condition,) = export["x_agentic_grc"]["aligo_conditions"]
+    assert condition["control_code"] == "PR.AA-03"
+    assert condition["condition"] == "non_privileged_mfa"
+    assert condition["priority"] == "Medium"
+    assert "Aligo, 7 December 2026" in condition["reason"]
+
+
+@pytest.mark.parametrize(
+    "admin_mfa, staff_mfa, status, outcome",
+    [
+        ("not_implemented", "not_implemented", "not_implemented", "accepted"),  # administrators too
+        ("implemented", "not_implemented", "partially_implemented", "modified"),  # a consultant's version
+        ("implemented", "implemented", "implemented", "accepted"),  # no gap
+    ],
+)
+def test_otherwise_the_mfa_finding_keeps_the_rule(db, api, admin_mfa, staff_mfa, status, outcome):  # noqa: F811
+    export, finding = mfa_export(db, api, admin_mfa, staff_mfa, status=status, outcome=outcome)
+
+    assert finding["priority"] == CONTROL_RULES["PR.AA-03"].priority == "High"
+    assert finding["statement"] == remediation.REMEDIATION_TEMPLATES["PR.AA-03"].statement
+    assert export["x_agentic_grc"]["aligo_conditions"] == []
+
 def test_unreviewed_and_not_assessed_controls_are_not_findings_but_are_listed(db, api):  # noqa: F811
     organization = make_organization(db)
     consultant = member(db, organization, "consultant")

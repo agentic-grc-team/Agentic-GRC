@@ -50,8 +50,8 @@ Where each field comes from:
 | `assessment.*` | The assessment. `started_at` falls back to its creation time; `participants` is not exported yet. |
 | `findings[].id` | `<assessment id>/<control code>`, stable across exports. |
 | `module` | The module of the control's main knowledge-base question (the question its HU-18 template answers). |
-| `statement`, `issue`, `requirement`, `remediation.task`, `description`, `how_to`, `dependency` | The HU-18 template of the control. A partially implemented control gets the steps that start from what exists. |
-| `priority`, `risks` | The HU-17 rule of the control, for every status, because priority does not depend on status. A risk without a severity from Aligo is exported without `severity`. |
+| `statement`, `issue`, `requirement`, `remediation.task`, `description`, `how_to`, `dependency` | The HU-18 template of the control. A partially implemented control gets the steps that start from what exists. When an Aligo condition changes the gap (see `priority`), the template of that condition, as in the gap list. |
+| `priority`, `risks` | The HU-17 rule of the control, for every status, because priority does not depend on status. Aligo's conditions on the rules are applied as in the gap list (AGRC-278): a PR.AA-03 gap of an accepted agent result is Medium when the interview shows MFA for administrators (IAM-01 implemented) and the gap in the staff answer (RAC-01), with no other gap behind it; its recommendation is then MFA for all staff. A consultant's version keeps the rule's priority. A risk without a severity from Aligo is exported without `severity`. |
 | `framework_mapping` | The control, with the justification and confidence of its main question's mapping. |
 | `sources` | The sources of the agent decision behind the result (for a consultant version, the decision the consultant reviewed), and the files linked to the control before the review. Interview answers are cited by reference only, without their text (ADR 0003). |
 | `confidence` | The agent's confidence for an accepted agent result; 1.0 for a consultant version, because a person set the status. |
@@ -63,7 +63,8 @@ Where each field comes from:
 
 `x_agentic_grc` is an extension block at the root: the export version, the rule versions and
 whether they are provisional, the status mapping, the original control status of every finding
-(`control_status_by_finding`, so partially and not implemented stay apart), the controls that are pending, not assessed or
+(`control_status_by_finding`, so partially and not implemented stay apart), the Aligo conditions
+that changed a finding's priority, with the reason (`aligo_conditions`), the controls that are pending, not assessed or
 could not be exported (with the reason), the unverified files, and the schema fields that are left
 out. The schema allows extra fields, but whether Aligo's importer accepts them is part of decision
 Q5 in the review package.

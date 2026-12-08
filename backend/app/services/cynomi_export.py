@@ -15,6 +15,9 @@ by the Product Owner:
 - Not assessed controls and controls still pending review are not findings: Cynomi has no status for
   "we could not determine this", and Aligo asks not to mix it with non-compliance. They are listed
   in the `x_agentic_grc` extension block, with the reason.
+- Priority and recommendation follow the gap list: the HU-17 rule of the control, with Aligo's
+  conditions on the rules applied the same way (AGRC-278: a PR.AA-03 MFA gap that only
+  non-privileged users have is Medium, with the staff MFA recommendation).
 - Nothing is invented. Fields without a source (estimated effort, improvement score, solutions,
   participants, company size and country) are left out, and the extension block says so.
 - Interview answers are cited by reference only, never with their text (ADR 0003).
@@ -112,6 +115,7 @@ def build_cynomi_export(
     not_assessed: list[dict[str, str | None]] = []
     unverified: list[dict[str, Any]] = []
     control_statuses: dict[str, str] = {}
+    conditions: list[dict[str, str]] = []
 
     linked_by_code = {control.code: control.linked_evidence for control in data.controls}
     final_results = [result for result in view.results] + [
@@ -137,6 +141,7 @@ def build_cynomi_export(
             not_assessed.append({"control_code": result.code, "reason": result.not_assessed_reason})
             continue
         try:
+            condition = _aligo_condition(result, data.question_statuses.get(result.code))
             finding = _finding(
                 result,
                 finals.get(result.code),
@@ -145,9 +150,19 @@ def build_cynomi_export(
                 requested,
                 consistency.get(result.code),
                 assessment_id,
+                condition,
             )
             findings.append(finding)
             control_statuses[finding["id"]] = result.control_status
+            if condition is not None:
+                conditions.append(
+                    {
+                        "control_code": result.code,
+                        "condition": condition.condition,
+                        "priority": condition.priority,
+                        "reason": condition.reason,
+                    }
+                )
         except _NotExportable as reason:
             not_exported.append({"control_code": result.code, "reason": str(reason)})
 
@@ -187,6 +202,8 @@ def build_cynomi_export(
             # Cynomi's status is remediation progress, so "Not started" covers both partially and not
             # implemented. The control status of each finding is kept here, so they stay apart.
             "control_status_by_finding": control_statuses,
+            # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
+            "aligo_conditions": conditions,
             "pending": [
                 {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
                 for item in view.pending
@@ -204,6 +221,27 @@ class _NotExportable(Exception):
     """A final result that cannot become a valid finding. The message says why."""
 
 
+def _aligo_condition(
+    result: FinalResult, answers: dict[str, str] | None
+) -> risk_classification.GapClassification | None:
+    """The gap with an Aligo condition applied, when one changes it; None otherwise (AGRC-278).
+
+    The same rule as the gap list (services/gaps.py): only for a gap an accepted agent result
+    shows, read from the answers behind it. A consultant's version is the consultant's own finding
+    and keeps the rule's priority.
+    """
+    if result.basis != "accepted_agent_result":
+        return None
+    if result.control_status not in risk_classification.GAP_STATUS_ORDER:
+        return None
+    try:
+        gap = risk_classification.classify_gap(result.code, result.control_status)
+    except ValueError:
+        return None  # _finding reports a control without a valid rule
+    gap = risk_classification.apply_aligo_conditions(gap, answers)
+    return gap if gap is not None and gap.condition is not None else None
+
+
 def _finding(
     result: FinalResult,
     final: _FinalVersion | None,
@@ -212,9 +250,13 @@ def _finding(
     requested: set[str],
     consistency,
     assessment_id: UUID,
+    condition: risk_classification.GapClassification | None = None,
 ) -> dict[str, Any]:
     code = result.code
     template = remediation.REMEDIATION_TEMPLATES.get(code)
+    if condition is not None:
+        # As in the gap list, the recommendation follows the condition (remediation.CONDITION_TEMPLATES).
+        template = remediation.CONDITION_TEMPLATES.get((code, condition.condition), template)
     if template is None:
         raise _NotExportable("The control has no remediation template.")
     try:
@@ -256,7 +298,7 @@ def _finding(
             "how_to": list(template.partial_how_to if partial else template.how_to),
             "dependency": template.dependency,
         },
-        "priority": rule.priority,
+        "priority": condition.priority if condition is not None else rule.priority,
         "status": FINDING_STATUS[result.control_status],
         "risks": [
             {"name": name, "severity": severity} if severity is not None else {"name": name}
