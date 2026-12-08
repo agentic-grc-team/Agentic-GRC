@@ -2154,6 +2154,12 @@ a.rail-navigation-item {
   color: #ffc0b1;
   font-size: 12px;
 }
+.review-section p.review-trace-summary {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--mint-strong);
+  font-size: 12px;
+}
 .review-trace-sources {
   margin: 8px 0 0;
   padding-left: 18px;

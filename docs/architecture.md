@@ -16,6 +16,7 @@ framework or knowledge-base version. Details that already have their own documen
 | Decisions: framework scope, agent and LLM, data governance | [`decisions/`](decisions/) |
 | Reasoning trace schema, agent–backend contract, passage matching | [`design/`](design/) |
 | Knowledge base csf-0.3: scope, questions, mappings, open items | [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md) |
+| Questionnaire coverage and traceability, deviations from Aligo's methodology | [`knowledge-base/csf-0.3-coverage.md`](knowledge-base/csf-0.3-coverage.md) |
 | Acceptance tests traced to user stories | [`testing/acceptance-tests.md`](testing/acceptance-tests.md) |
 | Spanish answer interpretation: results and limitations | [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md) |
 | Code style and formatting rules | [`coding-standards.md`](coding-standards.md) |
@@ -414,7 +415,8 @@ model, and the model's accuracy and latency are measured separately with the ben
   [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#9-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
   (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them. Risks that
-  Aligo has not rated yet are shown without a severity (AGRC-202).
+  Aligo has not rated yet are shown without a severity (AGRC-202). Of Aligo's conditions on the
+  rules (Q3), only the PR.AA-03 MFA one is applied (AGRC-278).
 - **Passage matching.** Lexical only, and only the three demo controls have terms. Text inside DOCX
   tables is not extracted, and files without page breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no
   page, only a section and a character range.

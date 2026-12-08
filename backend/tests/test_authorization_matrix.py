@@ -94,6 +94,7 @@ MATRIX = [
     # Internal reasoning: never for the representative (HU-03, HU-25)
     Route("GET", f"{AP}/traces", f"{ASSESSMENT}/traces", EXPERTS),
     Route("GET", f"{AP}/traces/export", f"{ASSESSMENT}/traces/export", EXPERTS),
+    Route("GET", f"{AP}/controls/{{control_code}}/trace", f"{ASSESSMENT}/controls/PR.AA-03/trace", EXPERTS),
     # Reports and exports: every member reads; only experts sign and revoke
     Route("GET", f"{AP}/report", f"{ASSESSMENT}/report", MEMBERS),
     Route("GET", f"{AP}/report.pdf", f"{ASSESSMENT}/report.pdf", MEMBERS),

@@ -31,6 +31,7 @@ from app.services.evidence_links import (
     resolve_requested_evidence_control,
 )
 from app.services.interviews import require_active_evidence_request
+from app.services.passage_matching import TABLE_CELL_SEPARATOR, _is_heading
 
 router = APIRouter()
 
@@ -39,6 +40,56 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx", ".csv", ".xlsx"}
 MAX_FILE_SIZE = EVIDENCE_MAX_BYTES
+
+def _is_docx_heading(paragraph: Paragraph) -> bool:
+    style = (paragraph.style.name if paragraph.style is not None else "") or ""
+    return style.lower().startswith(("heading", "title", "título", "titulo", "encabezado"))
+
+
+def _cell_text(cell) -> str:
+    # A cell can hold several paragraphs; they stay on the row's line so the row is one passage.
+    return " / ".join(line.strip() for line in cell.text.splitlines() if line.strip())
+
+
+def _docx_text(doc) -> str:
+    """Body paragraphs and tables in document order (AGRC-208, AGRC-273).
+
+    Policies keep control matrices and RACI tables in Word tables, so each table row becomes its
+    own passage ("cell | cell | cell", separated by blank lines): a match points at the row, not
+    at the whole table, and the row keeps the section of the heading above the table. A paragraph
+    in a Word heading style ends with ":" when it would not otherwise be read as a heading, so
+    passage matching (HU-12) knows the section of the paragraphs and tables under it.
+    """
+    parts: list[str] = []
+    for element in doc.element.body.iterchildren():
+        if isinstance(element, CT_P):
+            paragraph = Paragraph(element, doc)
+            line = paragraph.text
+            if line.strip() and _is_docx_heading(paragraph) and not _is_heading(line):
+                line = line.rstrip() + ":"
+                if not _is_heading(line):
+                    line = paragraph.text  # too long for a heading: keep it as text
+            # Blank paragraphs delimit independent passages for HU-12.
+            parts.append(line)
+        elif isinstance(element, CT_Tbl):
+            table = Table(element, doc)
+            # row.cells repeats the same XML cell for merged grid positions.
+            # Deduplicate by cell identity, not by text.
+            seen_cells = set()
+            for row in table.rows:
+                values = []
+                for cell in row.cells:
+                    if cell._tc in seen_cells:
+                        continue
+                    seen_cells.add(cell._tc)
+                    values.append(_cell_text(cell))
+                if any(values):
+                    # A blank line before and after keeps every row a passage of its own.
+                    if parts and parts[-1] != "":
+                        parts.append("")
+                    parts.extend([TABLE_CELL_SEPARATOR.join(values), ""])
+    return "\n".join(parts)
+
 
 def extract_text(file_path: str, extension: str) -> str:
     text = ""
@@ -51,33 +102,7 @@ def extract_text(file_path: str, extension: str) -> str:
             with pdfplumber.open(file_path) as pdf:
                 text = "\f".join(page.extract_text() or "" for page in pdf.pages)
         elif extension == ".docx":
-            doc = Document(file_path)
-            # Walk the document body in order so checklist and policy tables are
-            # searchable alongside ordinary paragraphs. DOCX tables are common in
-            # the Spanish-language source material.
-            parts = []
-            for element in doc.element.body.iterchildren():
-                if isinstance(element, CT_P):
-                    # Blank paragraphs delimit independent passages for HU-12.
-                    parts.append(Paragraph(element, doc).text)
-                elif isinstance(element, CT_Tbl):
-                    table = Table(element, doc)
-                    # row.cells repeats the same XML cell for merged grid positions.
-                    # Deduplicate by cell identity, not by text.
-                    seen_cells = set()
-                    rows = []
-                    for row in table.rows:
-                        values = []
-                        for cell in row.cells:
-                            if cell._tc in seen_cells:
-                                continue
-                            seen_cells.add(cell._tc)
-                            values.append(cell.text)
-                        if values:
-                            rows.append(" | ".join(values))
-                    # Keep table content separate from neighboring paragraphs.
-                    parts.extend(["", "\n".join(rows), ""])
-            text = "\n".join(parts)
+            text = _docx_text(Document(file_path))
         elif extension == ".csv":
             df = pd.read_csv(file_path)
             text = df.to_string(index=False)

@@ -13,6 +13,7 @@ from app.db.models import (
     AssessmentControl,
     ControlResult,
     ControlResultReview,
+    DecisionTraceRecord,
     EvidenceControlLink,
     EvidenceFile,
     Organization,
@@ -417,6 +418,7 @@ class DbReportSource:
             is_demo_data=False,
             tenant_evidence=_tenant_evidence(db, organization_id, assessment_id),
             maturity_evidence=maturity_evidence(db, organization_id, assessment_id) if controls else {},
+            question_statuses=_question_statuses(db, organization_id, assessment_id, controls, results),
         )
 
 
@@ -467,6 +469,65 @@ def _tenant_evidence(db: Session, organization_id: UUID, assessment_id: UUID) ->
             for result in results
         ],
     )
+
+
+def _question_statuses(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    controls: list[AssessmentControl],
+    results: list[ControlResult],
+) -> dict[str, dict[str, str]]:
+    """The status each interview question closed with, behind each control's latest result (AGRC-278).
+
+    Read from the result's own status_assessed trace: a combined result (csf-0.3) lists every
+    question it combined in combined_from, and an answer to one question names its question_code.
+    Only the latest version counts, as it is the one the report shows. A version a consultant
+    wrote is the consultant's own finding, so its control is left out.
+    """
+    latest: dict[UUID, ControlResult] = {}
+    for result in results:  # ordered by control and version, so the last one is the latest
+        latest[result.assessment_control_id] = result
+    trace_by_code = {
+        control.control_code: latest[control.id].trace_id
+        for control in controls
+        if control.id in latest
+        and latest[control.id].author_actor == "agent"
+        and latest[control.id].trace_id is not None
+    }
+    if not trace_by_code:
+        return {}
+    outputs = dict(
+        db.execute(
+            select(DecisionTraceRecord.id, DecisionTraceRecord.output).where(
+                DecisionTraceRecord.organization_id == organization_id,
+                DecisionTraceRecord.assessment_id == assessment_id,
+                DecisionTraceRecord.id.in_(set(trace_by_code.values())),
+            )
+        ).all()
+    )
+    statuses = {}
+    for code, trace_id in trace_by_code.items():
+        answers = _answers_in_trace(outputs.get(trace_id))
+        if answers:
+            statuses[code] = answers
+    return statuses
+
+
+def _answers_in_trace(output: object) -> dict[str, str]:
+    """Question code -> status in a status_assessed trace output; empty when it names none."""
+    if not isinstance(output, dict):
+        return {}
+    combined = output.get("combined_from")
+    items = combined if isinstance(combined, list) else [output]
+    answers = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        code, status = item.get("question_code"), item.get("status")
+        if isinstance(code, str) and isinstance(status, str):
+            answers[code] = status
+    return answers
 
 
 def _linked_evidence_by_control(
