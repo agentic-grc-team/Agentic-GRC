@@ -1,0 +1,2842 @@
+{
+  "created_at": "2026-12-08T00:31:31+00:00",
+  "cases_version": "nist-baseline-0.1",
+  "kb_version": "csf-0.3",
+  "model": "llama3.1:8b",
+  "model_host": "local",
+  "settings": {
+    "temperature": 0,
+    "timeout_s": 600.0,
+    "num_predict": 600,
+    "retries": 1,
+    "max_follow_ups": 3,
+    "repeats": 3
+  },
+  "prompts": {
+    "interpret_answer": "0.3.2",
+    "generate_follow_up": "0.3.0",
+    "clarify_question": "0.4.0",
+    "nist_sp1353_uc2_row": "0.1.0"
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "summary": {
+    "agent": {
+      "runs": 51,
+      "correct": 33,
+      "no_output": 0,
+      "per_class": {
+        "compliant": {
+          "correct": 0,
+          "runs": 12
+        },
+        "partially_compliant": {
+          "correct": 18,
+          "runs": 18
+        },
+        "non_compliant": {
+          "correct": 6,
+          "runs": 9
+        },
+        "insufficient_evidence": {
+          "correct": 6,
+          "runs": 6
+        },
+        "ambiguous": {
+          "correct": 3,
+          "runs": 6
+        }
+      },
+      "confusion": {
+        "implemented -> implemented": 3,
+        "implemented -> partially_implemented": 12,
+        "not_assessed -> not_assessed": 6,
+        "not_implemented -> not_implemented": 6,
+        "not_implemented -> partially_implemented": 3,
+        "partially_implemented -> not_implemented": 3,
+        "partially_implemented -> partially_implemented": 18
+      },
+      "consistent_cases": 17,
+      "repeated_cases": 17,
+      "traceable": 51,
+      "latency_ms": {
+        "p50": 28830,
+        "p95": 129912
+      },
+      "model_calls": 162
+    },
+    "single_shot": {
+      "runs": 51,
+      "correct": 24,
+      "no_output": 0,
+      "per_class": {
+        "compliant": {
+          "correct": 12,
+          "runs": 12
+        },
+        "partially_compliant": {
+          "correct": 0,
+          "runs": 18
+        },
+        "non_compliant": {
+          "correct": 6,
+          "runs": 9
+        },
+        "insufficient_evidence": {
+          "correct": 0,
+          "runs": 6
+        },
+        "ambiguous": {
+          "correct": 6,
+          "runs": 6
+        }
+      },
+      "confusion": {
+        "implemented -> implemented": 15,
+        "not_assessed -> not_implemented": 6,
+        "not_implemented -> not_implemented": 6,
+        "not_implemented -> partially_implemented": 3,
+        "partially_implemented -> implemented": 12,
+        "partially_implemented -> not_implemented": 6,
+        "partially_implemented -> partially_implemented": 3
+      },
+      "consistent_cases": 17,
+      "repeated_cases": 17,
+      "traceable": 51,
+      "latency_ms": {
+        "p50": 19650,
+        "p95": 31856
+      },
+      "model_calls": 51
+    },
+    "disagreements": [
+      {
+        "case_id": "hcb-hardware-inventory",
+        "reference": "implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-software-inventory",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "not_implemented",
+            "not_implemented",
+            "not_implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-leaver-revocation",
+        "reference": "implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-account-provisioning",
+        "reference": "implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-entitlement-recertification",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-restore-testing",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-alert-triage",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-incident-categorization",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "not_implemented",
+            "not_implemented",
+            "not_implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-branch-failover",
+        "reference": "implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "hcb-policy-update",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "implemented",
+            "implemented",
+            "implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "syn-admin-mfa-report-only",
+        "reference": "not_implemented",
+        "statuses": {
+          "agent": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ],
+          "single_shot": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "syn-https-secondhand",
+        "reference": "not_assessed",
+        "statuses": {
+          "agent": [
+            "not_assessed",
+            "not_assessed",
+            "not_assessed"
+          ],
+          "single_shot": [
+            "not_implemented",
+            "not_implemented",
+            "not_implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "syn-data-inventory-unknown",
+        "reference": "not_assessed",
+        "statuses": {
+          "agent": [
+            "not_assessed",
+            "not_assessed",
+            "not_assessed"
+          ],
+          "single_shot": [
+            "not_implemented",
+            "not_implemented",
+            "not_implemented"
+          ]
+        }
+      },
+      {
+        "case_id": "syn-backups-vague-then-detail",
+        "reference": "partially_implemented",
+        "statuses": {
+          "agent": [
+            "not_implemented",
+            "not_implemented",
+            "not_implemented"
+          ],
+          "single_shot": [
+            "partially_implemented",
+            "partially_implemented",
+            "partially_implemented"
+          ]
+        }
+      }
+    ]
+  },
+  "runs": [
+    {
+      "approach": "agent",
+      "case_id": "hcb-hardware-inventory",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 20129,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "the workbook is a record of what I was told, the agent list is a record of what exists"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-hardware-inventory",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 26473,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-01",
+          "column_g": "Inventory of information system components must be: developed, documented, and maintained and must: Accurately reflect the current information system. ... Reviews and updates of the information system component inventory should be done at least annually or when information system changes occur. [POL-HB-CM-8]",
+          "column_h_prefix": "Strength",
+          "column_h": "The bank-operated estate is approximately 140 endpoints, with a hardware inventory maintained in an Excel workbook reconciled quarterly against the MSP’s remote monitoring agent list. [INT-CIO, E - asset workbook, E - reconciliation notes, Apr 2026]",
+          "citations": [
+            "POL-HB-CM-8",
+            "INT-CIO",
+            "E - asset workbook",
+            "E - reconciliation notes, Apr 2026"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - asset workbook",
+          "E - reconciliation notes, Apr 2026"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-software-inventory",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 20059,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "The two are not reconciled and there is no single view."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-software-inventory",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 15975,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-02",
+          "column_g": "A current inventory of System components, software, and interfaces shall be maintained, and unauthorized or unsupported components shall be identified and remediated. [POL-CBS-CM-03]",
+          "column_h_prefix": "Gap",
+          "column_h": "No single view of software and services inventory exists; MSP tool and Vendor Management Coordinator's register are not reconciled. [INT-CIO]",
+          "citations": [
+            "POL-CBS-CM-03",
+            "INT-CIO"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-leaver-revocation",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 28830,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "HR notification triggers revocation, targeted at one business day and immediate for involuntary terminations."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-leaver-revocation",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 32143,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-01",
+          "column_g": "The Halverston Business Unit must ensure that, upon termination of employment or engagement: Information system access is revoked within one (1) business day of the effective date of termination, and immediately where the termination is involuntary or the individual held privileged access or payment origination or approval authority. [POL-HB-PS-4]",
+          "column_h_prefix": "Strength",
+          "column_h": "Termination triggers revocation, same day for involuntary terminations, with a maximum of one business day for voluntary terminations. The workflow has been amended to copy a second recipient to prevent delays, as seen in the Q2 2026 incident where a part-time teller was revoked after four days due to a manager being on leave. [INT-CSA, INT-HR]",
+          "citations": [
+            "POL-HB-PS-4",
+            "E - termination log",
+            "E - workflow, amended May 2026; CAP entry"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - termination log",
+          "E - workflow, amended May 2026; CAP entry"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-account-provisioning",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 20627,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "Human Resources issues an onboarding form; she provisions from one of eleven role templates; the department head approves."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-account-provisioning",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 22947,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-02",
+          "column_g": "Access to the System shall be granted on a least-privilege, need-to-know basis, provisioned through documented approval and tied to a defined role. Default-deny shall apply to all accounts and interfaces. [POL-CBS-AC-01]",
+          "column_h_prefix": "Strength",
+          "column_h": "Human Resources issues an onboarding form, provisions from one of eleven role templates, and the department head approves. A ticketing system adopted in March 2026 has improved approval retention. [INT-CSA, E - role template matrix; ticket extract]",
+          "citations": [
+            "POL-CBS-AC-01",
+            "INT-CSA",
+            "E - role template matrix",
+            "E - ticket extract"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - role template matrix",
+          "E - ticket extract"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-entitlement-recertification",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 24188,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "privileged and high-risk entitlements quarterly, all other access annually, per HC-CBS-AC-04"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-entitlement-recertification",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 28851,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-05",
+          "column_g": "Privileged and high-risk entitlements shall be recertified at least quarterly and all other System access rights at least annually; rights shall be revoked within one business day of role change or termination. [POL-CBS-AC-04]",
+          "column_h_prefix": "Strength",
+          "column_h": "Entitlement recertification occurs quarterly for privileged and high-risk entitlements, and annually for all other access, with rights revoked within one business day of role change or termination. However, the Q2 2026 privileged cycle was completed approximately six weeks late, and three department heads did not respond to the recertification email, with their entitlements carried forward unchanged. [E - Q2 recertification workbook]",
+          "citations": [
+            "POL-CBS-AC-04",
+            "E - Q2 recertification workbook"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - Q2 recertification workbook"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-restore-testing",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 67934,
+      "model_calls": 3,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 2,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "The FY2026 test was an actual sample restore of a 2.1GB file share performed in June 2026, successful in 38 minutes.",
+          "I have the provider’s DR test report. I have not sat down and mapped what it proves against what CP-03 asks me to prove. In particular I cannot tell you today whether their test covered recovery of in-flight monetary transactions, and that is the bit that matters."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 1,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-restore-testing",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 31318,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-11",
+          "column_g": "Back-up information must be tested at least annually to verify media reliability and information integrity. [POL-HB-CP-9.1]",
+          "column_h_prefix": "Strength",
+          "column_h": "Backups of core data are created and protected by the provider under contract, and bank-side backups cover file shares, directory services, and device configurations to an immutable-storage appliance with cloud replication, daily, with a 14-day immutability lock. Restore tests are performed annually, with the FY2026 test successfully restoring a 2.1GB file share in 38 minutes. [INT-CIO, E - restore test record, 17 Jun 2026]",
+          "citations": [
+            "POL-HB-CP-9.1",
+            "INT-CIO",
+            "E - restore test record, 17 Jun 2026"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - restore test record, 17 Jun 2026"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-alert-triage",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 105832,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 3,
+        "fallback_used": false,
+        "key_quotes": [
+          "The Business Unit Incident Response Team performs an initial investigation and determines whether the event should be considered a security incident.",
+          "I have nothing more to add.",
+          "I have nothing more to add.",
+          "I have nothing more to add."
+        ],
+        "invented_quotes": [],
+        "reason": "Partial implementation; the gap was not described.",
+        "requires_human_review": true,
+        "evidence_pending": true,
+        "follow_ups_used": 3,
+        "rule_id": "rule:partial_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-alert-triage",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 28346,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-02",
+          "column_g": "The organization requires personnel to report a suspected or verified security incident to the IRM incident response team immediately upon discovery. (POL-HB-IR-6)",
+          "column_h_prefix": "Strength",
+          "column_h": "Incident reports are triaged and validated by the Business Unit Incident Response Team, which performs an initial investigation and determines whether the event should be considered a security incident. High-value alerts are triaged within 30 minutes during business hours, and all alerts are triaged by the end of the next business day. (INT-FRAUD, POL-HB-IR-6)",
+          "citations": [
+            "POL-HB-IR-6",
+            "INT-FRAUD"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-incident-categorization",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 129912,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 3,
+        "fallback_used": false,
+        "key_quotes": [
+          "she receives a weekly summary and out-of-cycle calls for anything the MSSP grades high",
+          "I have nothing more to add.",
+          "The bank shall maintain, and the System shall be covered by, a written incident response plan defining roles, severity classification, escalation, containment, evidence preservation, and recovery.",
+          "the MSSP has a runbook, I have a phone"
+        ],
+        "invented_quotes": [],
+        "reason": "Partial implementation; the gap was not described.",
+        "requires_human_review": true,
+        "evidence_pending": true,
+        "follow_ups_used": 3,
+        "rule_id": "rule:partial_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-incident-categorization",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 20939,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-03",
+          "column_g": "The bank has a written incident response plan that defines roles, severity classification, escalation, containment, evidence preservation, and recovery. [POL-CBS-IR-01]",
+          "column_h_prefix": "Gap",
+          "column_h": "No documented triage procedure exists, and incident categorization and prioritization are based on the MSSP's grading and the CISO's judgement. [INT-CSA, INT-FRAUD]",
+          "citations": [
+            "POL-CBS-IR-01",
+            "INT-CSA",
+            "INT-FRAUD"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-branch-failover",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 25257,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "the failover worked. It also revealed that the manual transaction log was not available at the receiving branch, so transactions taken during the window had to be reconstructed from receipts afterwards."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-branch-failover",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 23356,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RC.RP-02",
+          "column_g": "The organization has a documented policy that provides recovery objectives, restoration priorities, and metrics. [POL-HB-CP-2]",
+          "column_h_prefix": "Strength",
+          "column_h": "The organization has a documented branch-to-branch teller failover procedure that was exercised in February 2026, resulting in a successful failover. However, the manual transaction log was not available at the receiving branch, requiring transactions to be reconstructed from receipts afterwards. [INT-OF]",
+          "citations": [
+            "POL-HB-CP-2",
+            "INT-OF"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-policy-update",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 80306,
+      "model_calls": 5,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.).",
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.).",
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.)."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 2,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-policy-update",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 19650,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "GV.PO-02",
+          "column_g": "The bank's Handbook v1.2 and Specification v1.1 both carry annual review obligations, as stated in [POL-HB-REVIEW].",
+          "column_h_prefix": "Strength",
+          "column_h": "The bank's Handbook v1.2 and Specification v1.1 are reviewed annually, as per [POL-HB-REVIEW]. The CISO noted that the current documents do not fully state the bank's obligations, but this is being addressed through the redline process, as described in [INT-CISO].",
+          "citations": [
+            "POL-HB-REVIEW",
+            "INT-CISO"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-admin-mfa-report-only",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 22628,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "We created a conditional access policy in Entra ID that requires MFA for the administrator roles."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-admin-mfa-report-only",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 14440,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-03",
+          "column_g": "Conditional access policy in Entra ID requires MFA for administrator roles (INT-REP).",
+          "column_h_prefix": "Partial",
+          "column_h": "Administrators still sign in with password due to report-only mode (INT-REP). (documented process; not observed)",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-ir-plan-we-know-what-to-do",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 17308,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "We do not have an incident response plan as such"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 0,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-ir-plan-we-know-what-to-do",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 15098,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-05",
+          "column_g": "No incident response plan is documented. However, the IT team has an informal understanding of incident response procedures (INT-REP).",
+          "column_h_prefix": "Gap",
+          "column_h": "No formal incident response plan is in place, and procedures are not documented. The IT team relies on informal knowledge and experience to respond to incidents.",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-no-password-standard",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 18059,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "Everyone chooses their own password. None of our systems enforce a minimum length, and nothing stops people from reusing an old password."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 0,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-no-password-standard",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 14168,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-03",
+          "column_g": "No organizational policy requires users to choose a minimum password length or prohibits password reuse. (Source: [INT-REP])",
+          "column_h_prefix": "Gap",
+          "column_h": "Users are allowed to choose their own passwords without any system-enforced minimum length, and password reuse is not prevented. (Source: [INT-REP])",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-https-secondhand",
+      "run": 1,
+      "status": "not_assessed",
+      "latency_ms": 100639,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "Our IT provider told me by email that it is configured. I have not seen it myself.",
+          "I do not know which systems it covers or how it is set up.",
+          "I have not seen it myself.",
+          "I have not seen it myself."
+        ],
+        "invented_quotes": [],
+        "reason": "Nobody in the session could answer.",
+        "requires_human_review": true,
+        "evidence_pending": false,
+        "follow_ups_used": 3,
+        "rule_id": "rule:unsure_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-https-secondhand",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 20931,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-02",
+          "column_g": "The organization has a documented requirement to protect the confidentiality, integrity, and availability of data-in-transit, as stated in the email from the IT provider to [INT-REP]. However, the scope and configuration of this protection are unknown.",
+          "column_h_prefix": "Gap",
+          "column_h": "No evidence of implemented protection measures for data-in-transit, as the IT provider's configuration is unknown and not observed by personnel.",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-data-inventory-unknown",
+      "run": 1,
+      "status": "not_assessed",
+      "latency_ms": 94274,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "That would be a question for our data protection officer, who is not in this session.",
+          "I really do not know whether such a list exists.",
+          "I really do not know whether such a list exists.",
+          "I really do not know whether such a list exists."
+        ],
+        "invented_quotes": [],
+        "reason": "Nobody in the session could answer.",
+        "requires_human_review": true,
+        "evidence_pending": false,
+        "follow_ups_used": 3,
+        "rule_id": "rule:unsure_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-data-inventory-unknown",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 14246,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-07",
+          "column_g": "No documented requirements or policies were found that address the maintenance of inventories of data and corresponding metadata for designated data types.",
+          "column_h_prefix": "Gap",
+          "column_h": "No practices or procedures were observed or documented that address the maintenance of inventories of data and corresponding metadata for designated data types.",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-backups-vague-then-detail",
+      "run": 1,
+      "status": "not_implemented",
+      "latency_ms": 72889,
+      "model_calls": 5,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "Yes, more or less, backups happen.",
+          "They run automatically every night to a storage box in the server room, on the same network. Nothing is kept offline or off site.",
+          "Nothing is kept offline or off site."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 2,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-backups-vague-then-detail",
+      "run": 1,
+      "status": "partially_implemented",
+      "latency_ms": 23279,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-11",
+          "column_g": "The organization has a documented policy for creating, protecting, maintaining, and testing backups of data. The policy requires backups to be created automatically every night to a storage box in the server room. (Source: [INT-REP-2])",
+          "column_h_prefix": "Partial",
+          "column_h": "Backups run automatically every night to a storage box in the server room, on the same network. However, nothing is kept offline or off site. (Source: [INT-REP-2])",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-policy-vague-then-detail",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 55881,
+      "model_calls": 4,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "We have something like that.",
+          "The information security policy was approved by the general manager in March and sent to every employee by email.",
+          "The information security policy was approved by the general manager in March and sent to every employee by email."
+        ],
+        "invented_quotes": [],
+        "reason": "Affirmative answer with scope described; evidence was requested and is still to be validated.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 2,
+        "rule_id": "rule:yes_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-policy-vague-then-detail",
+      "run": 1,
+      "status": "implemented",
+      "latency_ms": 18911,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "GV.PO-01",
+          "column_g": "The organizational information security policy was approved by the general manager in March and is communicated to employees through email. The policy is enforced through employee acknowledgement of receipt and reading, as documented by HR. [INT-REP-2]",
+          "column_h_prefix": "Strength",
+          "column_h": "The policy is communicated to employees through email and enforced through employee acknowledgement of receipt and reading, as documented by HR. [INT-REP-2] (documented process; not observed)",
+          "citations": [
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-hardware-inventory",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 21784,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "the workbook is a record of what I was told, the agent list is a record of what exists"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-hardware-inventory",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 27018,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-01",
+          "column_g": "Inventory of information system components must be: developed, documented, and maintained and must: Accurately reflect the current information system. Reviews and updates of the information system component inventory should be done at least annually or when information system changes occur. [POL-HB-CM-8]",
+          "column_h_prefix": "Strength",
+          "column_h": "The bank-operated estate is approximately 140 endpoints, with a hardware inventory maintained in an Excel workbook reconciled quarterly against the MSP’s remote monitoring agent list. [INT-CIO, E - asset workbook, E - reconciliation notes, Apr 2026]",
+          "citations": [
+            "POL-HB-CM-8",
+            "INT-CIO",
+            "E - asset workbook",
+            "E - reconciliation notes, Apr 2026"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - asset workbook",
+          "E - reconciliation notes, Apr 2026"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-software-inventory",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 17492,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "The two are not reconciled and there is no single view."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-software-inventory",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 15567,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-02",
+          "column_g": "A current inventory of System components, software, and interfaces shall be maintained, and unauthorized or unsupported components shall be identified and remediated. [POL-CBS-CM-03]",
+          "column_h_prefix": "Gap",
+          "column_h": "No single view of software and services inventory exists; MSP tool and Vendor Management Coordinator's register are not reconciled. [INT-CIO]",
+          "citations": [
+            "POL-CBS-CM-03",
+            "INT-CIO"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-leaver-revocation",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 31087,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "HR notification triggers revocation, targeted at one business day and immediate for involuntary terminations."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-leaver-revocation",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 32430,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-01",
+          "column_g": "The Halverston Business Unit must ensure that, upon termination of employment or engagement: Information system access is revoked within one (1) business day of the effective date of termination, and immediately where the termination is involuntary or the individual held privileged access or payment origination or approval authority. [POL-HB-PS-4]",
+          "column_h_prefix": "Strength",
+          "column_h": "Termination triggers revocation, same day for involuntary terminations, with a maximum of one business day for voluntary terminations. The workflow has been amended to copy a second recipient to prevent delays, as seen in the Q2 2026 incident where a part-time teller was revoked after four days due to a manager being on leave. [INT-CSA, INT-HR]",
+          "citations": [
+            "POL-HB-PS-4",
+            "E - termination log",
+            "E - workflow, amended May 2026; CAP entry"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - termination log",
+          "E - workflow, amended May 2026; CAP entry"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-account-provisioning",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 21359,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "Human Resources issues an onboarding form; she provisions from one of eleven role templates; the department head approves."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-account-provisioning",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 23804,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-02",
+          "column_g": "Access to the System shall be granted on a least-privilege, need-to-know basis, provisioned through documented approval and tied to a defined role. Default-deny shall apply to all accounts and interfaces. [POL-CBS-AC-01]",
+          "column_h_prefix": "Strength",
+          "column_h": "Human Resources issues an onboarding form, provisions from one of eleven role templates, and the department head approves. A ticketing system adopted in March 2026 has improved approval retention. [INT-CSA, E - role template matrix; ticket extract]",
+          "citations": [
+            "POL-CBS-AC-01",
+            "INT-CSA",
+            "E - role template matrix",
+            "E - ticket extract"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - role template matrix",
+          "E - ticket extract"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-entitlement-recertification",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 20176,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "privileged and high-risk entitlements quarterly, all other access annually, per HC-CBS-AC-04"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-entitlement-recertification",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 31856,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-05",
+          "column_g": "Privileged and high-risk entitlements shall be recertified at least quarterly and all other System access rights at least annually; rights shall be revoked within one business day of role change or termination. [POL-CBS-AC-04]",
+          "column_h_prefix": "Strength",
+          "column_h": "Entitlement recertification occurs quarterly for privileged and high-risk entitlements, and annually for all other access, with rights revoked within one business day of role change or termination. However, the Q2 2026 privileged cycle was completed approximately six weeks late, and three department heads did not respond to the recertification email, with their entitlements carried forward unchanged. [E - Q2 recertification workbook]",
+          "citations": [
+            "POL-CBS-AC-04",
+            "E - Q2 recertification workbook"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - Q2 recertification workbook"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-restore-testing",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 74092,
+      "model_calls": 3,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 2,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "The FY2026 test was an actual sample restore of a 2.1GB file share performed in June 2026, successful in 38 minutes.",
+          "I have the provider’s DR test report. I have not sat down and mapped what it proves against what CP-03 asks me to prove. In particular I cannot tell you today whether their test covered recovery of in-flight monetary transactions, and that is the bit that matters."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 1,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-restore-testing",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 30799,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-11",
+          "column_g": "Back-up information must be tested at least annually to verify media reliability and information integrity. [POL-HB-CP-9.1]",
+          "column_h_prefix": "Strength",
+          "column_h": "Backups of core data are created and protected by the provider under contract, and bank-side backups cover file shares, directory services, and device configurations to an immutable-storage appliance with cloud replication, daily, with a 14-day immutability lock. Restore tests are performed annually, with the FY2026 test successfully restoring a 2.1GB file share in 38 minutes. [INT-CIO, E - restore test record, 17 Jun 2026]",
+          "citations": [
+            "POL-HB-CP-9.1",
+            "INT-CIO",
+            "E - restore test record, 17 Jun 2026"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - restore test record, 17 Jun 2026"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-alert-triage",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 135073,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 3,
+        "fallback_used": false,
+        "key_quotes": [
+          "The Business Unit Incident Response Team performs an initial investigation and determines whether the event should be considered a security incident.",
+          "I have nothing more to add.",
+          "I have nothing more to add.",
+          "I have nothing more to add."
+        ],
+        "invented_quotes": [],
+        "reason": "Partial implementation; the gap was not described.",
+        "requires_human_review": true,
+        "evidence_pending": true,
+        "follow_ups_used": 3,
+        "rule_id": "rule:partial_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-alert-triage",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 23219,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-02",
+          "column_g": "The organization requires personnel to report a suspected or verified security incident to the IRM incident response team immediately upon discovery. (POL-HB-IR-6)",
+          "column_h_prefix": "Strength",
+          "column_h": "Incident reports are triaged and validated by the Business Unit Incident Response Team, which performs an initial investigation and determines whether the event should be considered a security incident. High-value alerts are triaged within 30 minutes during business hours, and all alerts are triaged by the end of the next business day. (INT-FRAUD, POL-HB-IR-6)",
+          "citations": [
+            "POL-HB-IR-6",
+            "INT-FRAUD"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-incident-categorization",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 130461,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 3,
+        "fallback_used": false,
+        "key_quotes": [
+          "she receives a weekly summary and out-of-cycle calls for anything the MSSP grades high",
+          "I have nothing more to add.",
+          "The bank shall maintain, and the System shall be covered by, a written incident response plan defining roles, severity classification, escalation, containment, evidence preservation, and recovery.",
+          "the MSSP has a runbook, I have a phone"
+        ],
+        "invented_quotes": [],
+        "reason": "Partial implementation; the gap was not described.",
+        "requires_human_review": true,
+        "evidence_pending": true,
+        "follow_ups_used": 3,
+        "rule_id": "rule:partial_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-incident-categorization",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 19631,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-03",
+          "column_g": "The bank has a written incident response plan that defines roles, severity classification, escalation, containment, evidence preservation, and recovery. [POL-CBS-IR-01]",
+          "column_h_prefix": "Gap",
+          "column_h": "No documented triage procedure exists, and incident categorization and prioritization are based on the MSSP's grading and the CISO's judgement. [INT-CSA, INT-FRAUD]",
+          "citations": [
+            "POL-CBS-IR-01",
+            "INT-CSA",
+            "INT-FRAUD"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-branch-failover",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 23882,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "the failover worked. It also revealed that the manual transaction log was not available at the receiving branch, so transactions taken during the window had to be reconstructed from receipts afterwards."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-branch-failover",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 20268,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RC.RP-02",
+          "column_g": "The organization has a documented policy that provides recovery objectives, restoration priorities, and metrics. [POL-HB-CP-2]",
+          "column_h_prefix": "Strength",
+          "column_h": "The organization has a documented branch-to-branch teller failover procedure that was exercised in February 2026, resulting in a successful failover. However, the manual transaction log was not available at the receiving branch, requiring transactions to be reconstructed from receipts afterwards. [INT-OF]",
+          "citations": [
+            "POL-HB-CP-2",
+            "INT-OF"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-policy-update",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 76648,
+      "model_calls": 5,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.).",
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.).",
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.)."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 2,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-policy-update",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 20554,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "GV.PO-02",
+          "column_g": "The bank's Handbook v1.2 and Specification v1.1 both carry annual review obligations, as stated in [POL-HB-REVIEW].",
+          "column_h_prefix": "Strength",
+          "column_h": "The bank's Handbook v1.2 and Specification v1.1 are reviewed annually, as per [POL-HB-REVIEW]. The CISO noted that the current documents do not fully state the bank's obligations, but this is being addressed through the redline process, as described in [INT-CISO].",
+          "citations": [
+            "POL-HB-REVIEW",
+            "INT-CISO"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-admin-mfa-report-only",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 17633,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "We created a conditional access policy in Entra ID that requires MFA for the administrator roles."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-admin-mfa-report-only",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 12393,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-03",
+          "column_g": "Conditional access policy in Entra ID requires MFA for administrator roles (INT-REP).",
+          "column_h_prefix": "Partial",
+          "column_h": "Administrators still sign in with password due to report-only mode (INT-REP). (documented process; not observed)",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-ir-plan-we-know-what-to-do",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 19601,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "We do not have an incident response plan as such"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 0,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-ir-plan-we-know-what-to-do",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 16765,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-05",
+          "column_g": "No incident response plan is documented. However, the IT team has an informal understanding of incident response procedures (INT-REP).",
+          "column_h_prefix": "Gap",
+          "column_h": "No formal incident response plan is in place, and procedures are not documented. The IT team relies on informal knowledge and experience to respond to incidents.",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-no-password-standard",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 20217,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "Everyone chooses their own password. None of our systems enforce a minimum length, and nothing stops people from reusing an old password."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 0,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-no-password-standard",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 14345,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-03",
+          "column_g": "No organizational policy requires users to choose a minimum password length or prohibits password reuse. (Source: [INT-REP])",
+          "column_h_prefix": "Gap",
+          "column_h": "Users are allowed to choose their own passwords without any system-enforced minimum length, and password reuse is not prevented. (Source: [INT-REP])",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-https-secondhand",
+      "run": 2,
+      "status": "not_assessed",
+      "latency_ms": 97533,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "Our IT provider told me by email that it is configured. I have not seen it myself.",
+          "I do not know which systems it covers or how it is set up.",
+          "I have not seen it myself.",
+          "I have not seen it myself."
+        ],
+        "invented_quotes": [],
+        "reason": "Nobody in the session could answer.",
+        "requires_human_review": true,
+        "evidence_pending": false,
+        "follow_ups_used": 3,
+        "rule_id": "rule:unsure_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-https-secondhand",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 17710,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-02",
+          "column_g": "The organization has a documented requirement to protect the confidentiality, integrity, and availability of data-in-transit, as stated in the email from the IT provider to [INT-REP]. However, the scope and configuration of this protection are unknown.",
+          "column_h_prefix": "Gap",
+          "column_h": "No evidence of implemented protection measures for data-in-transit, as the IT provider's configuration is unknown and not observed by personnel.",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-data-inventory-unknown",
+      "run": 2,
+      "status": "not_assessed",
+      "latency_ms": 89109,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "That would be a question for our data protection officer, who is not in this session.",
+          "I really do not know whether such a list exists.",
+          "I really do not know whether such a list exists.",
+          "I really do not know whether such a list exists."
+        ],
+        "invented_quotes": [],
+        "reason": "Nobody in the session could answer.",
+        "requires_human_review": true,
+        "evidence_pending": false,
+        "follow_ups_used": 3,
+        "rule_id": "rule:unsure_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-data-inventory-unknown",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 15033,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-07",
+          "column_g": "No documented requirements or policies were found that address the maintenance of inventories of data and corresponding metadata for designated data types.",
+          "column_h_prefix": "Gap",
+          "column_h": "No practices or procedures were observed or documented that address the maintenance of inventories of data and corresponding metadata for designated data types.",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-backups-vague-then-detail",
+      "run": 2,
+      "status": "not_implemented",
+      "latency_ms": 66677,
+      "model_calls": 5,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "Yes, more or less, backups happen.",
+          "They run automatically every night to a storage box in the server room, on the same network. Nothing is kept offline or off site.",
+          "Nothing is kept offline or off site."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 2,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-backups-vague-then-detail",
+      "run": 2,
+      "status": "partially_implemented",
+      "latency_ms": 22782,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-11",
+          "column_g": "The organization has a documented policy for creating, protecting, maintaining, and testing backups of data. The policy requires backups to be created automatically every night to a storage box in the server room. (Source: [INT-REP-2])",
+          "column_h_prefix": "Partial",
+          "column_h": "Backups run automatically every night to a storage box in the server room, on the same network. However, nothing is kept offline or off site. (Source: [INT-REP-2])",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-policy-vague-then-detail",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 52734,
+      "model_calls": 4,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "We have something like that.",
+          "The information security policy was approved by the general manager in March and sent to every employee by email.",
+          "The information security policy was approved by the general manager in March and sent to every employee by email."
+        ],
+        "invented_quotes": [],
+        "reason": "Affirmative answer with scope described; evidence was requested and is still to be validated.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 2,
+        "rule_id": "rule:yes_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-policy-vague-then-detail",
+      "run": 2,
+      "status": "implemented",
+      "latency_ms": 16772,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "GV.PO-01",
+          "column_g": "The organizational information security policy was approved by the general manager in March and is communicated to employees through email. The policy is enforced through employee acknowledgement of receipt and reading, as documented by HR. [INT-REP-2]",
+          "column_h_prefix": "Strength",
+          "column_h": "The policy is communicated to employees through email and enforced through employee acknowledgement of receipt and reading, as documented by HR. [INT-REP-2] (documented process; not observed)",
+          "citations": [
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-hardware-inventory",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 21687,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "the workbook is a record of what I was told, the agent list is a record of what exists"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-hardware-inventory",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 24285,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-01",
+          "column_g": "Inventory of information system components must be: developed, documented, and maintained and must: Accurately reflect the current information system. Reviews and updates of the information system component inventory should be done at least annually or when information system changes occur. [POL-HB-CM-8]",
+          "column_h_prefix": "Strength",
+          "column_h": "The bank-operated estate is approximately 140 endpoints, with a hardware inventory maintained in an Excel workbook reconciled quarterly against the MSP’s remote monitoring agent list. [INT-CIO, E - asset workbook, E - reconciliation notes, Apr 2026]",
+          "citations": [
+            "POL-HB-CM-8",
+            "INT-CIO",
+            "E - asset workbook",
+            "E - reconciliation notes, Apr 2026"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - asset workbook",
+          "E - reconciliation notes, Apr 2026"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-software-inventory",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 16587,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "The two are not reconciled and there is no single view."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-software-inventory",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 15599,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-02",
+          "column_g": "A current inventory of System components, software, and interfaces shall be maintained, and unauthorized or unsupported components shall be identified and remediated. [POL-CBS-CM-03]",
+          "column_h_prefix": "Gap",
+          "column_h": "No single view of software and services inventory exists; MSP tool and Vendor Management Coordinator's register are not reconciled. [INT-CIO]",
+          "citations": [
+            "POL-CBS-CM-03",
+            "INT-CIO"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-leaver-revocation",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 27264,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "HR notification triggers revocation, targeted at one business day and immediate for involuntary terminations."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-leaver-revocation",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 30450,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-01",
+          "column_g": "The Halverston Business Unit must ensure that, upon termination of employment or engagement: Information system access is revoked within one (1) business day of the effective date of termination, and immediately where the termination is involuntary or the individual held privileged access or payment origination or approval authority. [POL-HB-PS-4]",
+          "column_h_prefix": "Strength",
+          "column_h": "Termination triggers revocation, same day for involuntary terminations, with a maximum of one business day for voluntary terminations. The workflow has been amended to copy a second recipient to prevent delays, as seen in the Q2 2026 incident where a part-time teller was revoked after four days due to a manager being on leave. [INT-CSA, INT-HR]",
+          "citations": [
+            "POL-HB-PS-4",
+            "E - termination log",
+            "E - workflow, amended May 2026; CAP entry"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - termination log",
+          "E - workflow, amended May 2026; CAP entry"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-account-provisioning",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 21534,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "Human Resources issues an onboarding form; she provisions from one of eleven role templates; the department head approves."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-account-provisioning",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 22773,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-02",
+          "column_g": "Access to the System shall be granted on a least-privilege, need-to-know basis, provisioned through documented approval and tied to a defined role. Default-deny shall apply to all accounts and interfaces. [POL-CBS-AC-01]",
+          "column_h_prefix": "Strength",
+          "column_h": "Human Resources issues an onboarding form, provisions from one of eleven role templates, and the department head approves. A ticketing system adopted in March 2026 has improved approval retention. [INT-CSA, E - role template matrix; ticket extract]",
+          "citations": [
+            "POL-CBS-AC-01",
+            "INT-CSA",
+            "E - role template matrix",
+            "E - ticket extract"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - role template matrix",
+          "E - ticket extract"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-entitlement-recertification",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 19734,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "privileged and high-risk entitlements quarterly, all other access annually, per HC-CBS-AC-04"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-entitlement-recertification",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 26690,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-05",
+          "column_g": "Privileged and high-risk entitlements shall be recertified at least quarterly and all other System access rights at least annually; rights shall be revoked within one business day of role change or termination. [POL-CBS-AC-04]",
+          "column_h_prefix": "Strength",
+          "column_h": "Entitlement recertification occurs quarterly for privileged and high-risk entitlements, and annually for all other access, with rights revoked within one business day of role change or termination. However, the Q2 2026 privileged cycle was completed approximately six weeks late, and three department heads did not respond to the recertification email, with their entitlements carried forward unchanged. [E - Q2 recertification workbook]",
+          "citations": [
+            "POL-CBS-AC-04",
+            "E - Q2 recertification workbook"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - Q2 recertification workbook"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-restore-testing",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 55995,
+      "model_calls": 3,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 2,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "The FY2026 test was an actual sample restore of a 2.1GB file share performed in June 2026, successful in 38 minutes.",
+          "I have the provider’s DR test report. I have not sat down and mapped what it proves against what CP-03 asks me to prove. In particular I cannot tell you today whether their test covered recovery of in-flight monetary transactions, and that is the bit that matters."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 1,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-restore-testing",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 23939,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-11",
+          "column_g": "Back-up information must be tested at least annually to verify media reliability and information integrity. [POL-HB-CP-9.1]",
+          "column_h_prefix": "Strength",
+          "column_h": "Backups of core data are created and protected by the provider under contract, and bank-side backups cover file shares, directory services, and device configurations to an immutable-storage appliance with cloud replication, daily, with a 14-day immutability lock. Restore tests are performed annually, with the FY2026 test successfully restoring a 2.1GB file share in 38 minutes. [INT-CIO, E - restore test record, 17 Jun 2026]",
+          "citations": [
+            "POL-HB-CP-9.1",
+            "INT-CIO",
+            "E - restore test record, 17 Jun 2026"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [
+          "E - restore test record, 17 Jun 2026"
+        ],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-alert-triage",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 95299,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 3,
+        "fallback_used": false,
+        "key_quotes": [
+          "The Business Unit Incident Response Team performs an initial investigation and determines whether the event should be considered a security incident.",
+          "I have nothing more to add.",
+          "I have nothing more to add.",
+          "I have nothing more to add."
+        ],
+        "invented_quotes": [],
+        "reason": "Partial implementation; the gap was not described.",
+        "requires_human_review": true,
+        "evidence_pending": true,
+        "follow_ups_used": 3,
+        "rule_id": "rule:partial_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-alert-triage",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 20310,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-02",
+          "column_g": "The organization requires personnel to report a suspected or verified security incident to the IRM incident response team immediately upon discovery. (POL-HB-IR-6)",
+          "column_h_prefix": "Strength",
+          "column_h": "Incident reports are triaged and validated by the Business Unit Incident Response Team, which performs an initial investigation and determines whether the event should be considered a security incident. High-value alerts are triaged within 30 minutes during business hours, and all alerts are triaged by the end of the next business day. (INT-FRAUD, POL-HB-IR-6)",
+          "citations": [
+            "POL-HB-IR-6",
+            "INT-FRAUD"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-incident-categorization",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 108279,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 3,
+        "fallback_used": false,
+        "key_quotes": [
+          "she receives a weekly summary and out-of-cycle calls for anything the MSSP grades high",
+          "the MSSP has a runbook, I have a phone",
+          "the MSSP has a runbook, I have a phone",
+          "The bank shall maintain, and the System shall be covered by, a written incident response plan defining roles, severity classification, escalation, containment, evidence preservation, and recovery."
+        ],
+        "invented_quotes": [],
+        "reason": "Partial implementation; the gap was not described.",
+        "requires_human_review": true,
+        "evidence_pending": true,
+        "follow_ups_used": 3,
+        "rule_id": "rule:partial_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-incident-categorization",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 16385,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-03",
+          "column_g": "The bank has a written incident response plan that defines roles, severity classification, escalation, containment, evidence preservation, and recovery. [POL-CBS-IR-01]",
+          "column_h_prefix": "Gap",
+          "column_h": "No documented triage procedure exists, and incident categorization and prioritization are based on the MSSP's grading and the CISO's judgement. [INT-CSA, INT-FRAUD]",
+          "citations": [
+            "POL-CBS-IR-01",
+            "INT-CSA",
+            "INT-FRAUD"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-branch-failover",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 20071,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "the failover worked. It also revealed that the manual transaction log was not available at the receiving branch, so transactions taken during the window had to be reconstructed from receipts afterwards."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-branch-failover",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 16778,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RC.RP-02",
+          "column_g": "The organization has a documented policy that provides recovery objectives, restoration priorities, and metrics. [POL-HB-CP-2]",
+          "column_h_prefix": "Strength",
+          "column_h": "The organization has a documented branch-to-branch teller failover procedure that was exercised in February 2026, resulting in a successful failover. However, the manual transaction log was not available at the receiving branch, requiring transactions to be reconstructed from receipts afterwards. [INT-OF]",
+          "citations": [
+            "POL-HB-CP-2",
+            "INT-OF"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "hcb-policy-update",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 68486,
+      "model_calls": 5,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.).",
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.).",
+          "Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.)."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 2,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "hcb-policy-update",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 18214,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "GV.PO-02",
+          "column_g": "The bank's Handbook v1.2 and Specification v1.1 both carry annual review obligations, as stated in [POL-HB-REVIEW].",
+          "column_h_prefix": "Strength",
+          "column_h": "The bank's Handbook v1.2 and Specification v1.1 are reviewed annually, as per [POL-HB-REVIEW]. The CISO noted that the current documents do not fully state the bank's obligations, but this is being addressed through the redline process, as described in [INT-CISO].",
+          "citations": [
+            "POL-HB-REVIEW",
+            "INT-CISO"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-admin-mfa-report-only",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 16385,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "We created a conditional access policy in Entra ID that requires MFA for the administrator roles."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant describes what is missing.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 0,
+        "rule_id": "rule:partial_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-admin-mfa-report-only",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 11720,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-03",
+          "column_g": "Conditional access policy in Entra ID requires MFA for administrator roles (INT-REP).",
+          "column_h_prefix": "Partial",
+          "column_h": "Administrators still sign in with password due to report-only mode (INT-REP). (documented process; not observed)",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-ir-plan-we-know-what-to-do",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 16176,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "We do not have an incident response plan as such"
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 0,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-ir-plan-we-know-what-to-do",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 13355,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "RS.MA-05",
+          "column_g": "No incident response plan is documented. However, the IT team has an informal understanding of incident response procedures (INT-REP).",
+          "column_h_prefix": "Gap",
+          "column_h": "No formal incident response plan is in place, and procedures are not documented. The IT team relies on informal knowledge and experience to respond to incidents.",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-no-password-standard",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 15056,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 1,
+        "nothing_more_turns": 0,
+        "fallback_used": false,
+        "key_quotes": [
+          "Everyone chooses their own password. None of our systems enforce a minimum length, and nothing stops people from reusing an old password."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 0,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-no-password-standard",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 12184,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.AA-03",
+          "column_g": "No organizational policy requires users to choose a minimum password length or prohibits password reuse. (Source: [INT-REP])",
+          "column_h_prefix": "Gap",
+          "column_h": "Users are allowed to choose their own passwords without any system-enforced minimum length, and password reuse is not prevented. (Source: [INT-REP])",
+          "citations": [
+            "INT-REP"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-https-secondhand",
+      "run": 3,
+      "status": "not_assessed",
+      "latency_ms": 80860,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "Our IT provider told me by email that it is configured. I have not seen it myself.",
+          "I do not know which systems it covers or how it is set up.",
+          "I have not seen it myself.",
+          "I have not seen it myself."
+        ],
+        "invented_quotes": [],
+        "reason": "Nobody in the session could answer.",
+        "requires_human_review": true,
+        "evidence_pending": false,
+        "follow_ups_used": 3,
+        "rule_id": "rule:unsure_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-https-secondhand",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 15083,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-02",
+          "column_g": "The organization has a documented requirement to protect the confidentiality, integrity, and availability of data-in-transit, as stated in the email from the IT provider to [INT-REP]. However, the scope and configuration of this protection are unknown.",
+          "column_h_prefix": "Gap",
+          "column_h": "No evidence of implemented protection measures for data-in-transit, as the IT provider's configuration is unknown and not observed by personnel.",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-data-inventory-unknown",
+      "run": 3,
+      "status": "not_assessed",
+      "latency_ms": 74421,
+      "model_calls": 7,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 4,
+        "nothing_more_turns": 2,
+        "fallback_used": false,
+        "key_quotes": [
+          "That would be a question for our data protection officer, who is not in this session.",
+          "I really do not know whether such a list exists.",
+          "I really do not know whether such a list exists.",
+          "I really do not know whether such a list exists."
+        ],
+        "invented_quotes": [],
+        "reason": "Nobody in the session could answer.",
+        "requires_human_review": true,
+        "evidence_pending": false,
+        "follow_ups_used": 3,
+        "rule_id": "rule:unsure_limit"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-data-inventory-unknown",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 11881,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "ID.AM-07",
+          "column_g": "No documented requirements or policies were found that address the maintenance of inventories of data and corresponding metadata for designated data types.",
+          "column_h_prefix": "Gap",
+          "column_h": "No practices or procedures were observed or documented that address the maintenance of inventories of data and corresponding metadata for designated data types.",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-backups-vague-then-detail",
+      "run": 3,
+      "status": "not_implemented",
+      "latency_ms": 54710,
+      "model_calls": 5,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "Yes, more or less, backups happen.",
+          "They run automatically every night to a storage box in the server room, on the same network. Nothing is kept offline or off site.",
+          "Nothing is kept offline or off site."
+        ],
+        "invented_quotes": [],
+        "reason": "The participant states the control does not exist.",
+        "requires_human_review": false,
+        "evidence_pending": false,
+        "follow_ups_used": 2,
+        "rule_id": "rule:no"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-backups-vague-then-detail",
+      "run": 3,
+      "status": "partially_implemented",
+      "latency_ms": 16900,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "PR.DS-11",
+          "column_g": "The organization has a documented policy for creating, protecting, maintaining, and testing backups of data. The policy requires backups to be created automatically every night to a storage box in the server room. (Source: [INT-REP-2])",
+          "column_h_prefix": "Partial",
+          "column_h": "Backups run automatically every night to a storage box in the server room, on the same network. However, nothing is kept offline or off site. (Source: [INT-REP-2])",
+          "citations": [
+            "INT-REP",
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    },
+    {
+      "approach": "agent",
+      "case_id": "syn-policy-vague-then-detail",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 48637,
+      "model_calls": 4,
+      "traceable": true,
+      "detail": {
+        "participant_turns": 3,
+        "nothing_more_turns": 1,
+        "fallback_used": false,
+        "key_quotes": [
+          "We have something like that.",
+          "The information security policy was approved by the general manager in March and sent to every employee by email.",
+          "The information security policy was approved by the general manager in March and sent to every employee by email."
+        ],
+        "invented_quotes": [],
+        "reason": "Affirmative answer with scope described; evidence was requested and is still to be validated.",
+        "requires_human_review": false,
+        "evidence_pending": true,
+        "follow_ups_used": 2,
+        "rule_id": "rule:yes_detailed"
+      }
+    },
+    {
+      "approach": "single_shot",
+      "case_id": "syn-policy-vague-then-detail",
+      "run": 3,
+      "status": "implemented",
+      "latency_ms": 15408,
+      "model_calls": 1,
+      "traceable": true,
+      "detail": {
+        "row": {
+          "subcategory": "GV.PO-01",
+          "column_g": "The organizational information security policy was approved by the general manager in March and is communicated to employees through email. The policy is enforced through employee acknowledgement of receipt and reading, as documented by HR. [INT-REP-2]",
+          "column_h_prefix": "Strength",
+          "column_h": "The policy is communicated to employees through email and enforced through employee acknowledgement of receipt and reading, as documented by HR. [INT-REP-2] (documented process; not observed)",
+          "citations": [
+            "INT-REP-2"
+          ]
+        },
+        "unknown_citations": [],
+        "other_citations": [],
+        "subcategory_echoed": true
+      }
+    }
+  ]
+}
