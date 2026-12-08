@@ -59,6 +59,8 @@ The snapshot lists the tenant's users and administrators, so the API only shows 
 
 `20261130_0015_tenant_check_results` adds `public.tenant_check_results` (AGRC-162): one row per identity check and snapshot, written in the same transaction as the snapshot. The checks are MFA required for all users (PR.AA-03), the number of Global Administrators (PR.AA-05) and accounts inactive for 90+ days (PR.AA-01). Each row stores the outcome (`pass`, `fail` or `not_available`), what was observed and its `tenant_configuration:` sources, and links to the assessment's control with that code when there is one. These rows are evidence only: they never write `control_results`.
 
+`20261208_0024_mfa_registration_check` allows a fourth check, `mfa_registration` (PR.AA-03): enabled member accounts that have not registered an MFA method, from the MFA registration report (needs Entra ID P1).
+
 ## NIST CSF 2.0 Core catalog
 
 `20261201_0019_framework_elements` adds `public.framework_elements` (AGRC-173): one row per NIST CSF 2.0 Core outcome (6 functions, 22 categories and 106 subcategories) under a framework version, with its code, level, parent code, name (functions and categories) and official description, in framework order. `(framework_version_id, code)` is unique. It is shared catalog data with no organization data, so it has no `organization_id`; RLS is enabled like on the other application tables.

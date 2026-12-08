@@ -1256,7 +1256,8 @@ class TenantCheckResult(Base):
             name="fk_tenant_check_results_control_same_assessment",
         ),
         CheckConstraint(
-            "check_id IN ('mfa_required', 'global_admin_count', 'inactive_accounts')", name="check_id"
+            "check_id IN ('mfa_required', 'global_admin_count', 'inactive_accounts', 'mfa_registration')",
+            name="check_id",
         ),
         CheckConstraint("outcome IN ('pass', 'fail', 'not_available')", name="outcome"),
         CheckConstraint("jsonb_typeof(sources) = 'array'", name="sources_is_array"),
