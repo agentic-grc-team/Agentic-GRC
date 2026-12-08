@@ -9,9 +9,10 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.api.v1.dependencies import get_db_session
-from app.db.models import OrganizationMembership
+from app.db.models import ControlResult, OrganizationMembership
 from app.main import app
 from app.schemas.decision_trace import DecisionTrace
 from app.schemas.expert_review import ReviewDecision
@@ -19,6 +20,7 @@ from app.security.auth import get_current_user
 from app.services import remediation
 from app.services.decision_traces import record_trace
 from app.services.evidence_links import document_reference, link_evidence_to_control
+from app.services.evidence_verification import verify_linked_evidence, withdraw_evidence_verification
 from app.services.expert_reviews import save_review_decision
 from app.services.assessment_scope import KB_SCOPES
 from app.services.knowledge_bases import load_knowledge_base
@@ -253,6 +255,55 @@ def test_sources_cite_interview_answers_by_reference_and_files_linked_before_the
     }
     assert mfa["confidence"] == pytest.approx(0.9)
 
+
+
+def test_a_file_a_consultant_verified_is_sufficient_evidence_and_withdrawing_undoes_it(db, api, demo):  # noqa: F811
+    # AGRC-269: verifying a linked file in expert review is the only way a file gets a verdict.
+    result = db.scalar(
+        select(ControlResult).where(ControlResult.assessment_control_id == demo.controls["PR.AA-03"].id)
+    )
+    demo.assessment.status = "in_progress"  # a completed assessment's evidence can no longer be verified
+    db.commit()
+    verify_linked_evidence(db, result.id, demo.policy.id, "Policy read, MFA required.", demo.consultant)
+
+    export = api.get(url(demo.organization.id, demo.assessment.id)).json()
+    assert validate_payload(export) == []
+    mfa = next(f for f in export["findings"] if f["id"].endswith("/PR.AA-03"))
+    (evidence,) = mfa["evidence"]
+    assert evidence["state"] == "provided_sufficient"
+    assert evidence["validated_by"] == "aligo_consultant"
+    assert evidence["artifact_ref"] == document_reference(demo.policy.id)
+    assert evidence["validation_note"].startswith("mfa-policy.txt was verified by an Aligo consultant")
+    assert export["x_agentic_grc"]["unverified_evidence"] == []
+
+    withdraw_evidence_verification(db, result.id, demo.policy.id, demo.consultant)
+    export = api.get(url(demo.organization.id, demo.assessment.id)).json()
+    mfa = next(f for f in export["findings"] if f["id"].endswith("/PR.AA-03"))
+    assert mfa["evidence"] == []
+    assert [item["file_id"] for item in export["x_agentic_grc"]["unverified_evidence"]] == [str(demo.policy.id)]
+
+
+def test_a_verified_file_of_a_not_implemented_control_is_not_called_sufficient(db, api):  # noqa: F811
+    organization = make_organization(db)
+    consultant = member(db, organization, "consultant")
+    assessment = make_assessment(db, organization)
+    control = make_control(db, organization, assessment, control_code="PR.AA-03")
+    row = agent_result(db, organization, assessment, "PR.AA-03", "not_implemented")
+    review(db, row, consultant)
+    document = store(db, organization, original_filename="old-policy.txt", assessment_id=assessment.id)
+    link_evidence_to_control(db, organization.id, document.id, control.id, consultant.id)
+    assessment.status = "in_progress"  # a completed assessment's evidence can no longer be verified
+    db.commit()
+    verify_linked_evidence(db, row.id, document.id, None, consultant)
+    api.as_user(consultant)
+
+    export = api.get(url(organization.id, assessment.id)).json()
+
+    assert validate_payload(export) == []
+    (finding,) = export["findings"]
+    assert all(item["state"] != "provided_sufficient" for item in finding["evidence"])
+    (listed,) = export["x_agentic_grc"]["unverified_evidence"]
+    assert (listed["file_id"], listed["verification"]) == (str(document.id), "verified")
 
 def test_a_consultant_version_is_modified_with_confidence_one_and_a_stated_absence(api, demo):
     export = api.get(url(demo.organization.id, demo.assessment.id)).json()

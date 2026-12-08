@@ -21,8 +21,9 @@ by the Product Owner:
 - Nothing is invented. Fields without a source (estimated effort, improvement score, solutions,
   participants, company size and country) are left out, and the extension block says so.
 - Interview answers are cited by reference only, never with their text (ADR 0003).
-- A file a member linked is never given a sufficiency verdict: nobody verifies files yet, so it is a
-  source and an unverified item in the extension block, not an `evidence[]` entry.
+- A file a member linked is given a verdict only when a consultant verified it in expert review
+  (AGRC-269): it is then `provided_sufficient`, validated by `aligo_consultant`. A file nobody
+  verified is a source and an unverified item in the extension block, never an `evidence[]` entry.
 
 The JSON schema accepts an export with no findings, so the tests also check this module's own rules:
 every final result is a finding or is listed as not exported with a reason, and every finding has
@@ -70,6 +71,9 @@ OMITTED_FIELDS = {
 }
 
 INTERVIEW_SOURCE = "interview_turn"
+# A verified file is exported as evidence for these statuses only. For another status it stays in
+# the extension block with its verification, since "sufficient" would contradict the result.
+EVIDENCE_STATUSES = ("implemented", "partially_implemented")
 
 
 class CynomiExportError(Exception):
@@ -126,6 +130,8 @@ def build_cynomi_export(
     ]
     for result in sorted(final_results, key=lambda item: item.code):
         for file in result.linked_evidence:
+            if file.verification == "verified" and result.control_status in EVIDENCE_STATUSES:
+                continue  # an evidence[] entry of the finding (AGRC-269)
             unverified.append(
                 {
                     "control_code": result.code,
@@ -423,9 +429,28 @@ def _evidence(
     agent decision that said otherwise, for example after a failed Microsoft 365 check or a
     document, is making a judgment, not recording a statement, so no evidence state is invented.
 
-    An uploaded file is never given a verdict (sufficient or insufficient), because nobody has
-    verified it yet. It is listed as a source and as unverified evidence in the extension block.
+    A linked file a consultant verified in expert review (AGRC-269) is `provided_sufficient` for a
+    control that is implemented or partially implemented: the consultant confirmed that it supports
+    the practice. A file nobody verified is never given a verdict; it is listed as a source and as
+    unverified evidence in the extension block.
     """
+    verified = [file for file in result.linked_evidence if file.verification == "verified"]
+    if verified and result.control_status in EVIDENCE_STATUSES:
+        examples = "; ".join(question.evidence_examples)
+        requirement = f"Any of: {examples}" if examples else "A document that supports the practice"
+        return [
+            {
+                "requirement": requirement,
+                "state": "provided_sufficient",
+                "artifact_ref": document_reference(file.id),
+                "validated_by": "aligo_consultant",
+                "validation_note": (
+                    f"{file.file_name} was verified by an Aligo consultant in expert review"
+                    + (f" on {_utc(file.verified_at).date().isoformat()}." if file.verified_at else ".")
+                ),
+            }
+            for file in verified
+        ]
     if result.control_status == "not_implemented":
         statement = _stated_absence(final)
         if statement is None:
