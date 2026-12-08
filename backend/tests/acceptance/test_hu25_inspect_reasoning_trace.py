@@ -296,8 +296,7 @@ def test_hu25_ac4_users_without_access_get_no_trace_data(db, api):
     api.login(outsider)
     for url in (cross_traces, f"{cross_traces}/export"):
         response = api.get(url)
-        assert response.status_code == 200
+        # The assessment belongs to another organization: same answer as a missing one (AGRC-238).
+        assert response.status_code == 404
         for trace_id in trace_ids:
             assert trace_id not in response.text
-    assert api.get(cross_traces).json() == []
-    assert api.get(f"{cross_traces}/export").json()["trace_count"] == 0

@@ -135,7 +135,7 @@ const mockReportView = {
       code: "ID.AM-01",
       title: "Hardware inventory",
       reason: "rejected_awaiting_new_version",
-      reason_label: "Rejected by reviewer — new assessment required",
+      reason_label: "Rejected by reviewer — consultant version pending",
     },
     {
       code: "DE.CM-01",

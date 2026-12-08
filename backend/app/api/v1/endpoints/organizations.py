@@ -21,6 +21,8 @@ from app.schemas.organizations import (
     InvitationCreate,
     InvitationCreated,
     InvitationSummary,
+    MembershipSummary,
+    MembershipUpdate,
     OrganizationCreate,
     OrganizationCreated,
     OrganizationSummary,
@@ -344,7 +346,8 @@ def create_invitation(
         )
         if pending:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A pending invitation already exists for this email.")
-        token, token_hash = create_invitation_token()
+        send_email = payload.delivery == "email"
+        token, token_hash = create_invitation_token() if send_email else (None, None)
         invitation = OrganizationInvitation(
             organization_id=organization_id,
             email=email,
@@ -356,16 +359,17 @@ def create_invitation(
         )
         db.add(invitation)
         db.flush()
-        organization = db.get(Organization, organization_id)
-        assert organization is not None
-        send_invitation_email(
-            settings,
-            recipient=email,
-            organization_name=organization.name,
-            role=payload.role,
-            token=token,
-            expires_at=invitation.expires_at,
-        )
+        if send_email:
+            organization = db.get(Organization, organization_id)
+            assert organization is not None
+            send_invitation_email(
+                settings,
+                recipient=email,
+                organization_name=organization.name,
+                role=payload.role,
+                token=token,
+                expires_at=invitation.expires_at,
+            )
         db.commit()
         db.refresh(invitation)
         return InvitationCreated(
@@ -375,7 +379,7 @@ def create_invitation(
             role=payload.role,
             status="pending",
             expires_at=invitation.expires_at,
-            delivery_status="sent",
+            delivery_status="sent" if send_email else "not_sent",
         )
     except HTTPException:
         db.rollback()
@@ -389,6 +393,156 @@ def create_invitation(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The invitation could not be sent. Configure SMTP and try again.",
         ) from exc
+
+
+def _require_organization_administrator(db: Session, organization_id: UUID, user: User) -> Organization:
+    organization = db.get(Organization, organization_id)
+    if organization is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+    if not _organization_administrator(db, organization_id, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Active administrator membership required.")
+    return organization
+
+
+def _membership_summary(membership: OrganizationMembership, email: str) -> MembershipSummary:
+    return MembershipSummary(
+        id=membership.id,
+        organization_id=membership.organization_id,
+        user_id=membership.user_id,
+        email=email,
+        role=membership.role,
+        status=membership.status,
+        created_at=membership.created_at,
+        updated_at=membership.updated_at,
+    )
+
+
+def _membership_in_organization(
+    db: Session, organization_id: UUID, membership_id: UUID
+) -> OrganizationMembership:
+    membership = db.scalar(
+        select(OrganizationMembership)
+        .where(
+            OrganizationMembership.id == membership_id,
+            OrganizationMembership.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
+    if membership is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership not found.")
+    return membership
+
+
+def _reject_self_change(membership: OrganizationMembership, user: User) -> None:
+    if membership.user_id == user.id and not user.is_platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot change or remove your own membership. Ask another administrator.",
+        )
+
+
+def _ensure_another_active_administrator(
+    db: Session, organization_id: UUID, membership: OrganizationMembership
+) -> None:
+    """Refuse to leave an organization without an active administrator.
+
+    Callers must hold the organization row lock so two concurrent changes cannot each
+    see the other administrator and remove both.
+    """
+    if membership.role != "administrator" or membership.status != "active":
+        return
+    other_administrator = db.scalar(
+        select(OrganizationMembership.id)
+        .where(
+            OrganizationMembership.organization_id == organization_id,
+            OrganizationMembership.id != membership.id,
+            OrganizationMembership.role == "administrator",
+            OrganizationMembership.status == "active",
+        )
+        .limit(1)
+    )
+    if other_administrator is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The organization must keep at least one active administrator.",
+        )
+
+
+def _lock_organization(db: Session, organization_id: UUID) -> None:
+    db.scalar(select(Organization.id).where(Organization.id == organization_id).with_for_update())
+
+
+@router.get("/{organization_id}/members", response_model=list[MembershipSummary])
+def list_members(
+    organization_id: UUID,
+    db: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> list[MembershipSummary]:
+    _require_organization_administrator(db, organization_id, user)
+    rows = db.execute(
+        select(OrganizationMembership, User.email)
+        .join(User, User.id == OrganizationMembership.user_id)
+        .where(OrganizationMembership.organization_id == organization_id)
+        .order_by(OrganizationMembership.status, func.lower(User.email))
+    ).all()
+    return [_membership_summary(membership, email) for membership, email in rows]
+
+
+@router.patch("/{organization_id}/members/{membership_id}", response_model=MembershipSummary)
+def update_member(
+    organization_id: UUID,
+    membership_id: UUID,
+    payload: MembershipUpdate,
+    db: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> MembershipSummary:
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Provide a new role or status.",
+        )
+    try:
+        _require_organization_administrator(db, organization_id, user)
+        _lock_organization(db, organization_id)
+        membership = _membership_in_organization(db, organization_id, membership_id)
+        _reject_self_change(membership, user)
+        new_role = changes.get("role", membership.role)
+        new_status = changes.get("status", membership.status)
+        if new_role != "administrator" or new_status != "active":
+            _ensure_another_active_administrator(db, organization_id, membership)
+        membership.role = new_role
+        membership.status = new_status
+        db.commit()
+        db.refresh(membership)
+        email = db.scalar(select(User.email).where(User.id == membership.user_id))
+        return _membership_summary(membership, email)
+    except HTTPException:
+        db.rollback()
+        raise
+
+
+@router.delete(
+    "/{organization_id}/members/{membership_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_member(
+    organization_id: UUID,
+    membership_id: UUID,
+    db: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> None:
+    try:
+        _require_organization_administrator(db, organization_id, user)
+        _lock_organization(db, organization_id)
+        membership = _membership_in_organization(db, organization_id, membership_id)
+        _reject_self_change(membership, user)
+        _ensure_another_active_administrator(db, organization_id, membership)
+        db.delete(membership)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
 
 
 @router.get("/me/invitations", response_model=list[InvitationSummary])

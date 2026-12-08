@@ -412,6 +412,80 @@ describe("ExpertReviewWorkspace", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps a rejected result in the queue until the consultant gives their version", async () => {
+    submitReviewDecision.mockResolvedValueOnce({
+      result_id: pendingReview.result_id,
+      outcome: "rejected",
+      comment: "The answer was misread.",
+      message: "Review decision saved successfully.",
+    });
+
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+
+    fireEvent.change(screen.getByLabelText("Review comment"), {
+      target: { value: "The answer was misread." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+
+    // AGRC-264: the control stays open with only one way forward.
+    expect(await screen.findByRole("heading", { name: "Rejected AI result" })).toBeInTheDocument();
+    expect(screen.getByText("The answer was misread.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Provide the consultant version");
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "PR.AA-03 (rejected)" })).toBeInTheDocument();
+
+    submitReviewDecision.mockResolvedValueOnce({
+      result_id: pendingReview.result_id,
+      outcome: "modified",
+      comment: "Consultant version.",
+      message: "Review decision saved successfully.",
+    });
+
+    // The decision cooldown (1 s) keeps the actions disabled for a moment after a decision.
+    const provide = screen.getByRole("button", { name: "Provide consultant version" });
+    await waitFor(() => expect(provide).toBeEnabled(), { timeout: 2000 });
+    fireEvent.click(provide);
+    fireEvent.change(screen.getByLabelText("Modified status"), {
+      target: { value: "not_implemented" },
+    });
+    fireEvent.change(screen.getByLabelText("Review comment"), {
+      target: { value: "Consultant version." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit consultant version" }));
+
+    await waitFor(() => {
+      expect(submitReviewDecision).toHaveBeenLastCalledWith(
+        pendingReview.result_id,
+        "modified",
+        "Consultant version.",
+        "test-token",
+        {
+          control_status: "not_implemented",
+          explanation: pendingReview.explanation,
+        },
+      );
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Assessment review complete" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("The consultant version was saved.");
+  });
+
+  it("shows a result rejected earlier with only the consultant version action", async () => {
+    listPendingReviews.mockResolvedValueOnce([
+      { ...pendingReview, rejected: true, rejection_comment: "Misread answer." },
+    ]);
+
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    expect(await screen.findByRole("heading", { name: "Rejected AI result" })).toBeInTheDocument();
+    expect(screen.getByText("Misread answer.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Provide consultant version" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit result" })).not.toBeInTheDocument();
+  });
+
   it("requires a non-blank modified explanation", async () => {
     render(<ExpertReviewWorkspace accessToken="test-token" />);
 

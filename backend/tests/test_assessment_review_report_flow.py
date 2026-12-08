@@ -185,10 +185,9 @@ def test_saved_agent_result_review_report_flow(db, outcome):
     db.commit()
     db.expire_all()
 
-    assert str(result_id) not in [
-        item.result_id
-        for item in list_pending_reviews(db, reviewer)
-    ]
+    # AGRC-264: a rejected result stays in the queue until the consultant gives their version.
+    still_pending = [item.result_id for item in list_pending_reviews(db, reviewer)]
+    assert (str(result_id) in still_pending) == (decision_data["outcome"] == "rejected")
 
     saved_review = db.get(ControlResultReview, review_id)
     original_result = db.get(ControlResult, result_id)

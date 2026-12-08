@@ -3,8 +3,8 @@
 Questions follow the client's topical modules, and their answers map many-to-many onto NIST CSF 2.0
 subcategories: one question can inform several subcategories, and one subcategory can be informed
 by several questions. Each question still closes with one status for the subcategories it maps to.
-When a later question in the same interview maps to a subcategory that an earlier question already
-assessed, the agent proposes one status for that subcategory from all of those answers, instead of
+When a later question of the assessment maps to a subcategory that an earlier question already
+assessed (in this session, or in an earlier one since AGRC-260), the agent proposes one status for that subcategory from all of those answers, instead of
 letting the last answer replace the earlier ones.
 
 The rules are conservative and provisional until Aligo confirms them:

@@ -16,6 +16,7 @@ framework or knowledge-base version. Details that already have their own documen
 | Decisions: framework scope, agent and LLM, data governance | [`decisions/`](decisions/) |
 | Reasoning trace schema, agent–backend contract, passage matching | [`design/`](design/) |
 | Knowledge base csf-0.3: scope, questions, mappings, open items | [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md) |
+| Questionnaire coverage and traceability, deviations from Aligo's methodology | [`knowledge-base/csf-0.3-coverage.md`](knowledge-base/csf-0.3-coverage.md) |
 | Acceptance tests traced to user stories | [`testing/acceptance-tests.md`](testing/acceptance-tests.md) |
 | Spanish answer interpretation: results and limitations | [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md) |
 | Code style and formatting rules | [`coding-standards.md`](coding-standards.md) |
@@ -88,7 +89,7 @@ On the Beta the request path is: university proxy → nginx `:80` → API `127.0
   | Area | Routes |
   |---|---|
   | Account | `GET /auth/me`, `POST /auth/accept-invitation` |
-  | Organizations and invitations | `/organizations`, `/organizations/{org}`, `/organizations/{org}/invitations`, `/organizations/me/invitations` |
+  | Organizations and invitations | `/organizations`, `/organizations/{org}`, `/organizations/{org}/invitations`, `/organizations/{org}/members`, `/organizations/me/invitations` |
   | Assessments | `/organizations/{org}/assessments`, `.../{assessment}`, `.../scope`, `.../controls` |
   | Interview | `.../{assessment}/interview`, `.../interview/status`, `.../interview/turns` |
   | Evidence | `/evidence/` (upload, list), `/evidence/links`, `/evidence/{id}/controls` |
@@ -166,14 +167,15 @@ The report has three endpoints under `/api/v1/organizations/{organization}/asses
 | `GET .../report.pdf` | The PDF, as `agentic-grc-report-{assessment_id}.pdf` |
 | `GET .../report.json` | The structured export, as `agentic-grc-report-{assessment_id}.json` |
 
-The PDF and the JSON have the same content as the preview, without the gap list. The JSON schema is
+The PDF and JSON include the preview's reviewed gap analysis (risk classification and preliminary remediation). The JSON schema is
 defined by the Pydantic models in `backend/app/schemas/report.py`:
 
 ```text
 ReportExport
 ├─ export_format: "agentic-grc.assessment-report"
-├─ export_version: "1.3"            (1.1 added results[].linked_evidence; 1.2 summary.compliance
-│                                     and comparison; 1.3 tenant_evidence)
+├─ export_version: "1.5"            (1.4 added maturity; 1.5 adds gap_list)
+├─ gap_list: GapList                 (provisional rules, reviewed gaps, risks, remediation,
+│                                   evidence associations and pending_controls)
 └─ report: ReportView
    ├─ organization: id, name, sector, size
    ├─ assessment: id, title, framework ("NIST CSF 2.0"), kb_version, status,
@@ -189,6 +191,7 @@ ReportExport
    ├─ exclusions[]: code, title, justification, reviewed_by, reviewed_at
    ├─ summary: controls_in_scope, finalized, pending, final_with_evidence_pending,
    │           coverage_pct, status_counts
+   ├─ maturity: current/target levels and gaps, or explicit insufficient information
    └─ tenant_evidence: null, or the newest Microsoft 365 snapshot of the assessment
        snapshot_id, collected_at, source, source_label, tenant_name,
        checks[]: check_id, title, control_code, outcome, outcome_label, summary,
@@ -212,7 +215,7 @@ Allowed values:
 
 `tenant_evidence.checks[].outcome` is `pass`, `fail` or `not_available`. These results are evidence for their subcategory; they never set a control status. The snapshot's user lists stay out of the report.
 
-Only reviewed results reach the report; drafts never do. Linked files appear with their metadata
+Only reviewed results reach the report and gap list; drafts never do. Linked files appear with their metadata
 and SHA-256 hash, never with their extracted text. Version 1.1 added `results[].linked_evidence`; a change that removes or renames a field should
 raise `export_version` again.
 
@@ -253,8 +256,8 @@ These are the places to touch:
    an entry still works in the interview and the report, but it gets no proposed passages, its gaps
    are listed as unclassified, and it gets no recommendation. Tests require an entry for every
    control in a KB scope, except the controls listed in `CONTROLS_AWAITING_TERMS` and
-   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`. Every control has its rule and template since
-   AGRC-202; the 19 controls csf-0.3 adds are still awaiting their passage-matching terms.
+   `CONTROLS_AWAITING_RULES` in `assessment_scope.py`. Today both lists are empty: every control has
+   its rule and template since AGRC-202, and its passage-matching terms since matcher `lexical-0.3`.
 5. **A framework other than NIST CSF 2.0.** `start_assessment` in `services/assessments.py` stores
    `framework_code="NIST-CSF"` and `framework_version="2.0"` for every assessment, and the report
    model has `"NIST CSF 2.0"` as the framework name. Both have to change, together with the
@@ -409,7 +412,7 @@ model, and the model's accuracy and latency are measured separately with the ben
 - **Knowledge base.** csf-0.3 covers the 22-subcategory MVP scope with 35 questions, but its
   mappings are provisional until Aligo confirms them, and new assessments still start with the
   3-question demo version unless csf-0.3 is chosen. Its other limits are listed in
-  [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#8-known-limitations).
+  [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#9-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
   (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them. Risks that
   Aligo has not rated yet are shown without a severity (AGRC-202).
@@ -418,7 +421,7 @@ model, and the model's accuracy and latency are measured separately with the ben
   page, only a section and a character range.
 - **No tenant connector.** There is no Microsoft 365 or Entra ID connector: evidence comes from
   interview answers and uploaded files only.
-- **Report exports.** The gap list is in the report preview, not in the PDF or JSON export.
+- **Report exports.** The gap list is in the preview, PDF and JSON export. Risk and remediation rules remain provisional.
 - **Synthetic data only.** Real organizational data stays blocked until the approvals in
   [ADR 0003](decisions/0003-interview-data-governance.md) are in place.
 - **Backups.** The nightly dump covers the database, not the evidence files on the app VM; they are

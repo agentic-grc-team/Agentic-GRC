@@ -6,6 +6,9 @@
 # a supplier's "terminación del contrato"). `known_miss: true` marks a passage the lexical matcher
 # cannot find yet; the test expects it to fail, so fixing it is noticed.
 #
+# The passages about the 19 controls csf-0.3 adds, and their traps, came with lexical-0.3; each
+# passage is matched against all 22 controls of csf-0.3.
+#
 # Synthetic text, written for this set. Checked by tests/test_spanish_documents.py.
 cases:
   # --- PR.AA-01: access removed when people leave ------------------------------------------
@@ -89,9 +92,6 @@ cases:
   - id: none-uniforme
     text: "El empleado debe usar el uniforme y portar el carné en las instalaciones."
     expected: []
-  - id: none-copias-de-seguridad
-    text: "Las copias de seguridad se revisan cada mes y se guardan en la nube."
-    expected: []
   - id: none-contrato-proveedor
     text: "La terminación del contrato con el proveedor de aseo se notifica con un mes de anticipación."
     expected: []
@@ -122,4 +122,267 @@ cases:
     expected: []
   - id: none-recertificacion-brigadas
     text: "La recertificación anual del personal de brigadas de emergencia es obligatoria."
+    expected: []
+
+  # --- The 19 controls csf-0.3 adds (lexical-0.3) -------------------------------------------
+  # --- ID.AM-01 / ID.AM-02: hardware and software inventories ---------------------------------
+  - id: inventory-equipos
+    text: "Sistemas mantiene el inventario de equipos con el número de serie, el responsable y la fecha de la última conexión de cada portátil."
+    expected: [ID.AM-01]
+  - id: inventory-hoja-de-vida
+    text: "Cada computador y servidor tiene su hoja de vida del equipo, que se actualiza cuando cambia de responsable."
+    expected: [ID.AM-01]
+  - id: inventory-software
+    text: "El inventario de software y de servicios en la nube indica el dueño de cada aplicación y la fecha de vencimiento de su licencia."
+    expected: [ID.AM-02]
+  - id: inventory-activos-generico
+    text: "El inventario de activos de TI se concilia cada trimestre con el reporte de descubrimiento de Intune."
+    expected: [ID.AM-01, ID.AM-02]
+
+  # --- ID.AM-05: assets prioritised by criticality ------------------------------------------
+  - id: criticality-bia
+    text: "El análisis de impacto al negocio asigna un nivel de criticidad a cada sistema, y los activos críticos reciben controles adicionales."
+    expected: [ID.AM-05]
+  - id: criticality-clasificacion
+    text: "La clasificación de la información distingue entre pública, de uso interno y confidencial."
+    expected: [ID.AM-05]
+
+  # --- ID.AM-07: data inventory -------------------------------------------------------------
+  - id: data-inventario-datos-personales
+    text: "El inventario de datos personales indica en qué sistema se almacena cada base de datos y quién es su responsable."
+    expected: [ID.AM-07]
+  - id: data-rnbd
+    text: "Las bases de datos con información de clientes están inscritas en el Registro Nacional de Bases de Datos de la SIC."
+    expected: [ID.AM-07]
+
+  # --- PR.AA-02: identity proofed and bound to one person -------------------------------------
+  - id: identity-validar-identidad
+    text: "Antes de crear el usuario, Sistemas valida la identidad del nuevo empleado con su documento de identidad y la solicitud aprobada por el jefe inmediato."
+    expected: [PR.AA-02]
+  - id: identity-intransferible
+    text: "El usuario es personal e intransferible y no debe prestarse a otra persona."
+    expected: [PR.AA-02]
+  - id: identity-cuentas-genericas
+    text: "No se permiten cuentas genéricas como recepción o admin; cada cuenta tiene un responsable."
+    expected: [PR.AA-02]
+
+  # --- PR.DS-01: data at rest -----------------------------------------------------------------
+  - id: at-rest-bitlocker
+    text: "Los discos de los portátiles se cifran con BitLocker a través de Intune, para proteger la información en caso de pérdida o robo."
+    expected: [PR.DS-01]
+  - id: at-rest-claves-de-cifrado
+    text: "Las bases de datos del core usan cifrado en reposo y las claves de cifrado se guardan en Azure Key Vault."
+    expected: [PR.DS-01]
+
+  # --- PR.DS-02: data in transit ------------------------------------------------------------
+  - id: in-transit-tls
+    text: "El correo con entidades externas se envía con TLS forzado y los documentos confidenciales se envían como correo cifrado."
+    expected: [PR.DS-02]
+  - id: in-transit-solo-https
+    text: "Los portales web que manejan datos de clientes aceptan conexiones solo HTTPS con certificado vigente."
+    expected: [PR.DS-02]
+
+  # --- PR.DS-11: backups --------------------------------------------------------------------
+  - id: backup-copias-de-seguridad
+    text: "Las copias de seguridad se revisan cada mes y se guardan en la nube."
+    expected: [PR.DS-11]
+  - id: backup-copia-fuera-de-linea
+    text: "El respaldo de la información se ejecuta de forma diaria y una copia fuera de línea se guarda en una sede distinta."
+    expected: [PR.DS-11]
+
+  # --- DE.CM-01: network monitoring ---------------------------------------------------------
+  - id: network-deteccion-de-intrusos
+    text: "El sistema de detección de intrusos genera alertas que el área de Infraestructura revisa todos los días."
+    expected: [DE.CM-01]
+  - id: network-trafico-sospechoso
+    text: "Se monitorea la red perimetral y el tráfico sospechoso se bloquea en el firewall."
+    expected: [DE.CM-01]
+  # "SOC" is only a supporting term ("SOC 2" is an audit report); here the firewall logs are the core.
+  - id: network-soc-registros-de-los-firewalls
+    text: "El SOC monitorea los registros de los firewalls 24/7."
+    expected: [DE.CM-01]
+  - id: network-logs-de-los-firewalls
+    text: "El equipo de seguridad revisa los logs de los firewalls cada mañana."
+    expected: [DE.CM-01]
+
+  # --- DE.CM-03: personnel activity and sign-ins ----------------------------------------------
+  - id: activity-registro-de-auditoria
+    text: "El registro de auditoría unificado de Microsoft 365 está activo y se revisan los inicios de sesión inusuales de los administradores."
+    expected: [DE.CM-03]
+  - id: activity-actividad-de-los-usuarios
+    text: "La actividad de los usuarios en el directorio activo se conserva durante un año."
+    expected: [DE.CM-03]
+
+  # --- DE.CM-09: endpoints and email filtering ------------------------------------------------
+  - id: endpoint-antivirus
+    text: "Todos los computadores y servidores tienen antivirus con EDR, y sus alertas se atienden el mismo día."
+    expected: [DE.CM-09]
+  - id: endpoint-filtro-de-correo
+    text: "El filtro de correo bloquea los adjuntos maliciosos y el equipo de Sistemas revisa la cuarentena cada semana."
+    expected: [DE.CM-09]
+
+  # --- DE.CM-01 / DE.CM-03 / DE.CM-09: round-the-clock monitoring (question LOG-02) ----------
+  - id: monitoring-soc-24-7
+    text: "Un centro de operaciones de seguridad externo atiende las alertas, incluidos fines de semana."
+    expected: [DE.CM-01, DE.CM-03, DE.CM-09]
+  - id: monitoring-24-7
+    text: "El proveedor presta monitoreo 24/7 de las alertas de seguridad."
+    expected: [DE.CM-01, DE.CM-03, DE.CM-09]
+  - id: monitoring-servicio-de-seguridad
+    text: "Un servicio de monitoreo de seguridad atiende las alertas fuera del horario laboral."
+    expected: [DE.CM-01, DE.CM-03, DE.CM-09]
+
+  # --- GV.PO-01: policy approved and communicated ---------------------------------------------
+  - id: policy-aprobada-junta
+    text: "La Política de Seguridad de la Información fue aprobada por la Junta Directiva y se publicó en la intranet."
+    expected: [GV.PO-01]
+  - id: policy-socializada
+    text: "La socialización de la política de seguridad de la información se hace en la inducción y cada colaborador firma la constancia de lectura."
+    expected: [GV.PO-01]
+
+  # --- GV.PO-02: policy reviewed and updated --------------------------------------------------
+  - id: policy-sera-revisada
+    text: "POLÍTICA DE SEGURIDAD DE LA INFORMACIÓN\nLa presente política será revisada una vez al año o cuando cambie la normativa aplicable."
+    expected: [GV.PO-02]
+  - id: policy-actualizacion
+    text: "La actualización de la política de seguridad de la información queda en el historial de versiones con la fecha y el responsable."
+    expected: [GV.PO-02]
+
+  # --- RS.MA-02 / RS.MA-03: incidents reported, triaged and classified ------------------------
+  - id: incident-reportar
+    text: "Todo colaborador debe reportar cualquier incidente de seguridad de la información a la mesa de ayuda, que lo registra y confirma si es real."
+    expected: [RS.MA-02]
+  - id: incident-clasificacion
+    text: "GESTIÓN DE INCIDENTES DE SEGURIDAD\nLa clasificación de incidentes asigna una severidad alta, media o baja según el impacto en el negocio."
+    expected: [RS.MA-03]
+
+  # --- RS.MA-04: escalation -------------------------------------------------------------------
+  - id: incident-matriz-de-escalamiento
+    text: "La matriz de escalamiento de incidentes de seguridad indica a quién se debe informar en cada nivel, incluida la gerencia y el proveedor de TI."
+    expected: [RS.MA-04]
+  - id: incident-escalar-a-la-gerencia
+    text: "Un incidente de seguridad grave se escala a la alta dirección en un máximo de dos horas."
+    expected: [RS.MA-04]
+  # "a" + "el" contracts to "al", and a plural verb is not a plural noun (#121 review).
+  - id: incident-se-escala-al-ciso
+    text: "Todo incidente de seguridad de la información se escala al CISO en menos de 4 horas."
+    expected: [RS.MA-04]
+  - id: incident-se-escalan-al-oficial
+    text: "Los incidentes de seguridad de la información se escalan al oficial de seguridad de la información."
+    expected: [RS.MA-04]
+  - id: incident-escalar-al-gerente
+    text: "Si el incidente de seguridad es grave, el analista debe escalar al gerente de TI."
+    expected: [RS.MA-04]
+
+  # --- RS.MA-05: criteria to start recovery ---------------------------------------------------
+  - id: incident-criterios-de-recuperacion
+    text: "El plan de respuesta a incidentes define los criterios de recuperación: el líder del incidente decide pasar a la recuperación cuando termina la contención."
+    expected: [RS.MA-05]
+
+  # --- RC.RP-02: recovery priorities ----------------------------------------------------------
+  - id: recovery-prioridades
+    text: "El plan de recuperación ante desastres fija las prioridades de recuperación: primero el core bancario, luego el correo."
+    expected: [RC.RP-02]
+
+  # --- RC.RP-05: restored systems verified ----------------------------------------------------
+  - id: recovery-sistema-restaurado
+    text: "Antes del retorno a la operación normal se verifica que el sistema restaurado esté libre de software malicioso."
+    expected: [RC.RP-05]
+
+  # --- Must match nothing (lexical-0.3 traps) -------------------------------------------------
+  - id: none-escalada-de-privilegios
+    text: "Las pruebas de penetración de ciberseguridad buscan vulnerabilidades de escalada de privilegios."
+    expected: []
+  - id: none-respaldo-de-la-gerencia
+    text: "El proyecto de la nueva base de datos cuenta con el respaldo de la gerencia y del comité de compras."
+    expected: []
+  - id: none-cuenta-personal-de-correo
+    text: "No se permite enviar información de la empresa a una cuenta personal de correo."
+    expected: []
+  - id: none-url-https
+    text: "Los formularios de vacaciones están en https://intranet.empresa.com.co/talento."
+    expected: []
+  - id: none-severidad-vulnerabilidad
+    text: "Las vulnerabilidades de ciberseguridad con nivel de severidad alto se corrigen en un máximo de treinta días."
+    expected: []
+  - id: none-simulacro-de-phishing
+    text: "Cada semestre se hace un simulacro de phishing con todo el personal."
+    expected: []
+  - id: none-inventario-de-papeleria
+    text: "El almacén lleva el control de existencias de papelería y elementos de aseo."
+    expected: []
+  - id: none-monitoreo-de-disponibilidad
+    text: "El servicio de monitoreo del proveedor revisa cada minuto la disponibilidad del sitio web."
+    expected: []
+  - id: none-informe-de-gestion
+    text: "El informe de gestión anual se presenta a la asamblea de accionistas."
+    expected: []
+
+  # --- Must match nothing: the same practice outside IT and security (#121 review) ------------
+  # Approval, review, inventories, escalation, triage, backups and recovery in HR, finance,
+  # customer-service, facilities and occupational-safety text. Controls with context words
+  # (ControlTerms.context) match only in an IT or security passage or under such a heading.
+  - id: none-politica-de-vacaciones-aprobada
+    text: "La política de vacaciones fue aprobada por la gerencia y se comunica a todo el personal en la inducción."
+    expected: []
+  - id: none-revision-politica-de-viaticos
+    text: "La revisión de la política de viáticos se hace anualmente con el área financiera."
+    expected: []
+  - id: none-inventario-de-activos-fijos
+    text: "El inventario de activos fijos se concilia con contabilidad cada año y cada activo tiene un responsable."
+    expected: []
+  - id: none-inventario-aire-acondicionado
+    text: "El jefe de mantenimiento lleva el inventario de equipos de aire acondicionado con su número de serie."
+    expected: []
+  - id: none-escalar-a-la-gerencia-comercial
+    text: "Si el cliente no queda satisfecho, el asesor debe escalar a la gerencia comercial en un máximo de 24 horas."
+    expected: []
+  - id: none-informar-gastos-a-la-gerencia
+    text: "Los gastos superiores a un millón de pesos se deben informar a la gerencia."
+    expected: []
+  - id: none-backup-de-un-jefe
+    text: "Cada jefe designa un backup que aprueba las solicitudes semanales durante sus vacaciones."
+    expected: []
+  # Second review of #121: a context word of another sense ("sistema") in the same sentence.
+  - id: none-backup-de-un-jefe-en-el-sistema
+    text: "Cada jefe designa un backup que aprueba las solicitudes semanales en el sistema de recursos humanos."
+    expected: []
+  - id: none-reporte-de-incidente-de-trabajo
+    text: "Todo accidente o incidente de trabajo se registra en el reporte de incidente y se envía a la ARL."
+    expected: []
+  - id: none-triaje-de-pacientes
+    text: "El triaje de pacientes en urgencias lo hace el personal de enfermería."
+    expected: []
+  - id: none-plan-de-recuperacion-de-cartera
+    text: "El plan de recuperación de cartera prioriza a los clientes con mora mayor a 90 días."
+    expected: []
+  - id: none-recuperacion-de-cartera-vencida
+    text: "Iniciar la recuperación de cartera vencida es responsabilidad del área de cobranza."
+    expected: []
+  - id: none-actividad-en-google-analytics
+    text: "La actividad de los usuarios en la aplicación móvil se mide con Google Analytics."
+    expected: []
+  - id: none-clasificacion-de-incidentes-de-servicio
+    text: "La clasificación de incidentes de servicio al cliente se hace según su severidad e impacto."
+    expected: []
+  - id: none-regreso-a-la-operacion-normal-de-la-sede
+    text: "Después de la remodelación, el regreso a la operación normal de la sede lo confirma el jefe administrativo."
+    expected: []
+  - id: none-comite-sst-reporte-de-incidente
+    text: "El comité de seguridad y salud en el trabajo revisa cada reporte de incidente con el área afectada."
+    expected: []
+  - id: none-politica-sst-aprobada
+    text: "La política de seguridad y salud en el trabajo fue aprobada por la gerencia y se publicó en la cartelera."
+    expected: []
+  - id: none-informe-soc-2-del-proveedor
+    text: "El informe SOC 2 del proveedor de nube se revisa cada año."
+    expected: []
+  - id: none-tarifa-se-escala-al-indice
+    text: "La tarifa del contrato se escala al índice de precios al consumidor cada año."
+    expected: []
+  - id: none-queja-se-escala-al-supervisor
+    text: "Si la queja no se resuelve, el asesor la escala al supervisor de turno."
+    expected: []
+  - id: none-reclamos-se-escalan-al-jefe
+    text: "Los reclamos de los clientes se escalan al jefe de servicio en 24 horas."
     expected: []

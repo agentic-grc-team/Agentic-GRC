@@ -11,6 +11,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
+from app.agent.llm import LOOPBACK_HOSTS
+
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = Path(os.environ.get("AGRC_ENV_FILE", str(BACKEND_DIR / ".env")))
@@ -47,6 +49,15 @@ class Settings(BaseSettings):
     interview_redaction_approved: bool = False
     interview_storage_approved: bool = False
     interview_topology_documented: bool = False
+    # Which model runs the interview (ADR 0005). Ollama is the default; Gemini is used only when
+    # selected here, never as an automatic fallback, and only with synthetic data.
+    agrc_llm_provider: Literal["ollama", "gemini"] = "ollama"
+    gemini_api_key: SecretStr | None = None
+    agrc_gemini_model: str = "gemini-3.5-flash"
+    # Unset (empty) leaves the model's own default; "low" keeps reasoning, and so latency, short.
+    agrc_gemini_thinking_level: Literal["minimal", "low", "medium", "high"] | None = "low"
+    # Room for the JSON answer plus any reasoning tokens, which count against the same limit.
+    agrc_gemini_max_output_tokens: int = Field(default=2048, ge=256, le=8192)
     agrc_ollama_host: str = "http://127.0.0.1:11434"
     agrc_ollama_api_key: SecretStr | None = None
     agrc_llm_model: str = "llama3.1:8b"
@@ -113,7 +124,14 @@ class Settings(BaseSettings):
             )
         return normalized
 
-    @field_validator("agrc_ollama_api_key", mode="before")
+    @field_validator("agrc_gemini_thinking_level", mode="before")
+    @classmethod
+    def treat_blank_thinking_level_as_unset(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower() or None
+        return value
+
+    @field_validator("agrc_ollama_api_key", "gemini_api_key", mode="before")
     @classmethod
     def treat_blank_model_api_key_as_unset(cls, value: object) -> object:
         # An empty or whitespace-only key (e.g. "AGRC_OLLAMA_API_KEY=" copied from .env.example)
@@ -128,7 +146,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_deployment_security(self) -> Settings:
         model_host = urlsplit(self.agrc_ollama_host)
-        is_local_model_host = model_host.hostname in {"localhost", "127.0.0.1", "::1"}
+        is_local_model_host = model_host.hostname in LOOPBACK_HOSTS
         if not is_local_model_host:
             if model_host.scheme != "https":
                 raise ValueError("A remote interview model host must use HTTPS.")
@@ -144,6 +162,25 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "A remote interview model requires AGRC_OLLAMA_API_KEY "
                     "(Ollama itself has no authentication)."
+                )
+
+        if self.agrc_llm_provider == "gemini":
+            # ADR 0005: the hosted model receives the interview prompts, so it needs the same
+            # explicit approvals as a remote Ollama host, and it is approved for synthetic data only.
+            if self.gemini_api_key is None:
+                raise ValueError("AGRC_LLM_PROVIDER=gemini requires GEMINI_API_KEY.")
+            if not self.interview_external_transfer_approved:
+                raise ValueError(
+                    "AGRC_LLM_PROVIDER=gemini requires INTERVIEW_EXTERNAL_TRANSFER_APPROVED=true."
+                )
+            if not self.interview_topology_documented:
+                raise ValueError(
+                    "AGRC_LLM_PROVIDER=gemini requires INTERVIEW_TOPOLOGY_DOCUMENTED=true."
+                )
+            if self.interview_data_mode != "synthetic":
+                raise ValueError(
+                    "AGRC_LLM_PROVIDER=gemini is approved for synthetic data only "
+                    "(INTERVIEW_DATA_MODE=synthetic, ADR 0005)."
                 )
 
         if self.ms365_data_mode == "graph":
@@ -207,6 +244,19 @@ class Settings(BaseSettings):
             if not self.smtp_starttls:
                 raise ValueError("SMTP_STARTTLS must be enabled in production.")
         return self
+
+    @property
+    def hosted_model_in_use(self) -> bool:
+        """True when interview prompts leave the deployment (Gemini, or a remote Ollama host)."""
+        if self.agrc_llm_provider != "ollama":
+            return True
+        return urlsplit(self.agrc_ollama_host).hostname not in LOOPBACK_HOSTS
+
+    @property
+    def gemini_key(self) -> str | None:
+        if self.gemini_api_key is None:
+            return None
+        return self.gemini_api_key.get_secret_value()
 
     @property
     def ollama_api_key(self) -> str | None:

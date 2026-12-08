@@ -100,7 +100,7 @@ class GapAnalysisRunRead(BaseModel):
 class ReportPreview(ReportView):
     """The report page's data: the report view plus the gap list built from that same view.
 
-    Only the on-screen preview carries the gap list. The PDF and JSON exports keep ReportView.
+    The PDF and JSON exports also carry the same reviewed gap analysis.
     """
 
     gap_list: GapList

@@ -38,6 +38,9 @@ class InterviewState(TypedDict, total=False):
     kb_version: str
     question_codes: list[str]
     in_scope_control_codes: list[str]
+    # Questions an earlier session of the assessment already closed (AGRC-228): left out of
+    # question_codes when this session started, so it does not ask them again.
+    skipped_question_codes: list[str]
     current_index: int
     follow_ups_used: int
     ambiguity_clarifications_used: int
@@ -64,7 +67,16 @@ def initial_state(
     question_codes: list[str],
     in_scope_control_codes: list[str] | None = None,
     kb_version: str | None = None,
+    skipped_question_codes: list[str] | None = None,
+    earlier_answers: dict[str, dict] | None = None,
 ) -> InterviewState:
+    """The state a new session starts from.
+
+    `earlier_answers` (AGRC-260) maps a question an earlier session of the assessment answered to
+    {"result": its ControlResult dump, "sources": its answer_sources entry}. They are the answers a
+    question of this session combines with when it maps to the same subcategory, as if they had been
+    answered earlier in this session; this session never asks them again (skipped_question_codes).
+    """
     if not question_codes:
         raise ValueError("Assessment has no interview questions configured.")
     if in_scope_control_codes is not None and not in_scope_control_codes:
@@ -86,6 +98,11 @@ def initial_state(
         state["kb_version"] = kb_version
     if in_scope_control_codes is not None:
         state["in_scope_control_codes"] = list(dict.fromkeys(in_scope_control_codes))
+    if skipped_question_codes:
+        state["skipped_question_codes"] = list(skipped_question_codes)
+    if earlier_answers:
+        state["results"] = {code: answer["result"] for code, answer in earlier_answers.items()}
+        state["answer_sources"] = {code: answer["sources"] for code, answer in earlier_answers.items()}
     return state
 
 
@@ -98,6 +115,27 @@ class Deps:
     # Answers the organization accepted from its documents, by control code (HU-13 D2).
     document_answers: dict[str, list[DocumentAnswer]] = field(default_factory=dict)
 
+
+
+_FALLBACK_NOTES = {
+    "timeout": "model timed out; deterministic fallback used",
+    "invalid_output": "model output was invalid; deterministic fallback used",
+    "unavailable": "model unavailable; deterministic fallback used",
+}
+
+
+def _timings(meta) -> dict:
+    """Where the time of a successful model call went, as reported by the provider (AGRC-262)."""
+    t = meta.timings
+    return {
+        "load_ms": t.load_ms,
+        "prompt_tokens": t.prompt_tokens,
+        "prompt_ms": t.prompt_ms,
+        "output_tokens": t.output_tokens,
+        "generation_ms": t.generation_ms,
+        **({"thinking_tokens": t.thinking_tokens} if t.thinking_tokens is not None else {}),
+        "attempts": meta.attempts,
+    }
 
 class InterviewNodes:
     def __init__(self, deps: Deps):
@@ -172,11 +210,30 @@ class InterviewNodes:
             if control_ids is None or answer["control_code"] in control_ids
         ]
 
-    def _document_answers_for(self, q: Question) -> list[DocumentAnswer]:
+    def _document_answers_for(self, s: InterviewState, q: Question) -> list[DocumentAnswer]:
+        """The accepted document answers to show with this question: each one only once (AGRC-228).
+
+        A subcategory can be informed by several questions (csf-0.3). An accepted answer is shown with
+        the question of this session that maps to its subcategory most strongly, the earliest one on a
+        tie, and on no other: the later questions combine with that answer instead of repeating it.
+        """
         answers = []
         for mapping in q.mappings:
-            answers.extend(self.d.document_answers.get(mapping.node_code, []))
+            if self._document_question(s, mapping.node_code) == q.code:
+                answers.extend(self.d.document_answers.get(mapping.node_code, []))
         return answers
+
+    def _document_question(self, s: InterviewState, control_code: str) -> str | None:
+        """The question of this session that shows the accepted answers about this subcategory."""
+        best: tuple[float, int] | None = None
+        chosen = None
+        for position, code in enumerate(self._question_codes(s)):
+            for mapping in self.d.kb.get(code).mappings:
+                if mapping.node_code == control_code:
+                    rank = (-mapping.confidence, position)
+                    if best is None or rank < best:
+                        best, chosen = rank, code
+        return chosen
 
     @staticmethod
     def _document_decisions(s: InterviewState) -> list[dict]:
@@ -209,7 +266,7 @@ class InterviewNodes:
     def ask_question(self, s: InterviewState) -> dict:
         q = self._question(s)
         prefix = "Thank you. Let's move on to the next question.\n\n" if s["current_index"] > 0 else ""
-        answers = self._document_answers_for(q)
+        answers = self._document_answers_for(s, q)
         if answers:
             # The question text stays last, so the turn is still recognised as this question.
             confirmed = "\n".join(self._shown_answer(answer) for answer in answers)
@@ -237,17 +294,22 @@ class InterviewNodes:
         q = self._question(s)
         turns = self._turns_for(s, q.code)
         system, user = prompts.interpret(q, self._model_dialogue(q, turns))
-        meta, fallback = None, False
+        meta, fallback, failure = None, False, None
         try:
             interp, meta = self.d.llm.structured(
                 prompt_id=prompts.INTERPRET_ID, prompt_version=prompts.INTERPRET_VERSION,
                 system=system, user=user, schema=AnswerInterpretation,
             )
-        except LLMError:
+        except LLMError as error:
             interp, fallback = heuristic_interpret(turns[-1]["content"]), True
-            # Provider exceptions can contain endpoint URLs or response bodies.
-            # Keep the durable trace free of that potentially sensitive detail.
-            interp.rationale += " (model unavailable; deterministic fallback used)"
+            # Provider exceptions can contain endpoint URLs or response bodies. Keep the durable
+            # trace free of that detail: only the failure reason and the time spent (AGRC-262).
+            failure = {
+                "reason": getattr(error, "reason", "unavailable"),
+                "elapsed_ms": getattr(error, "elapsed_ms", None),
+                "model_name": getattr(self.d.llm, "model_name", None),
+            }
+            interp.rationale += f" ({_FALLBACK_NOTES.get(failure['reason'], _FALLBACK_NOTES['unavailable'])})"
 
         step = decide_next_step(
             interp,
@@ -269,11 +331,15 @@ class InterviewNodes:
                 "interpretation": interp.model_dump(mode="json"),
                 "next_step": step.model_dump(mode="json"),
                 **({"document_answers": self._document_decisions(s)} if s.get("document_answers") else {}),
+                # AGRC-262: why the model was not used, or where the time of a model call went.
+                **({"fallback": failure} if failure else {}),
+                **({"model_timings": _timings(meta)} if meta and getattr(meta, "timings", None) else {}),
             },
             rationale=f"{interp.rationale} → {step.reason} [{step.rule_id}]",
             confidence=interp.confidence,
             requires_human_review=step.requires_human_review,
-            latency_ms=meta.latency_ms if meta else None,
+            # A fallback keeps the time the failed call took, so a timeout shows as ~AGRC_LLM_TIMEOUT_S.
+            latency_ms=meta.latency_ms if meta else (failure or {}).get("elapsed_ms"),
             fallback_used=fallback,
         )
         return {
@@ -535,7 +601,8 @@ class InterviewNodes:
         The groups keep the order of the question's mappings; earlier questions are in interview
         order.
         """
-        order = self._question_codes(s)
+        # Answers from earlier sessions (AGRC-260) were given before any question of this session.
+        order = list(s.get("skipped_question_codes", [])) + self._question_codes(s)
         groups: dict[tuple, list[str]] = {}
         for control_id in control_ids:
             earlier = tuple(
