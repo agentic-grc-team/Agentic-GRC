@@ -229,9 +229,10 @@ base, and what is still open:
   subcategories rest on one question each (RS.MA-03, RS.MA-04, RS.MA-05, RC.RP-02;
   [csf-0.3-coverage.md](csf-0.3-coverage.md), section 3), and the combining rules, the report and
   the export have no "partially assessed" state.
-- **Passage-matching terms are lexical.** Matcher `lexical-0.3` has English and Spanish terms for
-  all 22 subcategories, so documents get proposed passages and answer proposals for them. A passage
-  that describes a practice without naming any of its terms is not found (see
+- **Passage-matching terms are lexical.** The matcher (`MATCHER_VERSION` in
+  `backend/app/services/passage_matching.py`) has English and Spanish terms for all 22
+  subcategories, so documents get proposed passages and answer proposals for them. A passage that
+  describes a practice without naming any of its terms is not found (see
   `docs/design/hu12-passage-matching.md`).
 - **Microsoft 365 checks** cover PR.AA-01, PR.AA-03 and PR.AA-05 only.
 - **Questions from YAML only.** There is no loader for the knowledge-base tables, so a csf-0.3
