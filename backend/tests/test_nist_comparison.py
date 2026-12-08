@@ -439,3 +439,20 @@ def test_the_document_lists_every_case_with_its_reference():
                f"{c.reference} | {c.basis.replace('_', ' ')} |")
         assert row in document, c.id
     assert f"`{CASES.version}`" in document or f"version: {CASES.version}" in document
+
+
+RESULTS_DIR = Path(__file__).resolve().parents[2] / "docs" / "testing" / "results"
+
+
+@pytest.mark.parametrize("path", sorted(RESULTS_DIR.glob("*-nist-baseline-*.json")), ids=lambda p: p.name)
+def test_committed_results_match_their_runs_and_the_document(path):
+    # The raw runs of a real comparison (AGRC-179). The measures are recomputed from the runs, and
+    # the table in the document is the one they give. A change to the cases needs a new run.
+    record = json.loads(path.read_text(encoding="utf-8"))
+    summary = summarize(CASES.cases, [RunResult(**r) for r in record["runs"]])
+    document = (RESULTS_DIR.parent / "nist-baseline-comparison.md").read_text(encoding="utf-8")
+
+    assert record["cases_version"] == CASES.version
+    assert json.loads(json.dumps(summary)) == record["summary"]
+    assert render_summary(summary) in document
+    assert path.name in document
