@@ -16,6 +16,7 @@ framework or knowledge-base version. Details that already have their own documen
 | Decisions: framework scope, agent and LLM, data governance | [`decisions/`](decisions/) |
 | Reasoning trace schema, agent–backend contract, passage matching | [`design/`](design/) |
 | Knowledge base csf-0.3: scope, questions, mappings, open items | [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md) |
+| Questionnaire coverage and traceability, deviations from Aligo's methodology | [`knowledge-base/csf-0.3-coverage.md`](knowledge-base/csf-0.3-coverage.md) |
 | Acceptance tests traced to user stories | [`testing/acceptance-tests.md`](testing/acceptance-tests.md) |
 | Spanish answer interpretation: results and limitations | [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md) |
 | Code style and formatting rules | [`coding-standards.md`](coding-standards.md) |

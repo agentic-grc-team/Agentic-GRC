@@ -4,7 +4,7 @@
 | --- | --- |
 | Story | AGRC-172: author the 22-subcategory assessment flow and the many-to-many mappings |
 | Subtasks | AGRC-174 questionnaire structure and coverage · AGRC-175 many-to-many mappings · AGRC-176 validation and versioning |
-| Files | Questions and mappings: `backend/app/agent/data/kb_csf_0_3.yaml` · Scope: `backend/app/services/assessment_scope.py` · Versions and checks: `backend/app/services/knowledge_bases.py` · Combining answers: `backend/app/agent/aggregation.py` |
+| Files | Questions and mappings: `backend/app/agent/data/kb_csf_0_3.yaml` · Scope: `backend/app/services/assessment_scope.py` · Versions and checks: `backend/app/services/knowledge_bases.py` · Combining answers: `backend/app/agent/aggregation.py` · Coverage and traceability: `backend/app/services/kb_coverage.py` |
 | Status | Provisional: every mapping stays `provisional` until Aligo confirms it (section 6) |
 | Default version | `demo-0.2` stays the default for new assessments until the Product Owner decides; csf-0.3 is chosen when the assessment is created |
 
@@ -67,30 +67,9 @@ informs it, a `confidence` and whether Aligo has confirmed it (`confirmation`, `
 - Every subcategory has at least one direct mapping (confidence 0.75 or more). A side mapping
   (0.6 to 0.7) records that an answer also says something about a related outcome.
 
-| Subcategory | Questions (strongest mapping first) |
-| --- | --- |
-| GV.PO-01 | ISM-01, ISM-03 |
-| GV.PO-02 | ISM-02, ISM-03 |
-| ID.AM-01 | AST-01, AST-03 |
-| ID.AM-02 | AST-02, AST-03 |
-| ID.AM-05 | AST-04, DAT-02, BCM-03 |
-| ID.AM-07 | DAT-01, DAT-02 |
-| PR.AA-01 | IAM-03, HRM-01, ACC-01 |
-| PR.AA-02 | ACC-02, ACC-01 |
-| PR.AA-03 | IAM-01, RAC-01, PWD-01 |
-| PR.AA-05 | IAM-02, ADS-01, IAM-03, HRM-01 |
-| PR.DS-01 | END-01, CLD-01 |
-| PR.DS-02 | EML-01, WEB-01 |
-| PR.DS-11 | BCM-01, BCM-02 |
-| DE.CM-01 | NET-01, LOG-02 |
-| DE.CM-03 | LOG-01, LOG-02 |
-| DE.CM-09 | END-02, EML-02, LOG-01, LOG-02 |
-| RS.MA-02 | INC-01, INC-02 |
-| RS.MA-03 | INC-02 |
-| RS.MA-04 | INC-03 |
-| RS.MA-05 | INC-04 |
-| RC.RP-02 | BCM-03 |
-| RC.RP-05 | BCM-04, BCM-02 |
+The full matrix, both ways (subcategory to questions and question to subcategories), is generated
+from the question file in [csf-0.3-coverage.md](csf-0.3-coverage.md), section 2, and a test keeps it
+in step with the file (AGRC-181).
 
 ### Combining the answers of one subcategory
 
@@ -254,5 +233,7 @@ it otherwise.
   question asks as "no" instead of "partial" (section 4), so the proposed status is more severe than
   the answer. The consultant reviewing the result can correct it; a larger model or a question split in two would
   avoid it.
-- **Coverage and traceability report.** The matrix in section 3 is written by hand; AGRC-181 adds the
-  automated coverage and traceability checks.
+- **Coverage and traceability.** [csf-0.3-coverage.md](csf-0.3-coverage.md) has the generated matrix,
+  the review of its findings (four subcategories rest on one question, six justifications cite no
+  Implementation Example, seven questions ask two things), the deviations from Aligo's methodology
+  and the limits of the checks (AGRC-181).
