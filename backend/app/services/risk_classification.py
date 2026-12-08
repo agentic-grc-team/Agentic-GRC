@@ -332,6 +332,25 @@ def classify_gap(control_code: str, control_status: str) -> GapClassification | 
     """
     if control_status not in GAP_STATUS_ORDER:
         return None
+    rule, risks = control_classification(control_code)
+    return GapClassification(
+        control_code=control_code,
+        control_status=control_status,
+        priority=rule.priority,
+        risks=risks,
+        reason=rule.reason,
+    )
+
+
+def control_classification(
+    control_code: str,
+) -> tuple[ControlRule, tuple[tuple[str, str | None], ...]]:
+    """The rule of a control and its risks, most severe first, whatever the control's status.
+
+    Priority belongs to the control, not to its status, so a control that is fulfilled keeps the
+    same priority and risks (the Cynomi export, AGRC-205, needs them for every finding). Raises
+    ValueError for a control without a rule or with a risk outside Aligo's vocabulary.
+    """
     rule = CONTROL_RULES.get(control_code)
     if rule is None:
         raise ValueError(f"No risk classification rule for control {control_code}.")
@@ -348,13 +367,7 @@ def classify_gap(control_code: str, control_status: str) -> GapClassification | 
         key=lambda risk: SEVERITY_ORDER.index(risk[1]),
     )
     unrated = [(name, None) for name in rule.risks if name not in RISK_SEVERITIES]
-    return GapClassification(
-        control_code=control_code,
-        control_status=control_status,
-        priority=rule.priority,
-        risks=tuple(rated + unrated),
-        reason=rule.reason,
-    )
+    return rule, tuple(rated + unrated)
 
 
 def _severity_rank(severity: str | None) -> int:
