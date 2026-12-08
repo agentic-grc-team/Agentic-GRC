@@ -616,3 +616,44 @@ questions:
         justification: "Agreed criticality criteria applied to the assets is how assets are prioritized (ID.AM-05 Ex1 to Ex3: define prioritization criteria, apply them to assets, track and update the priorities)."
         confidence: 0.85
         confirmation: provisional
+
+# HU-07 (AGRC-197): pairs of answers that cannot both be true. If the participant says `question` is
+# implemented or partially implemented, but every question in `requires_any` answered in the same
+# interview is not implemented, the agent records a contradiction for a consultant to review. No status
+# changes. Approved by the PO on 3 December 2026; provisional until Aligo confirms them.
+consistency_rules:
+  - id: policy-acknowledged-needs-policy
+    question: ISM-03
+    requires_any: [ISM-01]
+    justification: "Staff cannot confirm that they have read a security policy, and its compliance cannot be checked, if no approved policy exists."
+    confirmation: provisional
+  - id: policy-reviewed-needs-policy
+    question: ISM-02
+    requires_any: [ISM-01]
+    justification: "A security policy that is reviewed on a schedule has to exist and be approved."
+    confirmation: provisional
+  - id: inventory-reconciled-needs-inventory
+    question: AST-03
+    requires_any: [AST-01, AST-02]
+    justification: "Inventories can only be checked against what is in use if at least one inventory exists."
+    confirmation: provisional
+  - id: assets-ranked-needs-inventory
+    question: AST-04
+    requires_any: [AST-01, AST-02]
+    justification: "Assets are ranked by criticality from an inventory, so at least one inventory has to exist."
+    confirmation: provisional
+  - id: restore-tested-needs-backups
+    question: BCM-02
+    requires_any: [BCM-01]
+    justification: "Restores from backups can only be tested if backups of important data are made."
+    confirmation: provisional
+  - id: mfa-for-everyone-covers-administrators
+    question: RAC-01
+    requires_any: [IAM-01]
+    justification: "If every user needs a second factor for email, cloud services and remote access, administrators, who are users too, need one as well."
+    confirmation: provisional
+  - id: alerts-watched-need-alerting
+    question: LOG-02
+    requires_any: [LOG-01, NET-01, END-02]
+    justification: "Security alerts can only be watched every day if something raises them: sign-in and administrator logs, network monitoring or endpoint protection."
+    confirmation: provisional

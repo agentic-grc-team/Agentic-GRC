@@ -20,6 +20,11 @@ Rules, chosen to avoid false positives:
 
 It is a read model. Nothing is stored and nothing is changed: a flag is for the consultant to review,
 and answers, results and reviews stay as they are.
+
+HU-07 (AGRC-197) adds contradictions between two answers of the same interview. The agent records
+them when the interview runs (decision `contradiction_detected`, rule `rule:answer-consistency`,
+app/agent/consistency.py), and this view shows them with the others, as `answer_vs_answer`, for
+every control the two questions map to.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AssessmentControl
+from app.db.models import AssessmentControl, DecisionTraceRecord
 from app.schemas.contradictions import (
     Contradiction,
     ContradictionSide,
@@ -118,8 +123,100 @@ def detect_contradictions(
     for item in collection.items:
         by_control.setdefault(item.control_code, []).append(item)
 
+    answers = _answer_contradictions(db, organization_id, assessment_id)
     return ContradictionReport(
-        controls=[_control_consistency(control, by_control.get(control.control_code, [])) for control in controls]
+        controls=[
+            _with_answer_contradictions(
+                _control_consistency(control, by_control.get(control.control_code, [])),
+                answers.get(control.control_code, []),
+            )
+            for control in controls
+        ]
+    )
+
+
+_STATUS_LABELS = {
+    "implemented": "implemented",
+    "partially_implemented": "partially implemented",
+    "not_implemented": "not implemented",
+}
+
+
+def _answer_contradictions(
+    db: Session, organization_id: UUID, assessment_id: UUID
+) -> dict[str, list[Contradiction]]:
+    """HU-07: the answer contradictions the agent recorded in this assessment's interviews, by control.
+
+    The trace cites the turns of the dependent answer first, then those of each required answer, and
+    each side records how many turns it has, so each side is referenced by its own answer.
+    """
+    traces = db.scalars(
+        select(DecisionTraceRecord)
+        .where(
+            DecisionTraceRecord.organization_id == organization_id,
+            DecisionTraceRecord.assessment_id == assessment_id,
+            DecisionTraceRecord.decision_type == "contradiction_detected",
+        )
+        .order_by(DecisionTraceRecord.created_at, DecisionTraceRecord.id)
+    )
+    by_control: dict[str, list[Contradiction]] = {}
+    for trace in traces:
+        output = trace.output or {}
+        if output.get("kind") != "answer_vs_answer":
+            continue
+        sources = [source.get("ref", "") for source in trace.sources or []]
+        sides = [output.get("dependent") or {}, *(output.get("required") or [])]
+        references, start = [], 0
+        for side in sides:
+            count = int(side.get("source_count") or 0)
+            references.append(sources[start] if count and start < len(sources) else f"decision_trace:{trace.id}")
+            start += count
+        dependent = _answer_side(trace.id, sides[0], references[0], "in_place")
+        for side, reference in zip(sides[1:], references[1:]):
+            required = _answer_side(trace.id, side, reference, "not_in_place")
+            for control_code in trace.control_ids:
+                by_control.setdefault(control_code, []).append(
+                    Contradiction(
+                        contradiction_id=f"answer_vs_answer:{dependent.item_id}|{required.item_id}",
+                        kind="answer_vs_answer",
+                        control_code=control_code,
+                        summary=trace.rationale,
+                        first=dependent,
+                        second=required,
+                    )
+                )
+    return by_control
+
+
+def _answer_side(trace_id, side: dict, reference: str, stance: str) -> ContradictionSide:
+    code = side.get("question_code", "")
+    status = side.get("status", "")
+    return ContradictionSide(
+        item_id=f"interview_answer:{trace_id}:{code}",
+        source_type="interview_answer",
+        assurance="stated",
+        stance=stance,
+        reference=reference,
+        content=f"{code}: {side.get('question', '')} Answered: {_STATUS_LABELS.get(status, status)}.",
+        outcome=status or None,
+    )
+
+
+def _with_answer_contradictions(
+    consistency: ControlConsistency, answers: list[Contradiction]
+) -> ControlConsistency:
+    if not answers:
+        return consistency
+    compared = list(consistency.compared_sources)
+    if "interview_answer" not in compared:
+        compared.insert(0, "interview_answer")
+    return consistency.model_copy(
+        update={
+            "verdict": "contradiction",
+            "note": None,
+            "compared_sources": compared,
+            "contradictions": [*consistency.contradictions, *answers],
+        }
     )
 
 

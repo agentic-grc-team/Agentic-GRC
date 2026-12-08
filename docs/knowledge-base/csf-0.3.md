@@ -86,7 +86,8 @@ provisional until Aligo confirms them:
    named in the reason and the result goes to human review. An unanswered question is never counted
    as compliant or as non-compliant.
 4. With no assessing answer: not applicable if every answer is not applicable, otherwise not assessed.
-5. Answers that differ always go to human review. Recording contradictions as such is HU-07.
+5. Answers that differ always go to human review. Answers that cannot both be true are recorded
+   as contradictions by HU-07, from the consistency rules in section 7a.
 
 The combined result is recorded with rule `rule:combined_answers` (version 0.1.0). Its trace lists
 each question's status and reason (`combined_from`), cites the turns of every answer and the
@@ -207,6 +208,23 @@ it otherwise.
   `python scripts/run_interview.py --only BCM-01` asks csf-0.3 questions in the terminal, without the
   backend. In the backend, `AGRC_KB_PATH` replaces only the version written in that file.
 
+## 7a. Consistency rules (HU-07)
+
+`consistency_rules` lists answers that need another answer to hold: if the participant says the
+first question is implemented or partially implemented, but every required question answered in
+the same interview is not implemented, the agent records a contradiction for review. The PO approved
+seven rules on 3 December 2026, provisional until Aligo confirms them:
+
+| Rule | If this is in place… | …this must be too |
+| --- | --- | --- |
+| `policy-acknowledged-needs-policy` | ISM-03 staff acknowledge the policy, compliance is checked | ISM-01 |
+| `policy-reviewed-needs-policy` | ISM-02 the policy is reviewed on a schedule | ISM-01 |
+| `inventory-reconciled-needs-inventory` | AST-03 inventories are checked against reality | AST-01 or AST-02 |
+| `assets-ranked-needs-inventory` | AST-04 assets are ranked by criticality | AST-01 or AST-02 |
+| `restore-tested-needs-backups` | BCM-02 restores are tested | BCM-01 |
+| `mfa-for-everyone-covers-administrators` | RAC-01 MFA for all users outside the office | IAM-01 |
+| `alerts-watched-need-alerting` | LOG-02 alerts are watched every day | LOG-01, NET-01 or END-02 |
+
 ## 8. Aligo's answers and open items
 
 Aligo answered the review package (Q1 to Q8) in December 2026. What it decided for this knowledge
@@ -218,6 +236,7 @@ base, and what is still open:
 | Q2, Recover | RC.RP-02 and RC.RP-05 are confirmed, with interview topics (recovery order, who starts recovery and on what criteria, checks before a restored system goes back into service, the last real recovery or exercise) and expected evidence | Two topics are asked only in part ([csf-0.3-coverage.md](csf-0.3-coverage.md), section 4) |
 | Q3, rules | The classification rules are approved, and the labels of PR.AA-01, PR.AA-03 and PR.AA-05 (High priority, Unauthorized access as Extreme) are correct. Conditions: an MFA gap that affects only regular, non-privileged users is Medium priority; a consultant may change a priority within an assessment with a written reason kept in the trace, but never a severity; priorities, risks and recommendations stay provisional until a consultant confirms them in each assessment | The MFA condition is applied since rules 0.3 (AGRC-278, section 9). Changing a priority with a written reason is AGRC-276; the other conditions are AGRC-202. Aligo gave no severity for the risks the guide does not rate and no risk for an outage (RC.RP-02) |
 | Combining answers | No answer on the rules in section 3; the Q1 condition applies to them | The rules stay provisional |
+| Consistency rules | Not covered by Aligo's answers | Confirm the seven rules in section 7a, and add the pairs Aligo's analysts check |
 
 ## 9. Known limitations
 
@@ -242,6 +261,11 @@ base, and what is still open:
   interview uses the YAML questions, which is allowed only in `synthetic` data mode. Block interviews
   need stored questions, so all 35 questions are asked in one session, which can be paused and
   resumed.
+- **Consistency rules are checked within one interview session.** Since AGRC-228 a new session
+  skips the questions earlier sessions answered, and the rules ignore a question the session does
+  not ask, so a rule whose questions were answered in different sessions is not checked. This
+  follows the PO decision of 3 December 2026 (same session only). A required question an earlier
+  session answered as in place still makes the rule hold (AGRC-260).
 - **Answers are not weighted.** A side mapping counts the same as a direct one when answers are
   combined.
 - **Evaluation cases.** `evals/interpret_cases_csf.yaml` covers 8 of the 11 multi-mapping questions with

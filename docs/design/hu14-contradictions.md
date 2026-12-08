@@ -45,6 +45,9 @@ Known limitation: the passage still comes from the lexical matcher. A passage ca
 - `GET /api/v1/organizations/{org}/assessments/{id}/contradictions?control_code=` for administrators, consultants and platform administrators. Representatives get 403 and non-members get 404.
 - `GET /api/v1/expert-reviews/{result_id}/evidence` now includes `consistency` for the result's control. The review panel shows a "Possible contradictions" section with both sources and their references, apart from the ordinary evidence.
 
+HU-07 adds contradictions between two answers of the same interview (`answer_vs_answer`), which the
+agent records while the interview runs; see `docs/design/hu07-answer-contradictions.md`.
+
 ## What it never does
 
 It is a read model: nothing is stored, and the detector version is `rule:contradiction-0.1`. It never changes an answer, a document answer, a control result, a review or a trace. A contradiction is a flag for the consultant, who keeps the final decision.

@@ -8,7 +8,7 @@ import operator
 from dataclasses import dataclass, field
 from typing import Annotated, TypedDict
 
-from . import aggregation, prompts
+from . import aggregation, consistency, prompts
 from .fallback import heuristic_interpret
 from .llm import LLM, LLMError
 from .rules import decide_next_step
@@ -463,6 +463,9 @@ class InterviewNodes:
         # human review, whatever its status. A "no" that contradicts the document is reviewed too.
         # A document answer belongs to one subcategory, so it only counts for that subcategory.
         review = step.requires_human_review or bool(s.get("document_answers"))
+        # HU-07: an answer that contradicts an earlier answer of this interview goes to review too.
+        contradictions = self._answer_contradictions(s, q, step.status.value)
+        review = review or bool(contradictions)
         result = ControlResult(
             question_code=q.code,
             control_ids=[m.node_code for m in q.mappings],
@@ -481,7 +484,7 @@ class InterviewNodes:
         traces = []
         for control_ids, earlier_codes in self._control_groups(s, result.control_ids):
             documents = self._document_sources(s, control_ids)
-            group_review = step.requires_human_review or bool(documents)
+            group_review = step.requires_human_review or bool(documents) or bool(contradictions)
             if not earlier_codes:
                 output = result.model_copy(
                     update={"control_ids": control_ids, "requires_human_review": group_review}
@@ -497,6 +500,7 @@ class InterviewNodes:
             else:
                 answer = (sources + documents, group_review)
                 traces.append(self._combined_trace(s, q, result, answer, control_ids, earlier_codes))
+        traces += [self._contradiction_trace(s, q, found, sources) for found in contradictions]
         return {
             "results": {q.code: result.model_dump(mode="json")},
             # What a later question needs to combine with this answer, per subcategory.
@@ -507,12 +511,86 @@ class InterviewNodes:
                         {"control_code": shown["control_code"], "source": source.model_dump(mode="json")}
                         for shown, source in zip(s.get("document_answers", []), self._document_sources(s))
                     ],
-                    "requires_human_review": step.requires_human_review,
+                    # A later answer combined with a contradicted one goes to review too: the
+                    # combined status rests on an answer in doubt.
+                    "requires_human_review": step.requires_human_review or bool(contradictions),
                 }
             },
             "current_index": s["current_index"] + 1,
             "traces": traces,
         }
+
+    def _answer_contradictions(
+        self, s: InterviewState, q: Question, status: str
+    ) -> list[consistency.AnswerContradiction]:
+        """HU-07: the contradictions between this answer and the earlier answers of this interview."""
+        rules = self.d.kb.consistency_rules
+        if not rules:
+            return []
+        statuses = {code: closed["status"] for code, closed in s.get("results", {}).items()}
+        statuses[q.code] = status
+        return consistency.find_contradictions(rules, statuses, q.code, self._question_codes(s))
+
+    def _contradiction_trace(
+        self,
+        s: InterviewState,
+        q: Question,
+        found: consistency.AnswerContradiction,
+        current_sources: list[TraceSource],
+    ) -> dict:
+        """The contradiction_detected decision: both answers, with the turns of each.
+
+        The sources list the turns of the dependent answer first, then those of each required answer,
+        and each side records how many it has, so the turns of every answer can be told apart.
+        """
+        sources: list[TraceSource] = []
+        sides = []
+        control_ids: list[str] = []
+        for code, status in (found.dependent, *found.required):
+            if code == q.code:
+                turns = current_sources
+                controls = [mapping.node_code for mapping in q.mappings]
+            else:
+                turns, _ = self._earlier_answer(s, code, [])
+                controls = s["results"][code]["control_ids"]
+            turns = [source for source in turns if source.type == "interview_turn"]
+            sources += turns
+            control_ids += [code for code in controls if code not in control_ids]
+            sides.append(
+                {
+                    "question_code": code,
+                    "question": self.d.kb.get(code).text,
+                    "status": status,
+                    "source_count": len(turns),
+                }
+            )
+        dependent, required = sides[0], sides[1:]
+        required_codes = [side["question_code"] for side in required]
+        rationale = (
+            f"{dependent['question_code']} was answered {dependent['status'].replace('_', ' ')}, but "
+            f"{' and '.join(required_codes)} {'was' if len(required) == 1 else 'were'} answered not "
+            f"implemented. {found.rule.justification}"
+        )
+        return self._trace(
+            s,
+            q,
+            control_ids=control_ids,
+            decision_type="contradiction_detected",
+            sources=sources,
+            evidence_nature="attestation",
+            prompt_id=consistency.RULE_ID,
+            prompt_version=consistency.RULE_VERSION,
+            output={
+                "kind": "answer_vs_answer",
+                "rule_id": found.rule.id,
+                "rule_confirmation": found.rule.confirmation,
+                "dependent": dependent,
+                "required": required,
+                "justification": found.rule.justification,
+            },
+            rationale=rationale,
+            requires_human_review=True,
+        )
 
     def _control_groups(
         self, s: InterviewState, control_ids: list[str]
