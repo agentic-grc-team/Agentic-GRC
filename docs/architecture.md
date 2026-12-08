@@ -173,7 +173,7 @@ defined by the Pydantic models in `backend/app/schemas/report.py`:
 ```text
 ReportExport
 ├─ export_format: "agentic-grc.assessment-report"
-├─ export_version: "1.5"            (1.4 added maturity; 1.5 adds gap_list)
+├─ export_version: "1.6"            (1.4 maturity; 1.5 gap_list; 1.6 verified files)
 ├─ gap_list: GapList                 (provisional rules, reviewed gaps, risks, remediation,
 │                                   evidence associations and pending_controls)
 └─ report: ReportView
