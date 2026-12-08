@@ -26,6 +26,7 @@ from app.services.risk_classification import (
     RULE_ID,
     RULE_VERSION,
     RULES_PROVISIONAL,
+    apply_aligo_conditions,
     classify_gap,
 )
 
@@ -98,8 +99,15 @@ def build_gap_list(
     classified = []
     unclassified = []
     for result in final_gaps:
+        # AGRC-278: the answers behind an accepted agent result can lower a priority. A consultant's
+        # version is the consultant's own finding, so its control keeps the rule's priority.
+        answers = (
+            data.question_statuses.get(result.code)
+            if result.basis == "accepted_agent_result"
+            else None
+        )
         try:
-            classified.append(classify_gap(result.code, result.control_status))
+            classified.append(apply_aligo_conditions(classify_gap(result.code, result.control_status), answers))
         except ValueError:
             unclassified.append(result)
 

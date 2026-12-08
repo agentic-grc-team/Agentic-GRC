@@ -234,16 +234,19 @@ base, and what is still open:
 | --- | --- | --- |
 | Q1, scope | The 22 subcategories are approved, none added, and the topical modules are confirmed. Aligo named a reviewer for the module-to-CSF mappings. Condition: a subcategory should not get a status from one narrow question; if only part of it was covered, the report marks it as partially assessed and says what was left out | Every mapping stays provisional until the reviewer confirms it (section 6). The condition is not implemented (section 9) |
 | Q2, Recover | RC.RP-02 and RC.RP-05 are confirmed, with interview topics (recovery order, who starts recovery and on what criteria, checks before a restored system goes back into service, the last real recovery or exercise) and expected evidence | Two topics are asked only in part ([csf-0.3-coverage.md](csf-0.3-coverage.md), section 4) |
-| Q3, rules | The classification rules are approved, and the labels of PR.AA-01, PR.AA-03 and PR.AA-05 (High priority, Unauthorized access as Extreme) are correct. Conditions: an MFA gap that affects only regular, non-privileged users is Medium priority; a consultant may change a priority within an assessment with a written reason kept in the trace, but never a severity; priorities, risks and recommendations stay provisional until a consultant confirms them in each assessment | The conditions are AGRC-202. Aligo gave no severity for the risks the guide does not rate and no risk for an outage (RC.RP-02) |
+| Q3, rules | The classification rules are approved, and the labels of PR.AA-01, PR.AA-03 and PR.AA-05 (High priority, Unauthorized access as Extreme) are correct. Conditions: an MFA gap that affects only regular, non-privileged users is Medium priority; a consultant may change a priority within an assessment with a written reason kept in the trace, but never a severity; priorities, risks and recommendations stay provisional until a consultant confirms them in each assessment | The MFA condition is applied since rules 0.3 (AGRC-278, section 9). Changing a priority with a written reason is AGRC-276; the other conditions are AGRC-202. Aligo gave no severity for the risks the guide does not rate and no risk for an outage (RC.RP-02) |
 | Combining answers | No answer on the rules in section 3; the Q1 condition applies to them | The rules stay provisional |
 | Consistency rules | Not covered by Aligo's answers | Confirm the seven rules in section 7a, and add the pairs Aligo's analysts check |
 
 ## 9. Known limitations
 
 - **Rules and templates for the 19 new subcategories** are still marked provisional (rules and
-  templates 0.2). Aligo approved the classification rules with conditions that the code does not
-  apply yet (section 8, Q3; AGRC-202). Some of their risks have no severity from Aligo and are shown
-  as pending, and RC.RP-02 has no risk.
+  templates 0.3). Aligo approved the classification rules with conditions (section 8, Q3). The MFA
+  condition is applied (AGRC-278): a PR.AA-03 gap is Medium when the interview shows MFA for
+  administrator accounts (IAM-01 implemented) and the gap is in the staff answer (RAC-01), with no
+  password-standard gap (PWD-01); a version a consultant wrote, or an unclear answer, keeps High.
+  The other conditions are not applied yet (AGRC-202, AGRC-276). Some of the risks have no severity
+  from Aligo and are shown as pending, and RC.RP-02 has no risk.
 - **One narrow question.** Aligo's condition on the scope (section 8, Q1) is not implemented: four
   subcategories rest on one question each (RS.MA-03, RS.MA-04, RS.MA-05, RC.RP-02;
   [csf-0.3-coverage.md](csf-0.3-coverage.md), section 3), and the combining rules, the report and
