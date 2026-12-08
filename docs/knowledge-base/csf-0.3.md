@@ -5,7 +5,7 @@
 | Story | AGRC-172: author the 22-subcategory assessment flow and the many-to-many mappings |
 | Subtasks | AGRC-174 questionnaire structure and coverage · AGRC-175 many-to-many mappings · AGRC-176 validation and versioning |
 | Files | Questions and mappings: `backend/app/agent/data/kb_csf_0_3.yaml` · Scope: `backend/app/services/assessment_scope.py` · Versions and checks: `backend/app/services/knowledge_bases.py` · Combining answers: `backend/app/agent/aggregation.py` · Coverage and traceability: `backend/app/services/kb_coverage.py` |
-| Status | Provisional: every mapping stays `provisional` until Aligo confirms it (section 6) |
+| Status | Scope approved by Aligo (section 8). Provisional: every mapping stays `provisional` until the reviewer Aligo named confirms it (section 6) |
 | Default version | `demo-0.2` stays the default for new assessments until the Product Owner decides; csf-0.3 is chosen when the assessment is created |
 
 ## 1. Scope
@@ -95,6 +95,10 @@ accepted document answer only counts for its own subcategory: it is not cited fo
 send to review, another subcategory of the same question. Each question still closes with its own result in the
 agent's state, so nothing an answer said is lost.
 
+Aligo's condition on the scope (section 8, Q1) adds a rule these do not apply yet: a subcategory
+should not get a status from one narrow question, and if only part of it was covered, the report
+should mark it as partially assessed and say what was left out (section 9).
+
 ## 4. Question selection and completion (AGRC-228)
 
 - **Order and scope.** A session asks the questions module by module, in the order above. A question
@@ -180,7 +184,8 @@ Every csf-0.3 mapping is `provisional`, and the file is marked `is_provisional: 
 new-assessment form marks a provisional knowledge base as "provisional" in its Knowledge base list,
 and the API returns `is_provisional` with each version.
 
-When Aligo confirms a mapping, change it to:
+When the reviewer Aligo named for the module-to-CSF mappings (section 8, Q1) confirms a mapping,
+change it to:
 
 ```yaml
 confirmation: client_confirmed
@@ -202,20 +207,28 @@ it otherwise.
   `python scripts/run_interview.py --only BCM-01` asks csf-0.3 questions in the terminal, without the
   backend. In the backend, `AGRC_KB_PATH` replaces only the version written in that file.
 
-## 8. Open items with Aligo
+## 8. Aligo's answers and open items
 
-| Item | What is needed |
-| --- | --- |
-| Q1, scope | Approve the 22 subcategories and name a reviewer for the module-to-CSF mappings |
-| Q2, Recover | Confirm RC.RP-02 and RC.RP-05, or defer Recover explicitly so the report does not imply coverage |
-| Q3, rules | Confirm the provisional priority, risks and remediation of the 19 new subcategories (AGRC-202), the severity of the risks the guide does not rate, and a risk for an outage (RC.RP-02) |
-| Combining answers | Confirm the rules in section 3, or give the rule Aligo's analysts use |
+Aligo answered the review package (Q1 to Q8) in December 2026. What it decided for this knowledge
+base, and what is still open:
+
+| Item | Aligo's answer | Still open |
+| --- | --- | --- |
+| Q1, scope | The 22 subcategories are approved, none added, and the topical modules are confirmed. Aligo named a reviewer for the module-to-CSF mappings. Condition: a subcategory should not get a status from one narrow question; if only part of it was covered, the report marks it as partially assessed and says what was left out | Every mapping stays provisional until the reviewer confirms it (section 6). The condition is not implemented (section 9) |
+| Q2, Recover | RC.RP-02 and RC.RP-05 are confirmed, with interview topics (recovery order, who starts recovery and on what criteria, checks before a restored system goes back into service, the last real recovery or exercise) and expected evidence | Two topics are asked only in part ([csf-0.3-coverage.md](csf-0.3-coverage.md), section 4) |
+| Q3, rules | The classification rules are approved, and the labels of PR.AA-01, PR.AA-03 and PR.AA-05 (High priority, Unauthorized access as Extreme) are correct. Conditions: an MFA gap that affects only regular, non-privileged users is Medium priority; a consultant may change a priority within an assessment with a written reason kept in the trace, but never a severity; priorities, risks and recommendations stay provisional until a consultant confirms them in each assessment | The conditions are AGRC-202. Aligo gave no severity for the risks the guide does not rate and no risk for an outage (RC.RP-02) |
+| Combining answers | No answer on the rules in section 3; the Q1 condition applies to them | The rules stay provisional |
 
 ## 9. Known limitations
 
-- **Rules and templates for the 19 new subcategories** are provisional (AGRC-202, rules and
-  templates 0.2): the PO approved them, and Aligo has not confirmed them yet. Some of their risks
-  have no severity from Aligo and are shown as pending, and RC.RP-02 has no risk.
+- **Rules and templates for the 19 new subcategories** are still marked provisional (rules and
+  templates 0.2). Aligo approved the classification rules with conditions that the code does not
+  apply yet (section 8, Q3; AGRC-202). Some of their risks have no severity from Aligo and are shown
+  as pending, and RC.RP-02 has no risk.
+- **One narrow question.** Aligo's condition on the scope (section 8, Q1) is not implemented: four
+  subcategories rest on one question each (RS.MA-03, RS.MA-04, RS.MA-05, RC.RP-02;
+  [csf-0.3-coverage.md](csf-0.3-coverage.md), section 3), and the combining rules, the report and
+  the export have no "partially assessed" state.
 - **Passage-matching terms are lexical.** Matcher `lexical-0.3` has English and Spanish terms for
   all 22 subcategories, so documents get proposed passages and answer proposals for them. A passage
   that describes a practice without naming any of its terms is not found (see
