@@ -28,8 +28,8 @@ Aligo answered our questions on the test tenant:
 | Tenant ID, client ID, access window | Sent by 10 Dec 2026 |
 | Client secret | Sent through a one-time link, with its expiry recorded (section 3) |
 
-Still to decide on our side: which Agentic GRC organization the tenant is linked to
-(`MS365_ORGANIZATION_ID`, section 5). The app VM reaches `login.microsoftonline.com` and
+The tenant is linked to the **Aligo Demo** organization on the deployed app (team decision, 8 Dec):
+that is the `MS365_ORGANIZATION_ID` in section 5. The app VM reaches `login.microsoftonline.com` and
 `graph.microsoft.com` (checked 8 Dec, section 5, step 2).
 
 ## Who does what
@@ -116,11 +116,11 @@ The Global Administrators check (PR.AA-05) works on every licence.
 
 ## 5. Configure Agentic GRC (team lead)
 
-1. Find the ID of the Agentic GRC organization that represents the test tenant. On the database
-   VM:
+1. Find the ID of the Agentic GRC organization that represents the test tenant (**Aligo Demo**).
+   On the database VM:
 
    ```bash
-   sudo -u postgres psql agentic_grc -c "SELECT id, name FROM organizations WHERE name ILIKE '%halverston%';"
+   sudo -u postgres psql agentic_grc -c "SELECT id, name FROM organizations WHERE name = 'Aligo Demo';"
    ```
 
    Only this organization may read the tenant: any other gets a "not linked" error.
