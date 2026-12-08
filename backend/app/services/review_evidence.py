@@ -11,18 +11,24 @@ from app.db.models import (
     AssessmentSession,
     ControlResult,
     DecisionTraceRecord,
+    EvidenceControlLink,
     EvidenceFile,
     InterviewTurn,
     User,
 )
 from app.schemas.evidence import EvidenceFileRead
-from app.schemas.expert_review import ReviewEvidence, ReviewEvidenceSource
+from app.schemas.expert_review import (
+    LinkedDocumentRead,
+    ReviewEvidence,
+    ReviewEvidenceSource,
+)
 from app.security.expert_reviews import require_expert_review_access
 from app.services.contradictions import detect_contradictions
 from app.services.evidence_links import (
     evidence_file_id_from_reference,
     list_evidence_for_control,
 )
+from app.services.evidence_verification import verification_read
 
 
 def _source_entries(entries):
@@ -254,6 +260,18 @@ def get_review_evidence(
         result.assessment_id,
     )
 
+    # AGRC-269: whether a consultant verified each linked file for this control.
+    links = {
+        link.evidence_file_id: link
+        for link in db.scalars(
+            select(EvidenceControlLink).where(
+                EvidenceControlLink.organization_id == result.organization_id,
+                EvidenceControlLink.assessment_id == result.assessment_id,
+                EvidenceControlLink.assessment_control_id == control.id,
+            )
+        )
+    }
+
     linked_documents = []
 
     for row in linked:
@@ -261,9 +279,11 @@ def get_review_evidence(
             row.assessment_id is None
             or row.assessment_id == result.assessment_id
         ):
-            linked_documents.append(
-                EvidenceFileRead.model_validate(row)
-            )
+            document = LinkedDocumentRead.model_validate(row)
+            link = links.get(row.id)
+            if link is not None:
+                document.verification = verification_read(link, user)
+            linked_documents.append(document)
 
     consistency = detect_contradictions(
         db,

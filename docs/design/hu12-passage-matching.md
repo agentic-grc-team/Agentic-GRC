@@ -6,7 +6,7 @@
 | Implementation | `backend/app/services/passage_matching.py`, `GET .../assessments/{assessment_id}/passage-matches` |
 | Owner | Mihailo |
 | Used by | HU-13 answer proposals (AGRC-129, Natalia), the consultant's passage view (Miloš), HU-12 tests (AGRC-128, Abedin) |
-| Status | Matcher `lexical-0.4` (terms for the 22 csf-0.3 controls); acceptance criteria below are proposed by the PO |
+| Status | Matcher `lexical-0.5` (terms for the 22 csf-0.3 controls); acceptance criteria below are proposed by the PO |
 
 ## What it does
 
@@ -24,7 +24,7 @@ A match only says that a passage is about a control. It never says the control i
 - never change a control result, and never count as `evidence_refs`;
 - are the input of HU-13, where the representative confirms an answer before it is used.
 
-## How passages are matched (`lexical-0.4`)
+## How passages are matched (`lexical-0.5`)
 
 - **Passages.** A passage ends at a blank line, a heading, a page break or about 700 characters. Wrapped PDF lines of one paragraph stay together. A heading (numbered like `3.2 Access Review`, in capitals, or a short line ending with a colon) becomes the `section` of the passages under it. A short line in Title Case is not taken as a heading, because it may be a sentence without a final period and would then never appear in an excerpt.
 - **Terms.** Each control has core terms and supporting terms, in English and Spanish (clients upload Spanish policies). Text and terms are compared in lower case without accents, as whole words, allowing hyphens and a plural on every word: `Autenticación multifactor` matches `autenticacion multifactor`, `multi-factor` matches `multi factor`, and `deshabilitar la cuenta` matches `deshabilitar las cuentas` (Spanish pluralises the whole phrase, not only its last word).
@@ -46,7 +46,7 @@ A match only says that a passage is about a control. It never says the control i
 | `excerpt` | Literal passage text, whitespace collapsed, at most 300 characters around the first core term |
 | `matched_terms` | Core terms first, then supporting terms: the explanation of the match |
 | `confidence` | 0–1, see above |
-| `matcher_version` | `lexical-0.4` |
+| `matcher_version` | `lexical-0.5` |
 | `verification` | Always `not_verified`: a match is a suggestion, never verified evidence. Same marker as linked files in the report ("Not yet verified by Aligo") |
 | `linked` | The file is already linked to this control. Linking does not verify it either |
 
@@ -114,8 +114,19 @@ Three checks keep the terms honest: every new control has an English passage tha
 
 A third check of #121 found two real security passages without a match. "Todo incidente de seguridad de la información se escala al CISO" missed RS.MA-04, because Spanish contracts "a el" to "al" and the term was `se escala a`. "El SOC monitorea los registros de los firewalls 24/7" missed DE.CM-01, because neither the acronym nor the plural "de los firewalls" was a term. `lexical-0.4` adds the contracted and plural-verb phrasings for RS.MA-04 (`escalar al`, `se escala al`, `escalado al`, `se escalan a`, `se escalan al`) and `registro de los firewall` / `log de los firewall` for DE.CM-01. Each word of a term may already be plural, so these also cover "registros de los firewalls" and "logs de los firewalls". "SOC" is only a supporting term: "SOC 2" is also an audit report, which says nothing about monitoring, so the acronym alone never makes a match. The RS.MA-04 context words still apply, so "la tarifa se escala al índice de precios" or a customer complaint escalated to a supervisor match nothing.
 
+## Word tables (`lexical-0.5`, AGRC-273)
+
+Policies keep control matrices and RACI tables in Word tables. Extraction reads the document body in order (AGRC-208), and since AGRC-273:
+
+- Every table row is a passage of its own: `cell | cell | cell`, with a blank line before and after. A match points at the row, its `char_start`/`char_end` cover exactly that row, and the excerpt is the row.
+- A cell with several paragraphs stays on its row's line (paragraphs joined with ` / `).
+- A row is never taken as a heading, even when it starts with a number (`1 | IT Security | …`) or is in capitals (`MFA | SÍ`). Before, such a row became a section and its text was never matched.
+- A paragraph in a Word heading style (Heading, Title, Título, Encabezado) ends with `:` in the extracted text when it would not be read as a heading otherwise, so the rows of a table under "Autenticación multifactor" keep that section. A heading's core term with a supporting term in the row is a match (for example "Administradores | Obligatorio con llave de seguridad", 0.75), which is enough for an HU-13 proposal.
+
+The splitting rule changed, so the matcher is now `lexical-0.5`. Files uploaded before keep the text extracted at upload; only new uploads get the row-by-row text. Tests: `tests/test_docx_tables.py` (Spanish and English tables).
+
 ## Not in this version
 
-- Text inside DOCX tables is not extracted, so passages in tables are not matched yet.
+- Tables nested inside a table cell, and text in headers, footers and text boxes, are not extracted.
 - Lexical matching misses paraphrases that use none of the terms. An embedding or model-based matcher can replace it behind the same contract with a new `matcher_version`, measured on an eval set (the Halverston corpus in Aligo's handover is a good base).
 - No screen yet; the consultant view is Miloš's task.

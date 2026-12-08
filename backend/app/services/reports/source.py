@@ -27,6 +27,7 @@ from app.schemas.report import (
     AssessmentInfo,
     ControlInScope,
     EvidenceReference,
+    LINKED_EVIDENCE_VERIFICATION_LABELS,
     LinkedEvidenceFile,
     OrganizationInfo,
     ReportInput,
@@ -326,6 +327,7 @@ class DbReportSource:
             )
 
             review = None
+            rev = None
             if result.author_actor == "agent":
                 rev = reviews_by_result_id.get(result.id)
                 if rev is not None:
@@ -377,8 +379,18 @@ class DbReportSource:
                 evidence_pending=bool(result.evidence_pending),
                 created_at=result.created_at,
                 review=review,
-                maturity_current=result.maturity_current,
-                maturity_target=result.maturity_target,
+                # AGRC-270: levels set while accepting live on the review, since accepting keeps
+                # the agent's version, which has none.
+                maturity_current=(
+                    result.maturity_current
+                    if result.maturity_current is not None or rev is None or rev.outcome != "accepted"
+                    else rev.maturity_current
+                ),
+                maturity_target=(
+                    result.maturity_target
+                    if result.maturity_target is not None or rev is None or rev.outcome != "accepted"
+                    else rev.maturity_target
+                ),
             )
 
             if result.assessment_control_id in versions_by_control_id:
@@ -538,6 +550,7 @@ def _linked_evidence_by_control(
             EvidenceFile.sha256,
             EvidenceFile.created_at,
             EvidenceControlLink.created_at,
+            EvidenceControlLink.verified_at,
         )
         .join(
             EvidenceFile,
@@ -554,7 +567,8 @@ def _linked_evidence_by_control(
     ).all()
 
     linked: dict[UUID, list[LinkedEvidenceFile]] = {}
-    for control_id, file_id, file_name, extension, size_bytes, sha256, uploaded_at, linked_at in rows:
+    for control_id, file_id, file_name, extension, size_bytes, sha256, uploaded_at, linked_at, verified_at in rows:
+        verification = "verified" if verified_at is not None else "not_verified"
         linked.setdefault(control_id, []).append(
             LinkedEvidenceFile(
                 id=file_id,
@@ -564,6 +578,9 @@ def _linked_evidence_by_control(
                 sha256=sha256,
                 uploaded_at=uploaded_at,
                 linked_at=linked_at,
+                verification=verification,
+                verification_label=LINKED_EVIDENCE_VERIFICATION_LABELS[verification],
+                verified_at=verified_at,
             )
         )
     return linked
