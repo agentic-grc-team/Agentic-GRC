@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.report import PartialAssessment
 from app.schemas.contradictions import ControlConsistency
 from app.schemas.evidence import EvidenceFileRead
 
@@ -36,6 +37,8 @@ class ReviewItem(BaseModel):
     # AGRC-264: the reviewer rejected this result. Only a consultant version can finish the control.
     rejected: bool = False
     rejection_comment: str | None = None
+    # AGRC-277: the knowledge base asks about only part of this subcategory (Aligo's Q1 condition).
+    partial_assessment: PartialAssessment | None = None
 
 
 class ReviewEvidenceSource(BaseModel):

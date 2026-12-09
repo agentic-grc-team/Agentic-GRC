@@ -64,7 +64,7 @@ Where each field comes from:
 `x_agentic_grc` is an extension block at the root: the export version, the rule versions and
 whether they are provisional, the status mapping, the original control status of every finding
 (`control_status_by_finding`, so partially and not implemented stay apart), the Aligo conditions
-that changed a finding's priority, with the reason (`aligo_conditions`), the controls that are pending, not assessed or
+that changed a finding's priority, with the reason (`aligo_conditions`), the findings whose subcategory is only partially assessed, with what was left out (`partially_assessed`, AGRC-277), the controls that are pending, not assessed or
 could not be exported (with the reason), the unverified files, and the schema fields that are left
 out. The schema allows extra fields, but whether Aligo's importer accepts them is part of decision
 Q5 in the review package.

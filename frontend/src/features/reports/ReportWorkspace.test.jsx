@@ -1925,6 +1925,33 @@ describe("ReportWorkspace", () => {
     expect(pdfBtn).toHaveTextContent("Download PDF");
   });
 
+  it("marks a partially assessed result and lists what was left out", async () => {
+    getReportPreview.mockResolvedValue({
+      ...mockReportPreview,
+      summary: { ...mockReportPreview.summary, partially_assessed: 1 },
+      results: [
+        {
+          ...mockReportPreview.results[0],
+          partial_assessment: {
+            label: "Partially assessed",
+            questions: ["INC-02"],
+            covered: "Incidents are classified by type and severity.",
+            left_out: ["How the response strategy for an active incident is chosen (Ex3)."],
+          },
+        },
+      ],
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const table = await screen.findByRole("table", { name: "Reviewed results" });
+    expect(within(table).getByText("Partially assessed")).toBeInTheDocument();
+    expect(
+      within(table).getByText("How the response strategy for an active incident is chosen (Ex3)."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/rest on a question that covers only part/)).toBeInTheDocument();
+  });
+
   it("JSON download failure shows alert with the 404 message and preview remains visible", async () => {
     downloadReportJson.mockRejectedValueOnce({
       status: 404,

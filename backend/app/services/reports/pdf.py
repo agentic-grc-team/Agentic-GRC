@@ -485,6 +485,14 @@ def render_report_pdf(
     if not view.results:
         story.append(Paragraph("No reviewed results yet.", italic_style))
     else:
+        if view.summary.partially_assessed > 0:
+            story.append(
+                Paragraph(
+                    "Results marked “partially assessed” rest on a question that covers only part of the "
+                    "subcategory; what was left out is listed under each one (Aligo's condition on the scope).",
+                    body_style,
+                )
+            )
         if view.summary.final_with_evidence_pending > 0:
             story.append(
                 Paragraph(
@@ -513,6 +521,8 @@ def render_report_pdf(
                 if res.evidence_pending
                 else res.status_label
             )
+            if res.partial_assessment is not None:
+                status_text += " (partially\u00a0assessed)"
 
             results_data.append(
                 [
@@ -554,6 +564,19 @@ def render_report_pdf(
                         italic_style,
                     )
                 )
+
+            if res.partial_assessment is not None:
+                partial = res.partial_assessment
+                story.append(
+                    Paragraph(
+                        f"<b>{_escape(partial.label)}.</b> Based on "
+                        f"{_escape(', '.join(partial.questions))}, which covers: {_escape(partial.covered)}",
+                        italic_style,
+                    )
+                )
+                story.append(Paragraph("Left out:", italic_style))
+                for item in partial.left_out:
+                    story.append(Paragraph(f"• {_escape(item)}", italic_style))
 
             story.append(Paragraph("<b>Evidence</b>", body_style))
             if not res.evidence and not res.linked_evidence:

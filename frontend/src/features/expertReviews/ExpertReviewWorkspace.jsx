@@ -507,6 +507,21 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         </div>
       )}
 
+      {review.partial_assessment && (
+        <div className="review-section" role="note">
+          <h3>{review.partial_assessment.label}</h3>
+          <p>
+            {`This subcategory rests on ${review.partial_assessment.questions.join(", ")}, which covers: ${review.partial_assessment.covered}`}
+          </p>
+          <p>Left out (the report says so next to the status):</p>
+          <ul>
+            {review.partial_assessment.left_out.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="review-summary">
         <p>
           <strong>Proposed status:</strong> {formatValue(review.control_status)}

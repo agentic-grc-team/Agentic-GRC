@@ -210,6 +210,21 @@ def build_cynomi_export(
             "control_status_by_finding": control_statuses,
             # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
             "aligo_conditions": conditions,
+            # Final results that rest on a question covering only part of the subcategory (AGRC-277,
+            # Aligo's Q1 condition), with what was left out.
+            "partially_assessed": [
+                {
+                    "control_code": result.code,
+                    "finding_id": f"{assessment_id}/{result.code}"
+                    if f"{assessment_id}/{result.code}" in control_statuses
+                    else None,
+                    "questions": result.partial_assessment.questions,
+                    "covered": result.partial_assessment.covered,
+                    "left_out": result.partial_assessment.left_out,
+                }
+                for result in view.results
+                if result.partial_assessment is not None
+            ],
             "pending": [
                 {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
                 for item in view.pending
