@@ -79,7 +79,8 @@ def test_the_pdf_and_the_json_carry_the_mark():
     view = view_for()
 
     text = " ".join(extract_pdf_text(render_report_pdf(view)).split())
-    assert "Implemented (partially assessed)" in text
+    # The detail block is a paragraph, so its text is not interleaved with other table columns.
+    assert "Partially assessed. Based on INC-02, which covers:" in text
     assert "Left out:" in text
     assert "RTO/RPO" in text
 
