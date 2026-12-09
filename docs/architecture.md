@@ -173,7 +173,7 @@ defined by the Pydantic models in `backend/app/schemas/report.py`:
 ```text
 ReportExport
 ├─ export_format: "agentic-grc.assessment-report"
-├─ export_version: "1.5"            (1.4 added maturity; 1.5 adds gap_list)
+├─ export_version: "1.6"            (1.4 maturity; 1.5 gap_list; 1.6 verified files)
 ├─ gap_list: GapList                 (provisional rules, reviewed gaps, risks, remediation,
 │                                   evidence associations and pending_controls)
 └─ report: ReportView
@@ -415,7 +415,8 @@ model, and the model's accuracy and latency are measured separately with the ben
   [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#9-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
   (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them. Risks that
-  Aligo has not rated yet are shown without a severity (AGRC-202).
+  Aligo has not rated yet are shown without a severity (AGRC-202). Of Aligo's conditions on the
+  rules (Q3), only the PR.AA-03 MFA one is applied (AGRC-278).
 - **Passage matching.** Lexical only, and only the three demo controls have terms. Text inside DOCX
   tables is not extracted, and files without page breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no
   page, only a section and a character range.

@@ -5,6 +5,7 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  downloadRoadmapCsv,
   getAssessmentComparison,
   getComparisonCandidates,
   finalizeReport,
@@ -85,6 +86,24 @@ describe("reports api", () => {
     const [, options] = fetch.mock.calls[0];
     expect(options.headers.get("Authorization")).toBe("Bearer token-xyz");
     expect(options.headers.get("Accept")).toBe("application/pdf");
+  });
+
+  it("downloads the roadmap CSV next to the report with the CSV accept header", async () => {
+    const mockBlob = new Blob(["order,phase"], { type: "text/csv" });
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      headers: new Headers({}),
+      blob: async () => mockBlob,
+    });
+
+    const result = await downloadRoadmapCsv("org-1", "assess-1", "token-xyz");
+
+    expect(result.filename).toBe("agentic-grc-roadmap-assess-1.csv");
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/roadmap.csv",
+    );
+    expect(fetch.mock.calls[0][1].headers.get("Accept")).toBe("text/csv");
   });
 
   it("falls back to default filename when Content-Disposition is missing", async () => {

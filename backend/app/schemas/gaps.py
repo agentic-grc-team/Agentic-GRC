@@ -12,6 +12,7 @@ from app.schemas.report import (
     LinkedEvidenceFile,
     ReportView,
 )
+from app.schemas.roadmap import RemediationRoadmap
 
 
 class GapRisk(BaseModel):
@@ -92,6 +93,8 @@ class GapAnalysisRunRead(BaseModel):
     assessment_id: UUID
     trigger: str
     requested_by_user_id: UUID | None
+    # AGRC-272: whether the caller started this run, so the history can say "you" without naming others.
+    requested_by_you: bool = False
     created_at: datetime
     gap_count: int
     gap_list: GapList
@@ -104,3 +107,5 @@ class ReportPreview(ReportView):
     """
 
     gap_list: GapList
+    # AGRC-274: the gap list's actions as a roadmap, in the same order as the CSV export.
+    roadmap: RemediationRoadmap

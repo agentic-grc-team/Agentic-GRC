@@ -28,7 +28,9 @@ function step(id, changes = {}) {
     assessment_id: "assess-1",
     decision_type: "status_assessed",
     control_ids: ["PR.AA-03"],
-    sources: [{ type: "interview_turn", ref: "interview_turn:turn-7", excerpt: "Only admins use MFA." }],
+    sources: [
+      { type: "interview_turn", ref: "interview_turn:turn-7", excerpt: "Only admins use MFA." },
+    ],
     actor_type: "agent",
     actor_user_id: null,
     model_name: "llama3.1:8b",
@@ -85,7 +87,10 @@ describe("ReviewTrace", () => {
   it("stays collapsed and loads nothing until the reviewer opens it", () => {
     render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
 
-    expect(screen.getByRole("button", { name: "Show reasoning trace" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Show reasoning trace" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(getReviewTrace).not.toHaveBeenCalled();
   });
 
@@ -94,11 +99,15 @@ describe("ReviewTrace", () => {
 
     open();
 
-    const steps = (await screen.findByRole("list", { name: "Reasoning steps" })).querySelectorAll(".review-trace-step");
+    const steps = (await screen.findByRole("list", { name: "Reasoning steps" })).querySelectorAll(
+      ".review-trace-step",
+    );
     expect(getReviewTrace).toHaveBeenCalledWith("result-1", "token-a");
     expect(screen.getByText("Halverston Community Bank")).toBeInTheDocument();
     expect(screen.getByText("Q4 identity review")).toBeInTheDocument();
-    expect(screen.getByText("PR.AA-03 · Users, services, and hardware are authenticated")).toBeInTheDocument();
+    expect(
+      screen.getByText("PR.AA-03 · Users, services, and hardware are authenticated"),
+    ).toBeInTheDocument();
     expect(screen.getByText("1 (AI draft)")).toBeInTheDocument();
     expect(steps).toHaveLength(2);
     expect(within(steps[0]).getByText("Answer interpreted")).toBeInTheDocument();
@@ -109,21 +118,35 @@ describe("ReviewTrace", () => {
     expect(within(steps[1]).getByText("partially implemented")).toBeInTheDocument();
     expect(within(steps[1]).getByText("interview_turn:turn-7")).toBeInTheDocument();
     expect(within(steps[1]).getByText("Only admins use MFA.")).toBeInTheDocument();
-    expect(within(steps[1]).getByText(/2026-10-24 10:00 UTC · AI agent · confidence 72% · rule:partial v0.3.0/)).toBeInTheDocument();
+    expect(
+      within(steps[1]).getByText(
+        /2026-10-24 10:00 UTC · AI agent · confidence 72% · rule:partial v0.3.0/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("highlights the decision that belongs to the result, not the latest step", async () => {
     getReviewTrace.mockResolvedValue(
       traceFor("result-1", {
         result_trace_id: "trace-1",
-        steps: [step("trace-1"), step("trace-2", { decision_type: "human_review", review_outcome: "accepted", actor_type: "aligo_consultant", confidence: null })],
+        steps: [
+          step("trace-1"),
+          step("trace-2", {
+            decision_type: "human_review",
+            review_outcome: "accepted",
+            actor_type: "aligo_consultant",
+            confidence: null,
+          }),
+        ],
       }),
     );
     render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
 
     open();
 
-    const steps = (await screen.findByRole("list", { name: "Reasoning steps" })).querySelectorAll(".review-trace-step");
+    const steps = (await screen.findByRole("list", { name: "Reasoning steps" })).querySelectorAll(
+      ".review-trace-step",
+    );
     expect(steps[0]).toHaveClass("is-result-decision");
     expect(steps[1]).not.toHaveClass("is-result-decision");
     expect(within(steps[1]).getByText("Expert review")).toBeInTheDocument();
@@ -136,8 +159,12 @@ describe("ReviewTrace", () => {
 
     open();
 
-    expect(await screen.findByText("No recorded decision is linked to this result version.")).toBeInTheDocument();
-    expect(screen.getByText("No reasoning trace is recorded for this control.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No recorded decision is linked to this result version."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("No reasoning trace is recorded for this control."),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Decision behind this result")).not.toBeInTheDocument();
   });
 
@@ -152,11 +179,15 @@ describe("ReviewTrace", () => {
 
   it("shows an unavailable state on failure and retries with the latest token", async () => {
     getReviewTrace.mockRejectedValueOnce(new Error("Network down"));
-    const { rerender } = render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    const { rerender } = render(
+      <ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />,
+    );
 
     open();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("This does not mean that no trace exists.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This does not mean that no trace exists.",
+    );
     expect(screen.queryByText("Halverston Community Bank")).not.toBeInTheDocument();
 
     rerender(<ReviewTrace resultId="result-1" accessToken="token-b" sessionId="user-1" />);
@@ -167,7 +198,9 @@ describe("ReviewTrace", () => {
   });
 
   it("explains a denied request without trace data or a retry", async () => {
-    getReviewTrace.mockRejectedValue(new ApiError(403, { detail: "Administrator or consultant access required." }));
+    getReviewTrace.mockRejectedValue(
+      new ApiError(403, { detail: "Administrator or consultant access required." }),
+    );
     render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
 
     open();
@@ -180,7 +213,9 @@ describe("ReviewTrace", () => {
   });
 
   it("keeps the open panel on token refresh without reloading", async () => {
-    const { rerender } = render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    const { rerender } = render(
+      <ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />,
+    );
     open();
     await screen.findByText("Halverston Community Bank");
 
@@ -193,9 +228,13 @@ describe("ReviewTrace", () => {
   it("hides the old trace at once and ignores its late response after the result changes", async () => {
     const slow = deferred();
     getReviewTrace.mockImplementation((resultId) =>
-      resultId === "result-1" ? slow.promise : Promise.resolve(traceFor("result-2", { assessment_title: "Second assessment" })),
+      resultId === "result-1"
+        ? slow.promise
+        : Promise.resolve(traceFor("result-2", { assessment_title: "Second assessment" })),
     );
-    const { rerender } = render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    const { rerender } = render(
+      <ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />,
+    );
     open();
 
     rerender(<ReviewTrace resultId="result-2" accessToken="token-a" sessionId="user-1" />);
@@ -210,7 +249,9 @@ describe("ReviewTrace", () => {
   });
 
   it("reloads for a new session", async () => {
-    const { rerender } = render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    const { rerender } = render(
+      <ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />,
+    );
     open();
     await screen.findByText("Halverston Community Bank");
 
@@ -223,7 +264,9 @@ describe("ReviewTrace", () => {
   it("ignores a response that arrives after unmount", async () => {
     const slow = deferred();
     getReviewTrace.mockReturnValue(slow.promise);
-    const { unmount } = render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    const { unmount } = render(
+      <ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />,
+    );
     open();
 
     unmount();
@@ -242,6 +285,64 @@ describe("ReviewTrace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide reasoning trace" }));
 
     expect(screen.queryByText("Halverston Community Bank")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show reasoning trace" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Show reasoning trace" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("sums up what decided the result before the steps", async () => {
+    render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    open();
+
+    const summary = await screen.findByText(/In short:/);
+
+    expect(summary.closest("p")).toHaveTextContent(
+      "In short: partially implemented, decided by AI agent, rule partial. 2 recorded decisions, 1 with the keyword fallback.",
+    );
+  });
+
+  it("names the reason and the time of a fallback when the trace records it", async () => {
+    getReviewTrace.mockResolvedValue(
+      traceFor("result-1", {
+        steps: [
+          step("trace-1", {
+            decision_type: "answer_interpreted",
+            fallback_used: true,
+            output: {
+              fallback: { reason: "timeout", elapsed_ms: 60012, model_name: "llama3.1:8b" },
+            },
+          }),
+          step("trace-2"),
+        ],
+      }),
+    );
+    render(<ReviewTrace resultId="result-1" accessToken="token-a" sessionId="user-1" />);
+    open();
+
+    expect(
+      await screen.findByText("Keyword fallback used: the model timed out after 60 s."),
+    ).toBeInTheDocument();
+  });
+
+  it("can load the trace another way, open from the start and with its own heading", async () => {
+    const loadTrace = vi.fn(() => Promise.resolve(traceFor("result-9")));
+    render(
+      <ReviewTrace
+        traceKey="org-1:assess-1:PR.AA-03"
+        loadTrace={loadTrace}
+        accessToken="token-a"
+        sessionId="user-1"
+        heading="Why PR.AA-03 has this result"
+        defaultOpen
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Why PR.AA-03 has this result" }),
+    ).toBeInTheDocument();
+    await screen.findByText("Halverston Community Bank");
+    expect(loadTrace).toHaveBeenCalledWith("token-a");
+    expect(getReviewTrace).not.toHaveBeenCalled();
   });
 });

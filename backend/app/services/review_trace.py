@@ -84,3 +84,40 @@ def get_result_trace(db: Session, result_id: UUID, user: User) -> ResultTraceRea
         result_trace_id=result.trace_id,
         steps=[DecisionTraceRead.model_validate(step) for step in steps],
     )
+
+
+def get_control_trace(
+    db: Session, organization_id: UUID, assessment_id: UUID, control_code: str, user: User
+) -> ResultTraceRead:
+    """The trace behind the latest result of one control, found by its code (AGRC-268).
+
+    The report lists final results by control code, not by result id, so the report's "Why?"
+    view finds the result here. Access is checked first, with the same answers as
+    get_result_trace: 404 for non-members and unknown ids, 403 for representatives.
+    """
+    require_expert_review_access(db, organization_id, user)
+
+    control = db.scalar(
+        select(AssessmentControl).where(
+            AssessmentControl.organization_id == organization_id,
+            AssessmentControl.assessment_id == assessment_id,
+            AssessmentControl.control_code == control_code,
+        )
+    )
+    if control is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found in this assessment.")
+
+    result = db.scalar(
+        select(ControlResult)
+        .where(
+            ControlResult.organization_id == organization_id,
+            ControlResult.assessment_id == assessment_id,
+            ControlResult.assessment_control_id == control.id,
+        )
+        .order_by(ControlResult.version_no.desc())
+        .limit(1)
+    )
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This control has no result yet.")
+
+    return get_result_trace(db, result.id, user)

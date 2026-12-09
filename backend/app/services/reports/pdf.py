@@ -30,6 +30,8 @@ from app.schemas.report import (
     ReportView,
 )
 from app.schemas.gaps import GapList
+from app.schemas.roadmap import RemediationRoadmap
+from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
     "improved": "Improved",
@@ -778,6 +780,18 @@ def render_report_pdf(
                         body_style,
                     )
                 )
+        if gap_list.gaps:
+            story.extend(
+                _roadmap_story(
+                    build_roadmap(gap_list),
+                    body_style,
+                    italic_style,
+                    table_cell_style,
+                    table_cell_bold,
+                    table_header_style,
+                    grid_table_style,
+                )
+            )
 
     if comparison is not None:
         story.extend(
@@ -973,6 +987,63 @@ def _function_posture(
         _function_chart(by_function),
         table,
         Spacer(1, 6),
+    ]
+
+
+def _roadmap_story(
+    roadmap: RemediationRoadmap,
+    body_style,
+    italic_style,
+    table_cell_style,
+    table_cell_bold,
+    table_header_style,
+    grid_table_style,
+) -> list:
+    """AGRC-274: the remediation roadmap, in the same order as the CSV export."""
+    rows = [
+        [
+            Paragraph("#", table_header_style),
+            Paragraph("Phase", table_header_style),
+            Paragraph("Control", table_header_style),
+            Paragraph("Priority", table_header_style),
+            Paragraph("Effort", table_header_style),
+            Paragraph("Action", table_header_style),
+        ]
+    ]
+    for action in roadmap.actions:
+        rows.append(
+            [
+                Paragraph(str(action.order), table_cell_style),
+                Paragraph(_escape(action.phase_label), table_cell_style),
+                Paragraph(_escape(action.control_code), table_cell_bold),
+                Paragraph(_escape(action.priority or "Not classified"), table_cell_style),
+                Paragraph(_escape(action.effort or "—"), table_cell_style),
+                Paragraph(_escape(action.action), table_cell_style),
+            ]
+        )
+    table = Table(
+        rows, colWidths=[0.8 * cm, 2.6 * cm, 2.0 * cm, 1.8 * cm, 1.6 * cm, 8.2 * cm], repeatRows=1
+    )
+    table.setStyle(grid_table_style)
+    summary = (
+        f"{roadmap.quick_wins} quick win(s), {roadmap.strategic} strategic action(s), "
+        f"{roadmap.needs_decision} needing a consultant decision."
+    )
+    return [
+        Spacer(1, 8),
+        KeepTogether(
+            [
+                Paragraph("<b>Remediation roadmap</b>", body_style),
+                Paragraph(
+                    "Quick wins (Critical or High priority, short term) first, then strategic "
+                    "actions. Phases and effort are provisional estimates from the remediation "
+                    f"templates ({_escape(roadmap.rules_id)}); owner and due date are not set yet.",
+                    italic_style,
+                ),
+                Paragraph(_escape(summary), body_style),
+            ]
+        ),
+        table,
     ]
 
 

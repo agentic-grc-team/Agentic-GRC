@@ -22,6 +22,7 @@ from app.schemas.report import (
 )
 from app.security.auth import get_current_user
 from app.services.gaps import build_gap_list
+from app.services.roadmap import build_roadmap, roadmap_csv
 from app.services.reports.builder import build_report_view
 from app.services.reports.comparison import build_comparison, list_comparison_candidates
 from app.services.reports.posture import build_posture_trend
@@ -95,8 +96,36 @@ def get_report_view_endpoint(
     view = build_report_view(data, generated_at)
     # The preview carries the gap list (HU-17) built from this same view, so the page never shows a
     # gap list and a report that disagree.
+    gap_list = build_gap_list(data, generated_at, view=view)
     return ReportPreview(
-        **view.model_dump(), gap_list=build_gap_list(data, generated_at, view=view)
+        **view.model_dump(), gap_list=gap_list, roadmap=build_roadmap(gap_list)
+    )
+
+
+@router.get(
+    "/{organization_id}/assessments/{assessment_id}/roadmap.csv",
+    response_class=Response,
+)
+def get_roadmap_csv_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+) -> Response:
+    """AGRC-274: the remediation roadmap, one row per action, in the same order as the report."""
+    data = load_report_input(organization_id, assessment_id, user, db, source)
+    generated_at = datetime.now(timezone.utc)
+    view = build_report_view(data, generated_at)
+    roadmap = build_roadmap(build_gap_list(data, generated_at, view=view))
+    return Response(
+        content=roadmap_csv(roadmap),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="agentic-grc-roadmap-{assessment_id}.csv"'
+            )
+        },
     )
 
 
