@@ -8,6 +8,7 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  downloadRoadmapCsv,
   finalizeReport,
   getControlTrace,
   getReportPreview,
@@ -15,12 +16,18 @@ import {
   revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
+import RemediationRoadmap from "./RemediationRoadmap.jsx";
+import GapRunHistory from "./GapRunHistory.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
 import MaturitySection from "./MaturitySection.jsx";
+import PostureDashboard from "./PostureDashboard.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
 import ReviewTrace from "../expertReviews/ReviewTrace.jsx";
 import "./ReportWorkspace.css";
+
+// The backend decides who may regenerate gaps; the button is only shown to these roles.
+const EXPERT_ROLES = ["administrator", "consultant"];
 
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
@@ -401,7 +408,12 @@ export default function ReportWorkspace({
     const assessmentId = selectedAssessmentId;
     const token = tokenRef.current;
     const downloadId = ++downloadRequestRef.current;
-    const download = format === "json" ? downloadReportJson : downloadReportPdf;
+    const download =
+      format === "json"
+        ? downloadReportJson
+        : format === "csv"
+          ? downloadRoadmapCsv
+          : downloadReportPdf;
 
     setSignatureError("");
     setIsDownloading(true);
@@ -423,7 +435,13 @@ export default function ReportWorkspace({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
 
-      setDownloadStatus(format === "json" ? "JSON export downloaded." : "Report downloaded.");
+      setDownloadStatus(
+        format === "json"
+          ? "JSON export downloaded."
+          : format === "csv"
+            ? "Roadmap CSV downloaded."
+            : "Report downloaded.",
+      );
     } catch (err) {
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
       setDownloadError(describeReportError(err));
@@ -776,6 +794,24 @@ export default function ReportWorkspace({
 
           <GapList gapList={preview.gap_list} />
 
+          <RemediationRoadmap
+            roadmap={preview.roadmap}
+            onDownloadCsv={() => handleDownload("csv")}
+            isDownloading={isDownloading}
+          />
+          {selectedAssessmentId !== DEMO_ASSESSMENT_ID && (
+            <GapRunHistory
+              key={`gap-runs:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+              organizationId={selectedOrgId}
+              assessmentId={selectedAssessmentId}
+              accessToken={accessToken}
+              canRegenerate={EXPERT_ROLES.includes(
+                organizations.find((organization) => organization.id === selectedOrgId)?.role,
+              )}
+              isCompleted={preview.assessment?.status === "completed"}
+            />
+          )}
+
           <div className="report-section">
             <h3>Reviewed results</h3>
             {preview.summary?.final_with_evidence_pending > 0 && (
@@ -932,6 +968,14 @@ export default function ReportWorkspace({
           </div>
 
           <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
+
+          <PostureDashboard
+            key={`posture:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+            maturity={preview.maturity}
+            organizationId={selectedOrgId}
+            assessmentId={selectedAssessmentId}
+            accessToken={accessToken}
+          />
 
           <MaturitySection maturity={preview.maturity} />
         </>

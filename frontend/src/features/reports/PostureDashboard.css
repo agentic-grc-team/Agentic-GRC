@@ -1,0 +1,65 @@
+/* AGRC-271: posture charts in the report preview. */
+.posture-dashboard h4 {
+  margin: 18px 0 8px;
+  color: #cbd2d7;
+  font-size: 12px;
+}
+
+.posture-note,
+.posture-legend {
+  color: #b8c1c8;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.posture-chart {
+  display: block;
+  width: 100%;
+  max-width: 620px;
+  height: auto;
+}
+
+.posture-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.posture-axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.posture-bar--current,
+.posture-swatch--current {
+  fill: #6de0a2;
+  background: #6de0a2;
+}
+
+.posture-bar--target,
+.posture-swatch--target {
+  fill: #4a5563;
+  background: #4a5563;
+}
+
+.posture-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 4px 0 10px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.posture-line {
+  fill: none;
+  stroke: #9cb9ef;
+  stroke-width: 2;
+}
+
+.posture-point {
+  fill: #9cb9ef;
+}
+
+.posture-point--current {
+  fill: #6de0a2;
+}

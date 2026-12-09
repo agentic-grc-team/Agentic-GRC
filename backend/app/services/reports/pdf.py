@@ -9,6 +9,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.charts.barcharts import VerticalBarChart
+from reportlab.graphics.charts.legends import Legend
 from reportlab.graphics.shapes import Drawing
 from reportlab.platypus import (
     KeepTogether,
@@ -28,6 +30,8 @@ from app.schemas.report import (
     ReportView,
 )
 from app.schemas.gaps import GapList
+from app.schemas.roadmap import RemediationRoadmap
+from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
     "improved": "Improved",
@@ -776,6 +780,18 @@ def render_report_pdf(
                         body_style,
                     )
                 )
+        if gap_list.gaps:
+            story.extend(
+                _roadmap_story(
+                    build_roadmap(gap_list),
+                    body_style,
+                    italic_style,
+                    table_cell_style,
+                    table_cell_bold,
+                    table_header_style,
+                    grid_table_style,
+                )
+            )
 
     if comparison is not None:
         story.extend(
@@ -874,13 +890,157 @@ def _maturity_story(
         rows, colWidths=[2.2 * cm, 3.8 * cm, 3.8 * cm, 1.4 * cm, 5.8 * cm], repeatRows=1
     )
     table.setStyle(grid_table_style)
-    return [
+    story = [
         Spacer(1, 10),
         KeepTogether(
             [
                 heading,
                 Paragraph(_escape(maturity.disclaimer), italic_style),
                 Paragraph(_escape(averages), body_style),
+            ]
+        ),
+    ]
+    if maturity.by_function:
+        story.append(
+            KeepTogether(
+                _function_posture(
+                    maturity.by_function,
+                    body_style,
+                    table_cell_style,
+                    table_cell_bold,
+                    table_header_style,
+                    grid_table_style,
+                )
+            )
+        )
+    story.append(table)
+    return story
+
+
+FUNCTION_NAMES = {
+    "GV": "Govern",
+    "ID": "Identify",
+    "PR": "Protect",
+    "DE": "Detect",
+    "RS": "Respond",
+    "RC": "Recover",
+}
+
+
+def _function_chart(by_function) -> Drawing:
+    """AGRC-271: average current vs target maturity per CSF function, from the table's numbers."""
+    drawing = Drawing(17 * cm, 5.2 * cm)
+    chart = VerticalBarChart()
+    chart.x, chart.y = 1.2 * cm, 0.9 * cm
+    chart.width, chart.height = 12.5 * cm, 3.9 * cm
+    chart.data = [
+        [row.average_current or 0 for row in by_function],
+        [row.average_target or 0 for row in by_function],
+    ]
+    chart.categoryAxis.categoryNames = [FUNCTION_NAMES.get(row.function, row.function) for row in by_function]
+    chart.categoryAxis.labels.fontSize = 7
+    chart.valueAxis.valueMin, chart.valueAxis.valueMax, chart.valueAxis.valueStep = 0, 5, 1
+    chart.valueAxis.labels.fontSize = 7
+    chart.barSpacing = 1
+    chart.groupSpacing = 8
+    chart.bars[0].fillColor = colors.HexColor("#2f6f8f")
+    chart.bars[1].fillColor = colors.HexColor("#c9d6df")
+    drawing.add(chart)
+    legend = Legend()
+    legend.x, legend.y = 14.2 * cm, 4.4 * cm
+    legend.fontSize = 7
+    legend.alignment = "right"
+    legend.colorNamePairs = [
+        (colors.HexColor("#2f6f8f"), "Average current"),
+        (colors.HexColor("#c9d6df"), "Average target"),
+    ]
+    drawing.add(legend)
+    return drawing
+
+
+def _function_posture(
+    by_function, body_style, table_cell_style, table_cell_bold, table_header_style, grid_table_style
+) -> list:
+    rows = [
+        [
+            Paragraph("Function", table_header_style),
+            Paragraph("Assessed", table_header_style),
+            Paragraph("Average current", table_header_style),
+            Paragraph("Average target", table_header_style),
+            Paragraph("Below target", table_header_style),
+        ]
+    ]
+    for row in by_function:
+        rows.append(
+            [
+                Paragraph(_escape(FUNCTION_NAMES.get(row.function, row.function)), table_cell_bold),
+                Paragraph(str(row.assessed), table_cell_style),
+                Paragraph("—" if row.average_current is None else f"{row.average_current:.2f}", table_cell_style),
+                Paragraph("—" if row.average_target is None else f"{row.average_target:.2f}", table_cell_style),
+                Paragraph(str(row.below_target), table_cell_style),
+            ]
+        )
+    table = Table(rows, colWidths=[3.4 * cm, 2.4 * cm, 3.6 * cm, 3.6 * cm, 4.0 * cm])
+    table.setStyle(grid_table_style)
+    return [
+        Paragraph("<b>Posture by CSF function</b> (provisional, not a NIST rating)", body_style),
+        _function_chart(by_function),
+        table,
+        Spacer(1, 6),
+    ]
+
+
+def _roadmap_story(
+    roadmap: RemediationRoadmap,
+    body_style,
+    italic_style,
+    table_cell_style,
+    table_cell_bold,
+    table_header_style,
+    grid_table_style,
+) -> list:
+    """AGRC-274: the remediation roadmap, in the same order as the CSV export."""
+    rows = [
+        [
+            Paragraph("#", table_header_style),
+            Paragraph("Phase", table_header_style),
+            Paragraph("Control", table_header_style),
+            Paragraph("Priority", table_header_style),
+            Paragraph("Effort", table_header_style),
+            Paragraph("Action", table_header_style),
+        ]
+    ]
+    for action in roadmap.actions:
+        rows.append(
+            [
+                Paragraph(str(action.order), table_cell_style),
+                Paragraph(_escape(action.phase_label), table_cell_style),
+                Paragraph(_escape(action.control_code), table_cell_bold),
+                Paragraph(_escape(action.priority or "Not classified"), table_cell_style),
+                Paragraph(_escape(action.effort or "—"), table_cell_style),
+                Paragraph(_escape(action.action), table_cell_style),
+            ]
+        )
+    table = Table(
+        rows, colWidths=[0.8 * cm, 2.6 * cm, 2.0 * cm, 1.8 * cm, 1.6 * cm, 8.2 * cm], repeatRows=1
+    )
+    table.setStyle(grid_table_style)
+    summary = (
+        f"{roadmap.quick_wins} quick win(s), {roadmap.strategic} strategic action(s), "
+        f"{roadmap.needs_decision} needing a consultant decision."
+    )
+    return [
+        Spacer(1, 8),
+        KeepTogether(
+            [
+                Paragraph("<b>Remediation roadmap</b>", body_style),
+                Paragraph(
+                    "Quick wins (Critical or High priority, short term) first, then strategic "
+                    "actions. Phases and effort are provisional estimates from the remediation "
+                    f"templates ({_escape(roadmap.rules_id)}); owner and due date are not set yet.",
+                    italic_style,
+                ),
+                Paragraph(_escape(summary), body_style),
             ]
         ),
         table,

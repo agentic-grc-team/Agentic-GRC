@@ -76,6 +76,12 @@ In expert review, a consultant or administrator can **verify** a file linked to 
 - `ReportView.maturity` in the preview, `report.maturity` in the JSON export (export version **1.4**), and section **"8. Maturity (provisional)"** in the PDF. The comparison section is now 9.
 - Each subcategory has: current, target and gap with labels, the basis (consultant or rule) and the target basis, `requires_review`, the reasons and the references. The summary has counts per state, the averages over assessed subcategories, the number below target, and the averages per CSF function.
 
+## Posture dashboard (AGRC-271)
+
+- The report preview has a **Security posture (provisional)** section with two charts. The first shows the average current vs target maturity per CSF function, from `maturity.by_function`, with the same numbers in a table next to it. The second shows compliance and the maturity averages across the organization's earlier completed assessments (up to 5) and the current one.
+- The trend comes from `GET {assessment}/posture-trend`, with the same access as the report. Each point is read from that assessment's own report view, so nothing new is stored. A figure that is unavailable is shown as "Not available", never as 0.
+- The PDF shows the per-function chart and table in section 8, labelled "provisional, not a NIST rating".
+
 ## Known limitations
 
 - "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.

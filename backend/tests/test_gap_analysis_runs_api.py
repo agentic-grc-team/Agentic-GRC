@@ -109,3 +109,16 @@ def test_consultant_regeneration_saves_one_run(context):
         trigger="regeneration", requested_by_user_id=context.user.id,
     )
     context.db.commit.assert_called_once_with()
+
+
+def test_run_history_says_which_runs_the_caller_started(context):
+    other = SimpleNamespace(**{**vars(context.run), "id": uuid4(), "requested_by_user_id": uuid4()})
+    completion = SimpleNamespace(
+        **{**vars(context.run), "id": uuid4(), "trigger": "completion", "requested_by_user_id": None}
+    )
+    context.list_runs.return_value = [context.run, other, completion]
+
+    runs = context.client.get(_url(context, "runs")).json()
+
+    assert [run["requested_by_you"] for run in runs] == [True, False, False]
+    assert [run["gap_count"] for run in runs] == [1, 1, 1]
