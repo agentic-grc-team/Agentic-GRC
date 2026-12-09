@@ -147,3 +147,28 @@
 .gap-list .gap-risks li {
   overflow-wrap: normal;
 }
+
+/* AGRC-274: phases of the remediation roadmap. */
+.roadmap-phase {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.roadmap-phase--quick {
+  background: rgba(109, 224, 162, 0.14);
+  color: #6de0a2;
+}
+
+.roadmap-phase--strategic {
+  background: rgba(120, 160, 230, 0.14);
+  color: #9cb9ef;
+}
+
+.roadmap-phase--decision {
+  background: #201d17;
+  color: #e8dcc3;
+}

@@ -84,22 +84,35 @@ export function getAssessmentComparison(organizationId, assessmentId, previousId
   );
 }
 
-function downloadReportFile(organizationId, assessmentId, accessToken, { extension, accept }) {
+function downloadReportFile(
+  organizationId,
+  assessmentId,
+  accessToken,
+  { extension, accept, name = "report" },
+) {
   // Goes through the same 401 retry as apiRequest, so a download after the tab was in the
   // background does not fail on a token that expired meanwhile.
   return withAccessTokenRetry(accessToken, (token) =>
-    fetchReportFile(organizationId, assessmentId, token, { extension, accept }),
+    fetchReportFile(organizationId, assessmentId, token, { extension, accept, name }),
   );
 }
 
-async function fetchReportFile(organizationId, assessmentId, accessToken, { extension, accept }) {
+async function fetchReportFile(
+  organizationId,
+  assessmentId,
+  accessToken,
+  { extension, accept, name },
+) {
   const headers = new Headers();
   headers.set("Accept", accept);
   if (accessToken) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  const url = apiUrl(`${reportPath(organizationId, assessmentId)}.${extension}`);
+  // report.pdf, report.json, or roadmap.csv (AGRC-274) next to it.
+  const url = apiUrl(
+    `${reportPath(organizationId, assessmentId).replace(/report$/, name)}.${extension}`,
+  );
 
   let response;
   try {
@@ -117,7 +130,7 @@ async function fetchReportFile(organizationId, assessmentId, accessToken, { exte
   const disposition = response.headers?.get?.("Content-Disposition");
   const match =
     typeof disposition === "string" ? disposition.match(/filename="?([^";]+)"?/i) : null;
-  const filename = match ? match[1] : `agentic-grc-report-${assessmentId}.${extension}`;
+  const filename = match ? match[1] : `agentic-grc-${name}-${assessmentId}.${extension}`;
 
   return { blob, filename };
 }
@@ -126,6 +139,14 @@ export function downloadReportPdf(organizationId, assessmentId, accessToken) {
   return downloadReportFile(organizationId, assessmentId, accessToken, {
     extension: "pdf",
     accept: "application/pdf",
+  });
+}
+
+export function downloadRoadmapCsv(organizationId, assessmentId, accessToken) {
+  return downloadReportFile(organizationId, assessmentId, accessToken, {
+    extension: "csv",
+    accept: "text/csv",
+    name: "roadmap",
   });
 }
 
