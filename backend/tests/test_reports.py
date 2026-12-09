@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 from datetime import datetime, timezone
 from io import BytesIO
@@ -1090,7 +1092,31 @@ def test_json_export_report_matches_report_view():
     export_report.pop("generated_at", None)
     # The on-screen preview also carries the gap list (HU-17); the export is the report itself.
     report_data.pop("gap_list", None)
+    report_data.pop("roadmap", None)  # AGRC-274: the roadmap is exported as CSV
     assert export_report == report_data
+
+
+def test_roadmap_csv_matches_the_preview_roadmap():
+    base = f"/api/v1/organizations/{MEMBER_ORG_ID}/assessments/{KNOWN_ASSESSMENT_ID}"
+    preview = client.get(f"{base}/report")
+    exported = client.get(f"{base}/roadmap.csv")
+    assert preview.status_code == 200
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert "agentic-grc-roadmap-" in exported.headers["content-disposition"]
+
+    rows = list(csv.reader(io.StringIO(exported.text.lstrip("\ufeff"))))
+    assert rows[0][:3] == ["order", "phase", "control_code"]
+    assert [row[2] for row in rows[1:]] == [
+        action["control_code"] for action in preview.json()["roadmap"]["actions"]
+    ]
+
+
+def test_roadmap_csv_non_member_org_returns_404():
+    response = client.get(
+        f"/api/v1/organizations/{NON_MEMBER_ORG_ID}/assessments/{KNOWN_ASSESSMENT_ID}/roadmap.csv"
+    )
+    assert response.status_code == 404
 
 
 def test_json_export_keeps_pending_out_of_results():

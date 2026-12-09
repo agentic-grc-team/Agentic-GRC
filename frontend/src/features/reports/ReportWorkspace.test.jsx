@@ -7,10 +7,13 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  downloadRoadmapCsv,
   getAssessmentComparison,
   getComparisonCandidates,
   getControlTrace,
   finalizeReport,
+  getPostureTrend,
+  getGapAnalysisRuns,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
@@ -27,6 +30,10 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  getPostureTrend: vi.fn(),
+  downloadRoadmapCsv: vi.fn(),
+  getGapAnalysisRuns: vi.fn(),
+  regenerateGapAnalysis: vi.fn(),
   getControlTrace: vi.fn(),
 }));
 
@@ -207,6 +214,30 @@ const mockReportPreview = {
       },
     ],
   },
+  roadmap: {
+    rules_id: "rule:roadmap-0.1",
+    provisional: true,
+    quick_wins: 1,
+    strategic: 0,
+    needs_decision: 0,
+    actions: [
+      {
+        order: 1,
+        phase: "quick_win",
+        phase_label: "Quick win",
+        control_code: "PR.AA-03",
+        control_title: "Authentication",
+        status_label: "Partially implemented",
+        priority: "High",
+        effort: "Low",
+        time_horizon: "Short term",
+        dependency: "Technology",
+        action: "Enforce MFA for every administrator account",
+        owner: null,
+        due_date: null,
+      },
+    ],
+  },
 };
 
 const mockReportViewWithEvidencePending = {
@@ -252,6 +283,11 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    getPostureTrend.mockReset();
+    getPostureTrend.mockResolvedValue({ points: [] });
+    downloadRoadmapCsv.mockReset();
+    getGapAnalysisRuns.mockReset();
+    getGapAnalysisRuns.mockResolvedValue([]);
     listOrganizations.mockResolvedValue(mockOrganizations);
     listAssessments.mockResolvedValue(mockAssessments);
     getReportPreview.mockResolvedValue(mockReportView);
@@ -1950,6 +1986,32 @@ describe("ReportWorkspace", () => {
       within(table).getByText("How the response strategy for an active incident is chosen (Ex3)."),
     ).toBeInTheDocument();
     expect(screen.getByText(/rest on a question that covers only part/)).toBeInTheDocument();
+  });
+
+  it("shows the remediation roadmap and downloads it as CSV", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:test-csv");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    getReportPreview.mockResolvedValue(mockReportPreview);
+    downloadRoadmapCsv.mockResolvedValueOnce({
+      blob: new Blob(["order"], { type: "text/csv" }),
+      filename: "agentic-grc-roadmap-assess-1.csv",
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const roadmap = await screen.findByRole("table", { name: "Remediation roadmap" });
+    expect(within(roadmap).getByText("Quick win")).toBeInTheDocument();
+    expect(
+      within(roadmap).getByText("Enforce MFA for every administrator account"),
+    ).toBeInTheDocument();
+    expect(within(roadmap).getByText("Low (short term)")).toBeInTheDocument();
+    expect(within(roadmap).getAllByText("Not set")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Download roadmap (CSV)" }));
+
+    expect(downloadRoadmapCsv).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
+    expect(await screen.findByText("Roadmap CSV downloaded.")).toBeInTheDocument();
   });
 
   it("JSON download failure shows alert with the 404 message and preview remains visible", async () => {
