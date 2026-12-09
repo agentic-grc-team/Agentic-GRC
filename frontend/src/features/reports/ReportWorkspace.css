@@ -446,3 +446,32 @@
   padding: 2px 8px;
   font-size: 11px;
 }
+
+/* AGRC-277: what a partially assessed result leaves out. */
+.report-partial {
+  display: inline-block;
+  max-width: 320px;
+  vertical-align: middle;
+}
+
+.report-partial summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.report-partial[open] {
+  display: block;
+  margin-top: 6px;
+}
+
+.report-partial p,
+.report-partial ul {
+  margin: 6px 0 0;
+  color: #b8c1c8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.report-partial ul {
+  padding-left: 16px;
+}

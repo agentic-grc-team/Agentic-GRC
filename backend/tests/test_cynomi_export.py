@@ -599,3 +599,24 @@ def test_a_draft_assessment_is_not_exported(db, api):  # noqa: F811
 
     assert response.status_code == 409
     assert response.json()["detail"] == "A draft assessment cannot be exported."
+
+
+def test_a_partially_assessed_subcategory_is_listed_with_what_was_left_out(db, api):  # noqa: F811
+    # AGRC-277, Aligo's Q1 condition: the finding stays, and the extension block says what it rests on.
+    organization = make_organization(db)
+    consultant = member(db, organization, "consultant")
+    assessment = make_assessment(db, organization, kb_version="csf-0.3")
+    make_control(db, organization, assessment, control_code="RS.MA-03")
+    row = agent_result(db, organization, assessment, "RS.MA-03", "implemented", question_code="INC-02")
+    review(db, row, consultant)
+    api.as_user(consultant)
+
+    export = api.get(url(organization.id, assessment.id)).json()
+
+    assert validate_payload(export) == []
+    (finding,) = export["findings"]
+    (partial,) = export["x_agentic_grc"]["partially_assessed"]
+    assert partial["control_code"] == "RS.MA-03"
+    assert partial["finding_id"] == finding["id"]
+    assert partial["questions"] == ["INC-02"]
+    assert partial["left_out"]

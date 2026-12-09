@@ -820,6 +820,12 @@ export default function ReportWorkspace({
                 of the participant's statement; the supporting evidence has not been validated yet.
               </p>
             )}
+            {preview.summary?.partially_assessed > 0 && (
+              <p className="report-evidence-note">
+                Results marked “Partially assessed” rest on a question that covers only part of the
+                subcategory. Open the mark to see what was left out.
+              </p>
+            )}
             {!preview.results || preview.results.length === 0 ? (
               <p>No reviewed results yet.</p>
             ) : (
@@ -873,6 +879,22 @@ export default function ReportWorkspace({
                             </span>
                             {result.evidence_pending && (
                               <span className="report-evidence-badge">Evidence pending</span>
+                            )}
+                            {result.partial_assessment && (
+                              <details className="report-partial">
+                                <summary className="report-evidence-badge">
+                                  {result.partial_assessment.label}
+                                </summary>
+                                <p>
+                                  {`Based on ${result.partial_assessment.questions.join(", ")}: ${result.partial_assessment.covered}`}
+                                </p>
+                                <p>Left out:</p>
+                                <ul>
+                                  {result.partial_assessment.left_out.map((item) => (
+                                    <li key={item}>{item}</li>
+                                  ))}
+                                </ul>
+                              </details>
                             )}
                           </td>
                           <td>

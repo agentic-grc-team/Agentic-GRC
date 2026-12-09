@@ -805,6 +805,39 @@ describe("ExpertReviewWorkspace", () => {
     });
   });
 
+  it("tells the reviewer when the subcategory is only partially assessed", async () => {
+    listPendingReviews.mockResolvedValueOnce([
+      {
+        ...pendingReview,
+        partial_assessment: {
+          label: "Partially assessed",
+          questions: ["INC-03"],
+          covered: "Who must be told about a serious incident is written down (Ex2).",
+          left_out: [
+            "Whether the status of every ongoing incident is tracked and validated (Ex1).",
+          ],
+        },
+      },
+    ]);
+
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    expect(await screen.findByRole("heading", { name: "Partially assessed" })).toBeInTheDocument();
+    expect(screen.getByText(/rests on INC-03/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Whether the status of every ongoing incident is tracked and validated (Ex1).",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no partial note for a fully covered subcategory", async () => {
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    expect(screen.queryByRole("heading", { name: "Partially assessed" })).not.toBeInTheDocument();
+  });
+
   it("sends the maturity levels the consultant sets while accepting", async () => {
     render(<ExpertReviewWorkspace accessToken="test-token" />);
 

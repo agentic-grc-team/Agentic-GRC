@@ -254,6 +254,15 @@ PendingReason = Literal[
 ]
 
 
+class PartialAssessment(BaseModel):
+    """AGRC-277: the status rests on part of the subcategory (Aligo's Q1 condition)."""
+
+    label: str = "Partially assessed"
+    questions: list[str]
+    covered: str
+    left_out: list[str]
+
+
 class FinalResult(BaseModel):
     code: str
     title: str
@@ -271,6 +280,8 @@ class FinalResult(BaseModel):
         None  # from the final version, when a consultant set it
     )
     maturity_target: int | None = None
+    # AGRC-277: set when the knowledge base assesses only part of this subcategory.
+    partial_assessment: PartialAssessment | None = None
 
 
 class PendingItem(BaseModel):
@@ -324,6 +335,7 @@ class ReportSummary(BaseModel):
     finalized: int  # final results + exclusions
     pending: int
     final_with_evidence_pending: int = 0
+    partially_assessed: int = 0  # AGRC-277: final results that rest on part of their subcategory
     coverage_pct: float  # finalized / controls_in_scope * 100, rounded to 1 decimal; 0.0 if no controls
     status_counts: dict[
         str, int
@@ -356,7 +368,7 @@ class ReportView(BaseModel):
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
 # 1.5 added the reviewed gap, risk and remediation list; 1.6 adds verified linked files (AGRC-269).
-REPORT_EXPORT_VERSION = "1.6"
+REPORT_EXPORT_VERSION = "1.7"  # 1.7 adds partially assessed results (AGRC-277)
 
 
 ComparisonChange = Literal["improved", "declined", "unchanged", "not_comparable"]
@@ -426,7 +438,7 @@ class ReportExport(BaseModel):
     """Structured export of a report view (HU-21). Same content as the preview and the PDF."""
 
     export_format: Literal["agentic-grc.assessment-report"] = REPORT_EXPORT_FORMAT
-    export_version: Literal["1.6"] = REPORT_EXPORT_VERSION
+    export_version: Literal["1.7"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given
     # The typed GapList is built from this exact ReportView at the endpoint. Kept at the top level

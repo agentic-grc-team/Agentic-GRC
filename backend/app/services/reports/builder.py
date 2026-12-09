@@ -20,12 +20,14 @@ from app.schemas.report import (
     Exclusion,
     FinalResult,
     LinkedEvidenceFile,
+    PartialAssessment,
     PendingItem,
     ReportInput,
     ReportSummary,
     ReportView,
     ScopeItem,
 )
+from app.services.partial_coverage import PARTIALLY_ASSESSED_LABEL, partial_coverage
 from app.services.maturity import assess_maturity
 
 
@@ -207,6 +209,17 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
     pending.sort(key=lambda p: p.code)
     exclusions.sort(key=lambda e: e.code)
 
+    # AGRC-277: mark the results whose question covers only part of the subcategory.
+    for res in results:
+        partial = partial_coverage(data.assessment.kb_version, res.code, res.control_status)
+        if partial is not None:
+            res.partial_assessment = PartialAssessment(
+                label=PARTIALLY_ASSESSED_LABEL,
+                questions=list(partial.questions),
+                covered=partial.covered,
+                left_out=list(partial.left_out),
+            )
+
     controls_in_scope = len(data.controls)
     finalized = len(results) + len(exclusions)
     pending_count = len(pending)
@@ -228,6 +241,7 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
         finalized=finalized,
         pending=pending_count,
         final_with_evidence_pending=final_with_evidence_pending,
+        partially_assessed=sum(1 for res in results if res.partial_assessment is not None),
         coverage_pct=coverage_pct,
         status_counts=status_counts,
         compliance=compute_compliance(status_counts, len(exclusions), pending_count),

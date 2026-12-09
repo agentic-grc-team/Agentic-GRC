@@ -14,9 +14,11 @@ from app.db.models import (
     OrganizationMembership,
     User,
 )
+from app.schemas.report import PartialAssessment
 from app.schemas.decision_trace import DecisionTrace
 from app.schemas.expert_review import ReviewDecision, ReviewItem
 from app.security.expert_reviews import require_expert_review_access
+from app.services.partial_coverage import partial_coverage
 from app.services.assessment_status import refresh_assessment_status
 from app.services.decision_traces import record_trace
 
@@ -326,7 +328,7 @@ def list_pending_reviews(
     )
 
     statement = (
-        select(ControlResult, AssessmentControl, Assessment.title, ControlResultReview)
+        select(ControlResult, AssessmentControl, Assessment.title, ControlResultReview, Assessment.kb_version)
         .join(
             AssessmentControl,
             (AssessmentControl.id == ControlResult.assessment_control_id)
@@ -381,7 +383,8 @@ def list_pending_reviews(
     rows = db.execute(statement).all()
     items = []
 
-    for result, control, assessment_title, review in rows:
+    for result, control, assessment_title, review, kb_version in rows:
+        partial = partial_coverage(kb_version, control.control_code, result.control_status)
         items.append(
             ReviewItem(
                 result_id=str(result.id),
@@ -401,6 +404,15 @@ def list_pending_reviews(
                 not_assessed_reason=result.not_assessed_reason,
                 rejected=review is not None,
                 rejection_comment=review.comment if review is not None else None,
+                partial_assessment=(
+                    PartialAssessment(
+                        questions=list(partial.questions),
+                        covered=partial.covered,
+                        left_out=list(partial.left_out),
+                    )
+                    if partial is not None
+                    else None
+                ),
             )
         )
 
