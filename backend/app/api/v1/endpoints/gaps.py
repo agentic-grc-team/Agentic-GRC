@@ -34,13 +34,14 @@ def get_gap_list_endpoint(
     return build_gap_list(data, datetime.now(timezone.utc))
 
 
-def _read_run(row) -> GapAnalysisRunRead:
+def _read_run(row, user: User) -> GapAnalysisRunRead:
     return GapAnalysisRunRead(
         id=row.id,
         organization_id=row.organization_id,
         assessment_id=row.assessment_id,
         trigger=row.trigger,
         requested_by_user_id=row.requested_by_user_id,
+        requested_by_you=row.requested_by_user_id is not None and row.requested_by_user_id == user.id,
         created_at=row.created_at,
         gap_count=row.gap_count,
         gap_list=run_gap_list(row),
@@ -59,7 +60,7 @@ def get_gap_analysis_runs(
     source: ReportDataSource = Depends(get_report_source),
 ) -> list[GapAnalysisRunRead]:
     load_report_input(organization_id, assessment_id, user, db, source)
-    return [_read_run(run) for run in list_gap_analysis_runs(db, organization_id, assessment_id)]
+    return [_read_run(run, user) for run in list_gap_analysis_runs(db, organization_id, assessment_id)]
 
 
 @router.post(
@@ -86,6 +87,6 @@ def regenerate_gap_analysis(
     run = record_gap_analysis_run(
         db, organization_id, assessment_id, trigger="regeneration", requested_by_user_id=user.id
     )
-    response = _read_run(run)
+    response = _read_run(run, user)
     db.commit()
     return response
