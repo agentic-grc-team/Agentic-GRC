@@ -69,7 +69,7 @@ When a consultant **accepts** a result (AGRC-270), they can also set either leve
 
 ## Verifying linked files (AGRC-269)
 
-In expert review, a consultant or administrator can **verify** a file linked to the control after reading it, with an optional note (up to 500 characters). The link keeps who verified it and when (migration 0023). The evidence items report it as `expert_verified`, the report shows "Verified by Aligo" instead of "Not yet verified by Aligo" (export version 1.6), and the rule counts it as documenting and verifying the practice. A verification can be withdrawn. Both actions are `evidence_validated` traces, so the history stays even after a withdrawal. Unlinking the file removes its verification. Verifying is not possible once the assessment is completed.
+In expert review, a consultant or administrator can **verify** a file linked to the control after reading it, with an optional note (up to 500 characters). The link keeps who verified it and when (migration 0023). The evidence items report it as `expert_verified`, the report shows "Verified by Aligo" instead of "Not yet verified by Aligo" (export version 1.6), and the rule counts it as documenting and verifying the practice. A verification can be withdrawn. Both actions are `evidence_validated` traces, so the history stays even after a withdrawal. Unlinking the file removes its verification. Verifying is not possible once the assessment is completed. A verified file is also the requested evidence received: when the agent's result asked for evidence (`evidence_pending`), a file linked to the control and verified by a consultant closes that request in the report, so an accepted result can reach 3 Managed. A linked file nobody verified does not close it.
 
 ## Where it shows
 

@@ -44,6 +44,17 @@ def _linked_for_review(files: list[LinkedEvidenceFile], reviewed_at: datetime) -
     ]
 
 
+def _evidence_still_pending(evidence_pending: bool, linked: list[LinkedEvidenceFile]) -> bool:
+    """Whether the evidence requested for a result is still pending (AGRC-269 follow-up).
+
+    The agent sets evidence_pending when the participant says evidence exists and it is requested.
+    Accepting the result keeps that version, so the flag would stay forever. A file linked to the
+    control and verified by a consultant in expert review is that evidence received: the request is
+    closed. A linked file nobody verified does not close it.
+    """
+    return evidence_pending and not any(file.verification == "verified" for file in linked)
+
+
 def compute_compliance(
     status_counts: dict[str, int], exclusions: int, pending: int
 ) -> ComplianceSummary:
@@ -123,7 +134,7 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                         not_assessed_reason=highest.not_assessed_reason,
                         evidence=highest.evidence,
                         linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
-                        evidence_pending=highest.evidence_pending,
+                        evidence_pending=_evidence_still_pending(highest.evidence_pending, ctrl.linked_evidence),
                         maturity_current=highest.maturity_current,
                         maturity_target=highest.maturity_target,
                     )
@@ -166,7 +177,9 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                             not_assessed_reason=highest.not_assessed_reason,
                             evidence=highest.evidence,
                             linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
-                            evidence_pending=highest.evidence_pending,
+                            evidence_pending=_evidence_still_pending(
+                                highest.evidence_pending, ctrl.linked_evidence
+                            ),
                             maturity_current=highest.maturity_current,
                             maturity_target=highest.maturity_target,
                         )
