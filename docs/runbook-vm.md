@@ -87,6 +87,35 @@ Known limitations, accepted for the Beta:
   university jump host. Turning `ufw` on is a hardening step for a production deployment (Aligo
   infrastructure).
 
+### HTTPS and network access (checked 2026-12-09, AGRC-196)
+
+TLS ends at the university's Apache reverse proxy; it forwards to nginx on the app VM over the
+private network. Checked from a laptop outside the university network, unless the row says the VM.
+
+| Area | Result | Check |
+|---|---|---|
+| Certificate | `CN=*.udea.edu.co`, organization-validated, issued by GlobalSign GCC R46 OV TLS CA 2025, valid until 24 April 2027 | `openssl s_client -connect gita.udea.edu.co:443 -servername gita.udea.edu.co </dev/null 2>/dev/null \| openssl x509 -noout -subject -issuer -dates` |
+| TLS versions | TLS 1.2 and TLS 1.3 accepted; TLS 1.1 refused by the server (`alert protocol version`) | `curl.exe -sI --tls-max 1.2 …` and `--tlsv1.3` (Windows); on the VM `openssl s_client … -tls1_1 -cipher 'DEFAULT:@SECLEVEL=0'` |
+| HSTS | `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`, set by the university proxy | `curl -sI https://gita.udea.edu.co/agentic-grc/` |
+| Plain HTTP | `http://gita.udea.edu.co/agentic-grc/` gives no response: nothing is served unencrypted. With HSTS, browsers go to HTTPS anyway | `curl -sI http://gita.udea.edu.co/agentic-grc/` |
+| App over HTTPS | `GET /agentic-grc/api/v1/health` → `{"status":"ok"}` | `curl -s https://gita.udea.edu.co/agentic-grc/api/v1/health` |
+| Security headers | Set by the university proxy: `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, a Content-Security-Policy, CORS limited to `https://gita.udea.edu.co` | Same `curl -sI` |
+| Listening ports (app VM) | API `127.0.0.1:8000` and Ollama `127.0.0.1:11434` only; nginx `:80` on all interfaces, for the proxy | `sudo ss -ltnp \| grep -E ':(80\|8000\|11434)\b'` (on the VM) |
+| Host firewall (app VM) | `ufw` inactive | `sudo ufw status verbose` (on the VM) |
+
+The VM cannot reach its own public URL (requests hang), so run the HTTPS checks from outside.
+
+Known limitations of the HTTPS setup, accepted for the Beta:
+
+- **Port 80 on the app VM is open to the private network.** With `ufw` inactive, another host on
+  the university network could reach nginx directly over HTTP, bypassing the proxy. Hardening for
+  a production deployment: allow port 80 only from the proxy's address.
+- **The proxy's Content-Security-Policy allows `'unsafe-inline'` and `'unsafe-eval'`**, and the
+  headers come from the university's proxy, not from the app. A production deployment should set
+  its own, stricter policy.
+- **Plain HTTP gives no response instead of redirecting.** Harmless, because of HSTS and because
+  the public link is HTTPS, but a first visit typed as `http://` fails instead of being redirected.
+
 ## 3. Start, stop and status
 
 Start order matters: database first, then the model, then the API, then nginx. systemd already
