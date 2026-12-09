@@ -14,6 +14,8 @@ vi.mock("./api.js", () => ({
   getReviewEvidence: vi.fn(),
   getReviewTrace: vi.fn(),
   submitReviewDecision: vi.fn(),
+  verifyLinkedEvidence: vi.fn(),
+  withdrawEvidenceVerification: vi.fn(),
 }));
 
 const pendingReview = {
@@ -801,6 +803,69 @@ describe("ExpertReviewWorkspace", () => {
         },
       );
     });
+  });
+
+  it("sends the maturity levels the consultant sets while accepting", async () => {
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    expect(screen.getByLabelText("Accepted current maturity")).toHaveValue("");
+
+    fireEvent.change(screen.getByLabelText("Accepted current maturity"), {
+      target: { value: "3" },
+    });
+    fireEvent.change(screen.getByLabelText("Accepted target maturity"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => {
+      expect(submitReviewDecision).toHaveBeenCalledWith(
+        pendingReview.result_id,
+        "accepted",
+        "",
+        "test-token",
+        null,
+        { maturity_current: 3, maturity_target: 4 },
+      );
+    });
+  });
+
+  it("sends only the accepted level the consultant chose", async () => {
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    fireEvent.change(screen.getByLabelText("Accepted target maturity"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => {
+      expect(submitReviewDecision).toHaveBeenCalledWith(
+        pendingReview.result_id,
+        "accepted",
+        "",
+        "test-token",
+        null,
+        { maturity_target: 5 },
+      );
+    });
+  });
+
+  it("offers no accepted maturity for a not applicable result or while editing", async () => {
+    listPendingReviews.mockResolvedValueOnce([
+      { ...pendingReview, control_status: "not_applicable", maturity_current: null },
+    ]);
+
+    const { unmount } = render(<ExpertReviewWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    expect(screen.queryByLabelText("Accepted current maturity")).not.toBeInTheDocument();
+    unmount();
+
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "PR.AA-03" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit result" }));
+    expect(screen.queryByLabelText("Accepted current maturity")).not.toBeInTheDocument();
   });
 
   it("hides the maturity levels for a not applicable result", async () => {

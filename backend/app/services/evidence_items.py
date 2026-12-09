@@ -258,7 +258,8 @@ def _document_links(
 
     Linking is not verifying (the report says "Not yet verified by Aligo"), so every link has the
     same assurance, `linked`, whoever made it. Origin and `linked_by_role` use the linker's current
-    role, which is context only: a later role change does not change the assurance.
+    role, which is context only: a later role change does not change the assurance. Only a
+    consultant's verification in expert review (AGRC-269) makes a link `expert_verified`.
     """
     rows = db.execute(
         select(EvidenceControlLink, AssessmentControl.control_code, EvidenceFile)
@@ -289,11 +290,12 @@ def _document_links(
         if code not in controls:
             continue
         role = roles.get(link.linked_by_user_id) if link.linked_by_user_id else None
+        verified = link.verified_at is not None
         items.append(
             EvidenceItem(
                 item_id=f"document_link:{link.id}",
                 source_type="document_link",
-                assurance="linked",
+                assurance="expert_verified" if verified else "linked",
                 origin="consultant" if role in _EXPERT_ROLES else "representative",
                 organization_id=organization_id,
                 assessment_id=assessment_id,
@@ -309,6 +311,9 @@ def _document_links(
                     "file_name": evidence_file.original_filename,
                     "sha256": evidence_file.sha256,
                     "linked_by_role": role,
+                    "verified_at": link.verified_at.isoformat() if verified else None,
+                    "verified_by_user_id": str(link.verified_by_user_id) if link.verified_by_user_id else None,
+                    "verification_note": link.verification_note,
                 },
             )
         )

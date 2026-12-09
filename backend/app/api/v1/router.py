@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     assessments,
     auth,
     contradictions,
+    cynomi_export,
     evidence,
     evidence_items,
     expert_reviews,
@@ -44,3 +45,4 @@ api_router.include_router(answer_proposals.router)
 api_router.include_router(tenant_snapshots.router)
 api_router.include_router(evidence_items.router)
 api_router.include_router(contradictions.router)
+api_router.include_router(cynomi_export.router)

@@ -32,6 +32,22 @@ export function revokeReportSignature(organizationId, assessmentId, reportId, re
   );
 }
 
+// HU-16 / AGRC-272: saved gap-analysis runs, newest first, and a new run for a completed assessment.
+function gapsPath(organizationId, assessmentId) {
+  return `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/gaps`;
+}
+
+export function getGapAnalysisRuns(organizationId, assessmentId, accessToken) {
+  return apiRequest(`${gapsPath(organizationId, assessmentId)}/runs`, { accessToken });
+}
+
+export function regenerateGapAnalysis(organizationId, assessmentId, accessToken) {
+  return apiRequest(`${gapsPath(organizationId, assessmentId)}/regenerate`, {
+    method: "POST",
+    accessToken,
+  });
+}
+
 export function getReportVerification(reportId) {
   return apiRequest(`/reports/verify/${encodeURIComponent(reportId)}`);
 }
@@ -43,6 +59,15 @@ export async function verifyReportFile(reportId, file) {
     method: "POST",
     body,
   });
+}
+
+// The decisions behind the latest result of one control: the report's "Why?" view (AGRC-268).
+// Administrators and consultants only, like every reasoning trace (HU-03).
+export function getControlTrace(organizationId, assessmentId, controlCode, accessToken) {
+  return apiRequest(
+    `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/controls/${encodeURIComponent(controlCode)}/trace`,
+    { accessToken },
+  );
 }
 
 export function getComparisonCandidates(organizationId, assessmentId, accessToken) {

@@ -1,11 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReviewEvidence from "./ReviewEvidence.jsx";
-import { getReviewEvidence } from "./api.js";
+import { getReviewEvidence, verifyLinkedEvidence, withdrawEvidenceVerification } from "./api.js";
 
 vi.mock("./api.js", () => ({
   getReviewEvidence: vi.fn(),
+  verifyLinkedEvidence: vi.fn(),
+  withdrawEvidenceVerification: vi.fn(),
 }));
 
 const emptyEvidence = {
@@ -65,6 +67,78 @@ describe("ReviewEvidence", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
     expect(getReviewEvidence).toHaveBeenCalledWith("result-1", "token");
+  });
+
+  it("lets the consultant verify a linked file with a note", async () => {
+    getReviewEvidence.mockResolvedValue({ ...emptyEvidence, linked_documents: [document] });
+    verifyLinkedEvidence.mockResolvedValue({
+      result_id: "result-1",
+      evidence_file_id: "file-1",
+      verification: {
+        verified_at: "2026-12-07T10:00:00Z",
+        verified_by_you: true,
+        note: "Signed and current.",
+      },
+    });
+
+    render(<ReviewEvidence resultId="result-1" accessToken="token" />);
+
+    expect(await screen.findByText(/Not yet verified/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Verify MFA-policy.pdf" }));
+    fireEvent.change(screen.getByLabelText("Verification note for MFA-policy.pdf (optional)"), {
+      target: { value: "Signed and current." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm verification" }));
+
+    expect(await screen.findByText(/Verified by you on/)).toHaveTextContent("Signed and current.");
+    expect(verifyLinkedEvidence).toHaveBeenCalledWith(
+      "result-1",
+      "file-1",
+      "Signed and current.",
+      "token",
+    );
+  });
+
+  it("shows a colleague's verification and lets it be withdrawn", async () => {
+    getReviewEvidence.mockResolvedValue({
+      ...emptyEvidence,
+      linked_documents: [
+        {
+          ...document,
+          verification: { verified_at: "2026-12-06T09:00:00Z", verified_by_you: false, note: null },
+        },
+      ],
+    });
+    withdrawEvidenceVerification.mockResolvedValue({
+      result_id: "result-1",
+      evidence_file_id: "file-1",
+      verification: null,
+    });
+
+    render(<ReviewEvidence resultId="result-1" accessToken="token" />);
+
+    expect(await screen.findByText(/Verified by an Aligo consultant on/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw verification" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Not yet verified/)).toBeInTheDocument();
+    });
+    expect(withdrawEvidenceVerification).toHaveBeenCalledWith("result-1", "file-1", "token");
+  });
+
+  it("keeps the file unverified and explains when verifying fails", async () => {
+    getReviewEvidence.mockResolvedValue({ ...emptyEvidence, linked_documents: [document] });
+    verifyLinkedEvidence.mockRejectedValue(
+      new Error("The assessment is completed, so its evidence can no longer be verified."),
+    );
+
+    render(<ReviewEvidence resultId="result-1" accessToken="token" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Verify MFA-policy.pdf" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm verification" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The assessment is completed");
+    expect(screen.queryByText(/Verified by/)).not.toBeInTheDocument();
   });
 
   it("marks which interview statements come from the transcript", async () => {

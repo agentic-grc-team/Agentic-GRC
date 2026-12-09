@@ -25,14 +25,16 @@ knowledge-base scope has a rule or is listed in CONTROLS_AWAITING_RULES
 (app/services/assessment_scope.py), so a new control cannot be left unclassified by mistake.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from app.schemas.decision_trace import DecisionTrace, TraceSource
 
 RULE_ID = "rule:risk-classification"
 # 0.2 (AGRC-202): rules for the 19 subcategories csf-0.3 adds, and risks without a severity.
-RULE_VERSION = "0.2"
+# 0.3 (AGRC-278): a PR.AA-03 gap that only non-privileged users have is Medium (Aligo, Q3).
+RULE_VERSION = "0.3"
 RULES_PROVISIONAL = True
 
 # Aligo's value sets, most important first.
@@ -88,6 +90,7 @@ CONTROL_RULES = {
             "is access management (guide, section 1: High)."
         ),
     ),
+    # High, or Medium when only non-privileged users have the MFA gap (AGRC-278, see below).
     "PR.AA-03": ControlRule(
         priority="High",
         risks=("Unauthorized access", "System compromise"),
@@ -264,6 +267,42 @@ CONTROL_RULES = {
 }
 
 
+# AGRC-278. Aligo's answer to Q3 of the decisions form (7 December 2026) approves High for
+# PR.AA-03, with one condition: "If the MFA gap affects only regular, non-privileged users,
+# priority is Medium." The severity of its risks does not change.
+#
+# The signal is the interview: the question on MFA for administrator accounts and the one on MFA
+# for all staff signing in remotely or to cloud services. The rule only lowers the priority when
+# the administrators' answer is implemented, the staff answer shows the gap, and no other question
+# behind the result (the password standard, PWD-01) shows a gap, since Aligo's condition is about
+# MFA only. Anything else, an unanswered administrators' question included, keeps High: when it
+# is unclear who the gap affects, the consultant decides. The Microsoft 365 checks give no signal
+# here: "MFA is required for all users" does not say whether administrators are covered.
+PRIVILEGED_MFA_QUESTION = "IAM-01"  # "Do accounts with administrator privileges use a second factor ...?"
+STAFF_MFA_QUESTION = "RAC-01"  # "When staff sign in ... from outside the office, ... a second factor ...?"
+NON_PRIVILEGED_MFA = "non_privileged_mfa"  # GapClassification.condition when it applies
+NON_PRIVILEGED_MFA_PRIORITY = "Medium"
+NON_PRIVILEGED_MFA_REASON = (
+    "The MFA gap affects only regular, non-privileged users: administrator accounts use MFA "
+    "({privileged}: implemented) and other staff are not fully covered ({staff}: {staff_status}). "
+    "Aligo, 7 December 2026 (decisions form, Q3): if the MFA gap affects only regular, "
+    "non-privileged users, priority is Medium."
+)
+
+
+def mfa_gap_only_for_non_privileged(question_statuses: Mapping[str, str]) -> bool:
+    """Whether the answers behind a PR.AA-03 result show an MFA gap for non-privileged users only."""
+    if question_statuses.get(PRIVILEGED_MFA_QUESTION) != "implemented":
+        return False
+    if question_statuses.get(STAFF_MFA_QUESTION) not in GAP_STATUS_ORDER:
+        return False
+    return not any(
+        status in GAP_STATUS_ORDER
+        for code, status in question_statuses.items()
+        if code not in (PRIVILEGED_MFA_QUESTION, STAFF_MFA_QUESTION)
+    )
+
+
 @dataclass(frozen=True)
 class GapClassification:
     control_code: str
@@ -273,6 +312,9 @@ class GapClassification:
     # rated yet; those come after the rated ones, in the order of the rule.
     risks: tuple[tuple[str, str | None], ...]
     reason: str
+    # The Aligo condition that changed the rule's priority, if one applies (AGRC-278:
+    # NON_PRIVILEGED_MFA). The remediation follows it, so it does not recommend fixing what is in place.
+    condition: str | None = None
 
     @property
     def worst_severity(self) -> str | None:
@@ -290,6 +332,25 @@ def classify_gap(control_code: str, control_status: str) -> GapClassification | 
     """
     if control_status not in GAP_STATUS_ORDER:
         return None
+    rule, risks = control_classification(control_code)
+    return GapClassification(
+        control_code=control_code,
+        control_status=control_status,
+        priority=rule.priority,
+        risks=risks,
+        reason=rule.reason,
+    )
+
+
+def control_classification(
+    control_code: str,
+) -> tuple[ControlRule, tuple[tuple[str, str | None], ...]]:
+    """The rule of a control and its risks, most severe first, whatever the control's status.
+
+    Priority belongs to the control, not to its status, so a control that is fulfilled keeps the
+    same priority and risks (the Cynomi export, AGRC-205, needs them for every finding). Raises
+    ValueError for a control without a rule or with a risk outside Aligo's vocabulary.
+    """
     rule = CONTROL_RULES.get(control_code)
     if rule is None:
         raise ValueError(f"No risk classification rule for control {control_code}.")
@@ -306,13 +367,7 @@ def classify_gap(control_code: str, control_status: str) -> GapClassification | 
         key=lambda risk: SEVERITY_ORDER.index(risk[1]),
     )
     unrated = [(name, None) for name in rule.risks if name not in RISK_SEVERITIES]
-    return GapClassification(
-        control_code=control_code,
-        control_status=control_status,
-        priority=rule.priority,
-        risks=tuple(rated + unrated),
-        reason=rule.reason,
-    )
+    return rule, tuple(rated + unrated)
 
 
 def _severity_rank(severity: str | None) -> int:
@@ -337,6 +392,32 @@ def order_gaps(gaps: list[GapClassification]) -> list[GapClassification]:
             gap.control_code,
         ),
     )
+
+
+def apply_aligo_conditions(
+    gap: GapClassification | None, question_statuses: Mapping[str, str] | None
+) -> GapClassification | None:
+    """The gap with Aligo's conditions on the rules applied (AGRC-278).
+
+    question_statuses is the status each interview question behind the result closed with
+    (question code -> status). Only the PR.AA-03 MFA condition reads it: when it applies, the gap
+    gets Medium and a reason that cites Aligo's answer, and its risks stay the same. Without
+    answers, or when the condition does not apply, the gap keeps the rule's priority.
+    """
+    if gap is None or not question_statuses:
+        return gap
+    if gap.control_code == "PR.AA-03" and mfa_gap_only_for_non_privileged(question_statuses):
+        return replace(
+            gap,
+            priority=NON_PRIVILEGED_MFA_PRIORITY,
+            reason=NON_PRIVILEGED_MFA_REASON.format(
+                privileged=PRIVILEGED_MFA_QUESTION,
+                staff=STAFF_MFA_QUESTION,
+                staff_status=question_statuses[STAFF_MFA_QUESTION].replace("_", " "),
+            ),
+            condition=NON_PRIVILEGED_MFA,
+        )
+    return gap
 
 
 def classification_output(gap: GapClassification) -> dict:

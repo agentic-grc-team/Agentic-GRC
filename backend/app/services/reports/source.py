@@ -13,6 +13,7 @@ from app.db.models import (
     AssessmentControl,
     ControlResult,
     ControlResultReview,
+    DecisionTraceRecord,
     EvidenceControlLink,
     EvidenceFile,
     Organization,
@@ -26,6 +27,7 @@ from app.schemas.report import (
     AssessmentInfo,
     ControlInScope,
     EvidenceReference,
+    LINKED_EVIDENCE_VERIFICATION_LABELS,
     LinkedEvidenceFile,
     OrganizationInfo,
     ReportInput,
@@ -325,6 +327,7 @@ class DbReportSource:
             )
 
             review = None
+            rev = None
             if result.author_actor == "agent":
                 rev = reviews_by_result_id.get(result.id)
                 if rev is not None:
@@ -376,8 +379,18 @@ class DbReportSource:
                 evidence_pending=bool(result.evidence_pending),
                 created_at=result.created_at,
                 review=review,
-                maturity_current=result.maturity_current,
-                maturity_target=result.maturity_target,
+                # AGRC-270: levels set while accepting live on the review, since accepting keeps
+                # the agent's version, which has none.
+                maturity_current=(
+                    result.maturity_current
+                    if result.maturity_current is not None or rev is None or rev.outcome != "accepted"
+                    else rev.maturity_current
+                ),
+                maturity_target=(
+                    result.maturity_target
+                    if result.maturity_target is not None or rev is None or rev.outcome != "accepted"
+                    else rev.maturity_target
+                ),
             )
 
             if result.assessment_control_id in versions_by_control_id:
@@ -405,6 +418,7 @@ class DbReportSource:
             is_demo_data=False,
             tenant_evidence=_tenant_evidence(db, organization_id, assessment_id),
             maturity_evidence=maturity_evidence(db, organization_id, assessment_id) if controls else {},
+            question_statuses=_question_statuses(db, organization_id, assessment_id, controls, results),
         )
 
 
@@ -457,6 +471,65 @@ def _tenant_evidence(db: Session, organization_id: UUID, assessment_id: UUID) ->
     )
 
 
+def _question_statuses(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    controls: list[AssessmentControl],
+    results: list[ControlResult],
+) -> dict[str, dict[str, str]]:
+    """The status each interview question closed with, behind each control's latest result (AGRC-278).
+
+    Read from the result's own status_assessed trace: a combined result (csf-0.3) lists every
+    question it combined in combined_from, and an answer to one question names its question_code.
+    Only the latest version counts, as it is the one the report shows. A version a consultant
+    wrote is the consultant's own finding, so its control is left out.
+    """
+    latest: dict[UUID, ControlResult] = {}
+    for result in results:  # ordered by control and version, so the last one is the latest
+        latest[result.assessment_control_id] = result
+    trace_by_code = {
+        control.control_code: latest[control.id].trace_id
+        for control in controls
+        if control.id in latest
+        and latest[control.id].author_actor == "agent"
+        and latest[control.id].trace_id is not None
+    }
+    if not trace_by_code:
+        return {}
+    outputs = dict(
+        db.execute(
+            select(DecisionTraceRecord.id, DecisionTraceRecord.output).where(
+                DecisionTraceRecord.organization_id == organization_id,
+                DecisionTraceRecord.assessment_id == assessment_id,
+                DecisionTraceRecord.id.in_(set(trace_by_code.values())),
+            )
+        ).all()
+    )
+    statuses = {}
+    for code, trace_id in trace_by_code.items():
+        answers = _answers_in_trace(outputs.get(trace_id))
+        if answers:
+            statuses[code] = answers
+    return statuses
+
+
+def _answers_in_trace(output: object) -> dict[str, str]:
+    """Question code -> status in a status_assessed trace output; empty when it names none."""
+    if not isinstance(output, dict):
+        return {}
+    combined = output.get("combined_from")
+    items = combined if isinstance(combined, list) else [output]
+    answers = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        code, status = item.get("question_code"), item.get("status")
+        if isinstance(code, str) and isinstance(status, str):
+            answers[code] = status
+    return answers
+
+
 def _linked_evidence_by_control(
     db: Session, organization_id: UUID, assessment_id: UUID, control_ids: list[UUID]
 ) -> dict[UUID, list[LinkedEvidenceFile]]:
@@ -477,6 +550,7 @@ def _linked_evidence_by_control(
             EvidenceFile.sha256,
             EvidenceFile.created_at,
             EvidenceControlLink.created_at,
+            EvidenceControlLink.verified_at,
         )
         .join(
             EvidenceFile,
@@ -493,7 +567,8 @@ def _linked_evidence_by_control(
     ).all()
 
     linked: dict[UUID, list[LinkedEvidenceFile]] = {}
-    for control_id, file_id, file_name, extension, size_bytes, sha256, uploaded_at, linked_at in rows:
+    for control_id, file_id, file_name, extension, size_bytes, sha256, uploaded_at, linked_at, verified_at in rows:
+        verification = "verified" if verified_at is not None else "not_verified"
         linked.setdefault(control_id, []).append(
             LinkedEvidenceFile(
                 id=file_id,
@@ -503,6 +578,9 @@ def _linked_evidence_by_control(
                 sha256=sha256,
                 uploaded_at=uploaded_at,
                 linked_at=linked_at,
+                verification=verification,
+                verification_label=LINKED_EVIDENCE_VERIFICATION_LABELS[verification],
+                verified_at=verified_at,
             )
         )
     return linked

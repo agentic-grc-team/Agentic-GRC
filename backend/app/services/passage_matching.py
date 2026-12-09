@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AssessmentControl, EvidenceControlLink, EvidenceFile
 
-MATCHER_VERSION = "lexical-0.4"
+MATCHER_VERSION = "lexical-0.5"
 
 # A match needs at least one core term. With only one core term the confidence is
 # MIN_MATCH_CONFIDENCE; each further core or supporting term raises it.
@@ -1357,6 +1357,9 @@ _PATTERNS = {
     for code, terms in CONTROL_TERMS.items()
 }
 
+# Separator between the cells of a DOCX table row in the extracted text (app/api/v1/endpoints/evidence.py).
+TABLE_CELL_SEPARATOR = " | "
+
 _NUMBERED_HEADING = re.compile(r"^(?:\d+(?:\.\d+)*\.?|[A-Z]\.|section \d+|article \d+)\s+\S", re.IGNORECASE)
 
 
@@ -1368,6 +1371,9 @@ def _is_heading(line: str) -> bool:
     """
     stripped = line.strip()
     if not 3 <= len(stripped) <= 90 or stripped[-1] in ".;,":
+        return False
+    # AGRC-273: a DOCX table row ("1 | Revisar accesos", "MFA | SÍ") is content, never a heading.
+    if TABLE_CELL_SEPARATOR in stripped:
         return False
     if len(stripped.split()) > 12:
         return False

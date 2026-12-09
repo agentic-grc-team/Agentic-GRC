@@ -39,7 +39,7 @@ function GapEvidence({ gap }) {
 
 // HU-18: what to do about the gap and why. A gap without a classification or without a template for its
 // control gets no recommendation, rather than an invented one, and is flagged for human review.
-function GapRemediation({ gap }) {
+function GapRemediation({ gap, suffix = "" }) {
   const remediation = gap.remediation;
   if (!remediation) {
     return (
@@ -67,7 +67,7 @@ function GapRemediation({ gap }) {
         <dt>What to do</dt>
         <dd>{remediation.task_description}</dd>
       </dl>
-      <ol aria-label={`Steps for ${gap.control_code}`}>
+      <ol aria-label={`Steps for ${gap.control_code}${suffix}`}>
         {remediation.how_to.map((step) => (
           <li key={step}>{step}</li>
         ))}
@@ -80,12 +80,15 @@ function GapRemediation({ gap }) {
 
 // HU-17: the gaps of an assessment, ordered by criticality, so the security officer knows where to start.
 // The list comes with the report preview and is built from the same report view, so the two always agree.
-export default function GapList({ gapList }) {
+// AGRC-272: a saved run reuses this list with its own heading, so its labels stay unique on the page.
+export default function GapList({ gapList, heading = "Gaps by criticality", children = null }) {
   if (!gapList) return null;
+  const suffix = heading === "Gaps by criticality" ? "" : ` (${heading})`;
 
   return (
     <div className="report-section gap-list">
-      <h3>Gaps by criticality</h3>
+      <h3>{heading}</h3>
+      {children}
 
       <p className="gap-list-intro">
         Controls whose reviewed result is partially or not implemented, most critical first: by
@@ -111,7 +114,7 @@ export default function GapList({ gapList }) {
         <p>No gaps among the reviewed results.</p>
       ) : (
         <div className="report-table-wrap">
-          <table className="report-table" aria-label="Gaps by criticality">
+          <table className="report-table" aria-label={heading}>
             <thead>
               <tr>
                 <th scope="col">#</th>
@@ -181,11 +184,11 @@ export default function GapList({ gapList }) {
       {gapList.gaps.length > 0 && (
         <div className="gap-remediation-plan">
           <h4>Remediation recommendations</h4>
-          <ol aria-label="Remediation recommendations">
+          <ol aria-label={`Remediation recommendations${suffix}`}>
             {gapList.gaps.map((gap) => (
               <li key={gap.control_code}>
                 <strong>{gap.control_code}</strong>
-                <GapRemediation gap={gap} />
+                <GapRemediation gap={gap} suffix={suffix} />
               </li>
             ))}
           </ol>

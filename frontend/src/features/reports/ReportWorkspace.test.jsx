@@ -10,7 +10,9 @@ import {
   downloadRoadmapCsv,
   getAssessmentComparison,
   getComparisonCandidates,
+  getControlTrace,
   finalizeReport,
+  getGapAnalysisRuns,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
@@ -28,6 +30,9 @@ vi.mock("./api.js", async (importOriginal) => ({
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
   downloadRoadmapCsv: vi.fn(),
+  getGapAnalysisRuns: vi.fn(),
+  regenerateGapAnalysis: vi.fn(),
+  getControlTrace: vi.fn(),
 }));
 
 vi.mock("../organizations/api.js", () => ({
@@ -277,6 +282,8 @@ describe("ReportWorkspace", () => {
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
     downloadRoadmapCsv.mockReset();
+    getGapAnalysisRuns.mockReset();
+    getGapAnalysisRuns.mockResolvedValue([]);
     listOrganizations.mockResolvedValue(mockOrganizations);
     listAssessments.mockResolvedValue(mockAssessments);
     getReportPreview.mockResolvedValue(mockReportView);
@@ -570,6 +577,51 @@ describe("ReportWorkspace", () => {
     const table = await screen.findByRole("table", { name: "Reviewed results" });
     expect(within(table).getByText("Partially implemented")).toBeInTheDocument();
     expect(within(table).getByText("Aligo Consultant (demo) · 2026-01-17")).toBeInTheDocument();
+  });
+
+  it("shows no 'Why?' to a member who cannot read reasoning traces", async () => {
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    await screen.findByRole("table", { name: "Reviewed results" });
+    expect(screen.queryByRole("button", { name: /^Why / })).not.toBeInTheDocument();
+    expect(getControlTrace).not.toHaveBeenCalled();
+  });
+
+  it("opens the reasoning trace of a reviewed control for a consultant, and closes it again", async () => {
+    listOrganizations.mockResolvedValue([{ ...mockOrganizations[0], role: "consultant" }]);
+    getControlTrace.mockResolvedValue({
+      result_id: "result-1",
+      organization_id: "org-1",
+      organization_name: "Acme Corp",
+      assessment_id: "assess-1",
+      assessment_title: "Identity and access",
+      control_code: "PR.AA-01",
+      control_title: "Identity management",
+      result_version: 1,
+      result_author: "agent",
+      result_trace_id: null,
+      steps: [],
+    });
+    render(<ReportWorkspace accessToken="test-token" sessionId="user-1" />);
+
+    const why = await screen.findByRole("button", { name: "Why PR.AA-01 has this result" });
+    fireEvent.click(why);
+
+    expect(
+      await screen.findByRole("heading", { name: "Why PR.AA-01 has this result" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(getControlTrace).toHaveBeenCalledWith("org-1", "assess-1", "PR.AA-01", "test-token"),
+    );
+    expect(
+      await screen.findByText("No recorded decision is linked to this result version."),
+    ).toBeInTheDocument();
+    expect(why).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(why);
+    expect(
+      screen.queryByRole("heading", { name: "Why PR.AA-01 has this result" }),
+    ).not.toBeInTheDocument();
   });
 
   it("a pending control appears in the 'Pending review' table and not in the 'Reviewed results' table", async () => {
