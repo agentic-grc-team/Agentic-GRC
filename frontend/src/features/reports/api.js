@@ -32,6 +32,16 @@ export function revokeReportSignature(organizationId, assessmentId, reportId, re
   );
 }
 
+// AGRC-271: compliance and average maturity of this assessment and the earlier completed ones.
+export function getPostureTrend(organizationId, assessmentId, accessToken) {
+  return apiRequest(
+    `${reportPath(organizationId, assessmentId).replace(/report$/, "posture-trend")}`,
+    {
+      accessToken,
+    },
+  );
+}
+
 // HU-16 / AGRC-272: saved gap-analysis runs, newest first, and a new run for a completed assessment.
 function gapsPath(organizationId, assessmentId) {
   return `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/gaps`;

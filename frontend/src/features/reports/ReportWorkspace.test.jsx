@@ -12,6 +12,7 @@ import {
   getComparisonCandidates,
   getControlTrace,
   finalizeReport,
+  getPostureTrend,
   getGapAnalysisRuns,
   getReportPreview,
   getReportSignatureState,
@@ -29,6 +30,7 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  getPostureTrend: vi.fn(),
   downloadRoadmapCsv: vi.fn(),
   getGapAnalysisRuns: vi.fn(),
   regenerateGapAnalysis: vi.fn(),
@@ -281,6 +283,8 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    getPostureTrend.mockReset();
+    getPostureTrend.mockResolvedValue({ points: [] });
     downloadRoadmapCsv.mockReset();
     getGapAnalysisRuns.mockReset();
     getGapAnalysisRuns.mockResolvedValue([]);
