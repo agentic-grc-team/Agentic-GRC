@@ -61,6 +61,15 @@ export async function verifyReportFile(reportId, file) {
   });
 }
 
+// The decisions behind the latest result of one control: the report's "Why?" view (AGRC-268).
+// Administrators and consultants only, like every reasoning trace (HU-03).
+export function getControlTrace(organizationId, assessmentId, controlCode, accessToken) {
+  return apiRequest(
+    `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/controls/${encodeURIComponent(controlCode)}/trace`,
+    { accessToken },
+  );
+}
+
 export function getComparisonCandidates(organizationId, assessmentId, accessToken) {
   return apiRequest(
     `/organizations/${encodeURIComponent(organizationId)}/assessments/${encodeURIComponent(assessmentId)}/comparison/candidates`,

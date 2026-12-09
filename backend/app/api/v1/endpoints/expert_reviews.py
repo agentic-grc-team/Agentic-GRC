@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db_session
 from app.db.models import User
 from app.schemas.expert_review import (
+    EvidenceVerificationRequest,
+    EvidenceVerificationResponse,
     ReviewDecision,
     ReviewDecisionResponse,
     ReviewEvidence,
@@ -18,6 +20,10 @@ from app.security.auth import get_current_user
 from app.services.expert_reviews import (
     list_pending_reviews,
     save_review_decision,
+)
+from app.services.evidence_verification import (
+    verify_linked_evidence,
+    withdraw_evidence_verification,
 )
 from app.services.review_evidence import get_review_evidence
 from app.services.review_trace import get_result_trace
@@ -60,6 +66,35 @@ def read_review_evidence(
     db: Session = Depends(get_db_session),
 ):
     return get_review_evidence(db, result_id, user)
+
+
+@router.put(
+    "/{result_id}/evidence/{evidence_file_id}/verification",
+    response_model=EvidenceVerificationResponse,
+)
+def verify_review_evidence(
+    result_id: UUID,
+    evidence_file_id: UUID,
+    request: EvidenceVerificationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+):
+    """AGRC-269: the reviewer verifies a file linked to the result's control."""
+    return verify_linked_evidence(db, result_id, evidence_file_id, request.note, user)
+
+
+@router.delete(
+    "/{result_id}/evidence/{evidence_file_id}/verification",
+    response_model=EvidenceVerificationResponse,
+)
+def withdraw_review_evidence_verification(
+    result_id: UUID,
+    evidence_file_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+):
+    """AGRC-269: the reviewer withdraws a verification; the trace keeps both decisions."""
+    return withdraw_evidence_verification(db, result_id, evidence_file_id, user)
 
 
 @router.post(

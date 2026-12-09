@@ -25,7 +25,8 @@ EvidenceSourceType = Literal[
 #   stated           said or confirmed by the assessed organization
 #   linked           a file attached to the control by a member; nobody has verified its content
 #   observed         read from the organization's own configuration
-#   expert_verified  reserved for when an Aligo consultant verifies the evidence (not recorded yet)
+#   expert_verified  an Aligo consultant or administrator verified it in expert review (AGRC-269);
+#                    only a linked file can be verified so far
 EvidenceAssurance = Literal["proposed", "stated", "linked", "observed", "expert_verified"]
 
 EvidenceOrigin = Literal["representative", "consultant", "agent", "system"]

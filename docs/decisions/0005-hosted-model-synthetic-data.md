@@ -1,6 +1,6 @@
 # Decision Record 0005 — Gemini as an optional hosted model, for synthetic data only
 
-Status: Accepted for synthetic data (Aligo, 2 December 2026). Real or anonymized client data is out of scope.
+Status: Accepted for synthetic data (Aligo, 2 December 2026). Gemini approved for the Beta user tests (Aligo, 7 December 2026). Real or anonymized client data is out of scope.
 Date: 2026-12-02
 Backlog: AGRC-201 (Confirm Aligo inputs and acceptance rules), Sprint 7
 Author: Mihailo Drobnjak (Product Owner)
@@ -74,7 +74,18 @@ The results are recorded in `docs/ollama-setup.md`, or a benchmark document next
 
 Google's [Gemini API Additional Terms of Service](https://ai.google.dev/gemini-api/terms), checked on 1 December 2026, distinguish unpaid from paid use. Content sent to unpaid services may be used to improve Google's products and may be read by human reviewers. API access counts as paid only through a Cloud project with an active billing account, and different rules apply to users in the EEA, Switzerland and the UK.
 
-Until Aligo confirms that the key belongs to a project with active billing, the team treats every prompt as content that Google may store, use and have reviewed by people. This is acceptable only because all data is synthetic.
+Aligo confirmed on 7 December 2026 (Francisco Muñoz) that the key belongs to a Google Cloud project linked to Aligo's corporate billing account, with billing active and a monthly spending cap. The paid-service terms therefore apply: prompts and responses are not used to improve Google's products. This does not widen the data scope: only synthetic data is sent.
+
+## Benchmark result and use on the Beta
+
+The benchmark of decision 5 was run on 6 December 2026 (`docs/ollama-setup.md`). `gemini-3.5-flash` met the acceptance criteria: action accuracy 100% on both evaluation sets (as `llama3.1:8b`), no invalid output, and turn latency p95 4.7 s (English) and 4.4 s (Spanish) against 36.6 s and 35.8 s for Llama, at about USD 0.002 per turn.
+
+Aligo approved on 7 December 2026:
+
+- **Gemini is enabled on the Beta for the user tests**, with synthetic data only (`INTERVIEW_DATA_MODE=synthetic`, enforced by the configuration checks).
+- **The local model stays available.** Ollama keeps running on the Beta and can be restored at any time by setting `AGRC_LLM_PROVIDER=ollama` and restarting the API. There is still no automatic switch.
+- **Every test record says which model was used** (`gemini-3.5-flash` or `llama3.1:8b`). The decision traces also record `model_name` for every model decision.
+- Real or anonymized client data stays out of scope.
 
 ## Not chosen
 
@@ -92,7 +103,7 @@ Until Aligo confirms that the key belongs to a project with active billing, the 
 
 | Item | Needed |
 | --- | --- |
-| Billing | Whether the key's project has active billing, so that the paid-service terms apply |
+| Billing | **Answered 7 December 2026:** Aligo's corporate billing account, billing active, monthly spending cap; paid-service terms apply |
 | Model and region | Any preference for the Gemini model or the data region; otherwise the benchmark decides |
 | Key lifecycle | Who rotates the key and when it is revoked after the project |
 | Real data | Out of scope here. Using real or anonymized client data with a hosted model needs a new record approved by Aligo |

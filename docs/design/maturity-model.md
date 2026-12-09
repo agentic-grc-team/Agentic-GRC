@@ -29,8 +29,8 @@ These rules are provisional. They are implemented in `app/services/maturity.py`.
 |---|---|
 | 0 Not performed | The final status is *Not implemented* |
 | 1 Performed | *Implemented* or *Partially implemented*. Partial never goes higher, because the practice does not cover the scope. |
-| 2 Documented | *Implemented*, and a document of the organization supports it: an HU-13 document answer the representative **confirmed or corrected**, or an HU-12 passage from a file **attached to that subcategory**. Negated passages never count. An unconfirmed match from an unattached file does not count: a lexical hit like "we plan to introduce MFA next year" must not make a control Documented in the client report. |
-| 3 Managed | *Documented*, plus all of these: the practice is observed independently (a passing Microsoft 365 check), no evidence is pending, and the HU-14 detector found no contradiction. A linked file never counts as verification, whoever linked it: linking attaches a file, it does not verify it. |
+| 2 Documented | *Implemented*, and a document of the organization supports it: an HU-13 document answer the representative **confirmed or corrected**, an HU-12 passage from a file **attached to that subcategory**, or a linked file a consultant verified. Negated passages never count. An unconfirmed match from an unattached file does not count: a lexical hit like "we plan to introduce MFA next year" must not make a control Documented in the client report. |
+| 3 Managed | *Documented*, plus all of these: the practice is verified independently (a passing Microsoft 365 check, or a linked file a consultant **verified** in expert review), no evidence is pending, and the HU-14 detector found no contradiction. Linking a file never counts as verification, whoever linked it: linking attaches a file, it does not verify it. |
 | 4–5 | Only set by a consultant. They need measurement and continuous-improvement evidence that the assessment does not collect. |
 
 4. Each level comes with its reasons, step by step, and the trace references of the evidence used.
@@ -59,11 +59,17 @@ So missing information never looks like a low score. The model doesn't depend on
 
 When a consultant **modifies** a result in expert review, they can set the current and the target level (1–5) on the new consultant version. The `human_review` trace records both levels.
 
+When a consultant **accepts** a result (AGRC-270), they can also set either level. The agent version stays unchanged: the levels are stored on the review (`control_result_reviews.maturity_current` / `maturity_target`, migration 0022) and recorded in the `human_review` trace output. The report uses them as the consultant's levels (basis `consultant`). A level left on the default keeps the rule or the default target.
+
 - The editor starts from the reviewed version's levels and only sends the ones the consultant changes. A level the request leaves out keeps the reviewed version's value.
 - Choosing "Derive by rule" or "Default target" over a saved level sends `null`, which clears it, so the rule or the default target applies again.
 - Any level is allowed with any status: the consultant decides. The editor warns when a *Not implemented* result gets level 2 or higher, and asks for the reason in the review comment.
 - A not applicable result has no maturity.
 - Level 0 is never stored. The database scale is 1–5, and 0 only comes from the rule.
+
+## Verifying linked files (AGRC-269)
+
+In expert review, a consultant or administrator can **verify** a file linked to the control after reading it, with an optional note (up to 500 characters). The link keeps who verified it and when (migration 0023). The evidence items report it as `expert_verified`, the report shows "Verified by Aligo" instead of "Not yet verified by Aligo" (export version 1.6), and the rule counts it as documenting and verifying the practice. A verification can be withdrawn. Both actions are `evidence_validated` traces, so the history stays even after a withdrawal. Unlinking the file removes its verification. Verifying is not possible once the assessment is completed.
 
 ## Where it shows
 
@@ -73,6 +79,5 @@ When a consultant **modifies** a result in expert review, they can set the curre
 ## Known limitations
 
 - "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.
-- Verification only covers the three Microsoft 365 checks. Most subcategories cannot reach level 3 without a consultant. When consultant verification of evidence is recorded (the reserved `expert_verified` assurance), it can count too.
-- A consultant sets levels only when modifying a result in expert review, not when accepting it. Accepting keeps the agent version, which never has a level.
+- Independent verification is a passing Microsoft 365 check (three checks so far) or a linked file a consultant verified. Verification applies to a whole linked file; a passage or an interview answer cannot be verified on its own yet.
 - Findings that explain the gap (classification guide §7) are not linked yet.

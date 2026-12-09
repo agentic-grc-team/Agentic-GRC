@@ -94,10 +94,13 @@ MATRIX = [
     # Internal reasoning: never for the representative (HU-03, HU-25)
     Route("GET", f"{AP}/traces", f"{ASSESSMENT}/traces", EXPERTS),
     Route("GET", f"{AP}/traces/export", f"{ASSESSMENT}/traces/export", EXPERTS),
+    Route("GET", f"{AP}/controls/{{control_code}}/trace", f"{ASSESSMENT}/controls/PR.AA-03/trace", EXPERTS),
     # Reports and exports: every member reads; only experts sign and revoke
     Route("GET", f"{AP}/report", f"{ASSESSMENT}/report", MEMBERS),
     Route("GET", f"{AP}/report.pdf", f"{ASSESSMENT}/report.pdf", MEMBERS),
     Route("GET", f"{AP}/report.json", f"{ASSESSMENT}/report.json", MEMBERS),
+    # Cynomi-shaped export (HU-22): a consultant tool for importing into Aligo's platform
+    Route("GET", f"{AP}/export/cynomi.json", f"{ASSESSMENT}/export/cynomi.json", EXPERTS),
     Route("GET", f"{AP}/comparison/candidates", f"{ASSESSMENT}/comparison/candidates", MEMBERS),
     Route("GET", f"{AP}/comparison", f"{ASSESSMENT}/comparison?previous={{any}}", MEMBERS),
     Route("GET", f"{AP}/report/signature", f"{ASSESSMENT}/report/signature", MEMBERS),
@@ -133,6 +136,10 @@ MATRIX = [
     # Expert review of agent results: addressed by result id only
     Route("GET", "/api/v1/expert-reviews/{result_id}/trace", "/api/v1/expert-reviews/{result}/trace", EXPERTS),
     Route("GET", "/api/v1/expert-reviews/{result_id}/evidence", "/api/v1/expert-reviews/{result}/evidence", EXPERTS),
+    Route("PUT", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
+          "/api/v1/expert-reviews/{result}/evidence/{any}/verification", EXPERTS, json={"note": "Matrix check"}),
+    Route("DELETE", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
+          "/api/v1/expert-reviews/{result}/evidence/{any}/verification", EXPERTS),
     Route("POST", "/api/v1/expert-reviews/{result_id}/decision", "/api/v1/expert-reviews/{result}/decision", EXPERTS,
           json={"outcome": "accepted", "comment": "Matrix check"}),
 ]

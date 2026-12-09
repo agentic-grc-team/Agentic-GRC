@@ -5,7 +5,7 @@
 | Task | AGRC-181: validate questionnaire coverage and traceability against Aligo's assessment methodology |
 | Files | Checks: `backend/app/services/kb_coverage.py` · Report: `backend/scripts/kb_coverage_report.py` · Tests: `backend/tests/test_kb_coverage.py` |
 | Question file | `backend/app/agent/data/kb_csf_0_3.yaml` (see [csf-0.3.md](csf-0.3.md)) |
-| Aligo sources | Handover `00_INDEX.md`, `02_assessment_process/assessment_process.md`, `05_evidence_rubric/evidence_rubric.md`, `07_cynomi_data_model/question_set_overview.md` and `finding_data_model.md` |
+| Aligo sources | Handover `00_INDEX.md`, `02_assessment_process/assessment_process.md`, `05_evidence_rubric/evidence_rubric.md`, `07_cynomi_data_model/question_set_overview.md` and `finding_data_model.md`; Aligo's answers to the review package, December 2026 ([csf-0.3.md](csf-0.3.md), section 8) |
 | Result | 22 of 22 subcategories covered, each with a direct question; 0 errors; 27 findings reviewed in section 3; 0 of 47 mappings confirmed by Aligo |
 
 ## 1. What is checked
@@ -184,6 +184,9 @@ has no other answer to fall back on and its result is not assessed; it is never 
 compliant or as non-compliant (rules 3 and 4 of "Combining the answers" in
 [csf-0.3.md](csf-0.3.md), section 3). Kept as they are: a second question changes the question set, which needs a new version
 (`csf-0.4`, versioning rule in csf-0.3.md section 5). Recorded as a coverage limitation (section 5).
+Aligo's condition on the scope asks that a subcategory covered only in part by one narrow question
+be reported as partially assessed, with what was left out (csf-0.3.md, section 8, Q1); that is not
+implemented yet.
 
 ### Justifications without an Implementation Example
 
@@ -244,16 +247,17 @@ because that changes the question set (new version); they are the first candidat
 | Questions written from the CSF 2.0 subcategories and their Implementation Examples, not from Cynomi's library (`question_set_overview.md`) | Every question maps to the outcome it assesses with a justification; 41 of 47 justifications cite an example | 6 justifications without an example (section 3) |
 | Closed, verifiable, single-fact questions | Every question is closed (ends with "?", `test_knowledge_bases.py`); 7 join two questions | Section 3; a candidate for a wrong status on "X, but not Y" answers |
 | Answer scale Yes / No / Partial / N/A, and unanswered questions (`question_set_overview.md`) | Implemented / partially implemented / not implemented / not applicable / not assessed; an unanswered question is not assessed and never counted either way | Same meaning. Partial is proposed by the agent from the answer, where Aligo's assessors used it 5 times in 389 answers |
-| Framework mapping filled in by hand and sparse (`finding_data_model.md`) | Every question maps to at least one subcategory with a justification and a confidence | All 47 mappings are provisional until Aligo confirms them (section 5) |
+| Framework mapping filled in by hand and sparse (`finding_data_model.md`) | Every question maps to at least one subcategory with a justification and a confidence | All 47 mappings are provisional until the reviewer Aligo named confirms them (section 5) |
 | A written evidence requirement per control (`sop`), in Spanish, starting "Evidencia requerida:", naming the artifact, the system and the attributes that must be visible (`05_evidence_rubric`, `finding_data_model.md`) | Each question lists `evidence_examples` in English; there is no written evidence requirement per subcategory | The examples guide the participant but cannot be checked like a requirement. Aligo authors the requirements; they are not part of this question set |
 | Pre-loading answers from prior technical evidence (stage 2) | Microsoft 365 checks cover PR.AA-01, PR.AA-03 and PR.AA-05 (`app/services/m365/checks.py`) | The other 19 subcategories rest on the interview and on documents |
+| Recover interview topics and evidence (Aligo's answer to Q2): how the recovery order is decided, who starts recovery and on what criteria, how restored systems are checked before going back into service, the last real recovery or exercise; a recovery plan or runbook with priorities and RTO/RPO, records of a real recovery or exercise, and for RC.RP-05 the verification checklist or log | BCM-03 asks for the recovery order and BCM-04 for the check before service. Who decides to start recovery is asked by INC-04, which maps to RS.MA-05 only. The last recovery or exercise is not asked directly: BCM-03 and BCM-04 list a record of one as evidence, and BCM-02 asks about a yearly restore test of backups (a side mapping to RC.RP-05). No question or evidence example asks for RTO/RPO | Two topics are covered only in part for RC.RP-02. Changing the questions needs `csf-0.4` |
 | Modules regrouped into blocks by who can answer them, with separate sessions (stages 3 and 4) | Modules are asked in block order, and an assessment can have several resumable sessions (csf-0.3.md, section 4) | Block interviews need stored questions, so a csf-0.3 session asks all 35 questions in order (csf-0.3.md, section 9) |
 
 ## 5. Unconfirmed mappings and coverage limitations
 
 - **Unconfirmed mappings.** All 47 mappings are `provisional`, and the file is marked
-  `is_provisional: true`. Aligo has not named a reviewer for the module-to-CSF mappings (csf-0.3.md,
-  section 8, Q1). A confirmed mapping changes only its `confirmation` and `confirmed_on`
+  `is_provisional: true`. Aligo has named a reviewer for the module-to-CSF mappings, who has not
+  confirmed any yet (csf-0.3.md, section 8, Q1). A confirmed mapping changes only its `confirmation` and `confirmed_on`
   (csf-0.3.md, section 6); the report then counts it under "Mappings confirmed by Aligo".
 - **Confidences are the team's estimate.** The 0.75 threshold and every confidence were set by the
   team when the questions were written; Aligo has not reviewed them.
@@ -261,10 +265,12 @@ because that changes the question set (new version); they are the first candidat
   justification that names another subcategory, but not a wrong example number.
 - **Coverage is counted in questions, not in examples.** A subcategory with a direct question can
   still have Implementation Examples that no question asks about.
-- **Four subcategories rest on one question** (section 3).
+- **Four subcategories rest on one question** (section 3). Aligo's condition that such a
+  subcategory be reported as partially assessed when only part of it is covered is not implemented
+  (csf-0.3.md, section 8, Q1).
 - **The text checks are lexical.** `compound_question` finds only a second question joined with
   "and"; a question that asks two things inside one clause, such as ACC-01 ("approve the request and
   confirm the person's identity"), is not flagged. `same_subcategories` finds identical sets only;
   overlapping questions with different sets are not compared.
-- **Out of scope.** The 84 CSF 2.0 subcategories outside the 22 are not assessed, and Recover rests
-  on RC.RP-02 and RC.RP-05 until Aligo confirms them (csf-0.3.md, section 8, Q2).
+- **Out of scope.** The 84 CSF 2.0 subcategories outside the 22 are not assessed. Aligo approved the
+  22 and confirmed RC.RP-02 and RC.RP-05 for Recover (csf-0.3.md, section 8, Q1 and Q2).

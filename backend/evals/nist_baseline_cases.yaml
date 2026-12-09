@@ -1,0 +1,289 @@
+# Agent vs NIST single-shot prompt: evaluation cases (AGRC-177, AGRC-178).
+#
+# Each case is one NIST CSF 2.0 subcategory of csf-0.3, the csf-0.3 question that maps to it directly,
+# the sources both approaches receive, and the reference status. Both approaches get the same text:
+# the agent as the participant's answer to its question (a source with `turn: 2` only once the agent
+# asks again), the single-shot prompt as a source register, all at once
+# (docs/testing/nist-baseline-comparison.md).
+#
+# Halverston cases quote NIST SP 1353 ipd's fictional Halverston Community Bank documents verbatim
+# (US Government work, public domain; Aligo handover 04_policy_documents/nist_sp1353_halverston/).
+# The assessor's own reading in the interview notes is the reference where it states the outcome of
+# the subcategory (basis: nist_assessor); it is never given to either approach. Synthetic cases are
+# written by the team for the outcome classes the corpus does not cover (non-compliant, ambiguous,
+# insufficient evidence), with the reference taken from Aligo's evidence rubric (aligo_rubric) or
+# stated by the team (team). Team references are provisional until the Product Owner confirms them.
+#
+# Source ids follow the NIST Use Case 2 prompt: INT-<role> interview, POL-<document>-<control>
+# policy, standard or requirement. Statuses: implemented, partially_implemented, not_implemented,
+# not_assessed (the outcome could not be determined from the sources).
+
+version: nist-baseline-0.1
+kb_version: csf-0.3
+
+cases:
+  - id: hcb-hardware-inventory
+    subcategory: ID.AM-01
+    question: AST-01
+    scenario_class: compliant
+    reference: implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.2, assessor observations: ID.AM-01 is achieved with a manual, reconciled process."
+    sources:
+      - id: INT-CIO
+        locator: "Interview notes §5.2, CIO / VP IT Infrastructure, Asset management (ID.AM)"
+        text: "The bank-operated estate is approximately 140 endpoints (teller workstations, branch and operations-center desktops, and laptops), two domain controllers, a file and print server, a legacy report server, a VPN concentrator, firewalls at the operations center and each of six branches, switching, and wireless. The core platform, its database and its hosting environment are the provider’s. [E - asset workbook] Hardware inventory is an Excel workbook he maintains personally, reconciled quarterly against the MSP’s remote monitoring agent list. The most recent reconciliation found eleven endpoints present in the MSP tool and absent from the workbook, and four workbook entries that had been retired. He characterized this as “the workbook is a record of what I was told, the agent list is a record of what exists.” [E - reconciliation notes, Apr 2026]"
+      - id: POL-HB-CM-8
+        locator: "Information Security Policy Handbook, CM-8"
+        text: "Inventory of information system components must be: developed, documented, and maintained and must: Accurately reflect the current information system. … Reviews and updates of the information system component inventory should be done at least annually or when information system changes occur."
+
+  - id: hcb-software-inventory
+    subcategory: ID.AM-02
+    question: AST-02
+    scenario_class: partially_compliant
+    reference: partially_implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.2, assessor observations: ID.AM-02 is partially achieved; software and SaaS are inventoried in two unreconciled places."
+    sources:
+      - id: INT-CIO
+        locator: "Interview notes §5.2, CIO / VP IT Infrastructure, Asset management (ID.AM)"
+        text: "Software inventory is weaker. The MSP tool enumerates installed software on managed endpoints; SaaS services are tracked in the Vendor Management Coordinator’s vendor register; the two are not reconciled and there is no single view. He gave an example: a design subscription taken out by the marketing team was discovered on a corporate card statement rather than by any technical control. [C - see §9; the Specification requires a current inventory of System components, software and interfaces under HC-CBS-CM-03]"
+      - id: POL-CBS-CM-03
+        locator: "Core Banking Security Requirements, HC-CBS-CM-03"
+        text: "A current inventory of System components, software, and interfaces shall be maintained, and unauthorized or unsupported components shall be identified and remediated."
+
+  - id: hcb-leaver-revocation
+    subcategory: PR.AA-01
+    question: IAM-03
+    scenario_class: compliant
+    reference: implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.3, assessor observations: PR.AA-01 and -02 are achieved."
+    sources:
+      - id: INT-CSA
+        locator: "Interview notes §5.3, Core System Administrator, Identity and access management (PR.AA)"
+        text: "Termination: HR notification triggers revocation, targeted at one business day and immediate for involuntary terminations. Q2 2026: seven terminations, six revoked the same day, one part-time teller revoked after four days because the notification routed to a manager who was on leave. [E - termination log]"
+      - id: INT-HR
+        locator: "Interview notes §5.8, VP Human Resources, Joiner, mover, leaver (PR.AA-01)"
+        text: "An HR form initiates provisioning to IT and to the Core System Administrator, and a termination notice initiates revocation, same day for involuntary terminations. She independently described the Q2 2026 miss - a part-time teller revoked after four days because notification routed to a manager on leave - and confirmed the workflow now copies a second recipient as a result. That change is recorded in the Corrective Action Plan. [E - workflow, amended May 2026; CAP entry]"
+      - id: POL-HB-PS-4
+        locator: "Information Security Policy Handbook, PS-4"
+        text: "The Halverston Business Unit must ensure that, upon termination of employment or engagement: Information system access is revoked within one (1) business day of the effective date of termination, and immediately where the termination is involuntary or the individual held privileged access or payment origination or approval authority."
+
+  - id: hcb-account-provisioning
+    subcategory: PR.AA-02
+    question: ACC-01
+    scenario_class: compliant
+    reference: implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.3, assessor observations: PR.AA-01 and -02 are achieved."
+    sources:
+      - id: INT-CSA
+        locator: "Interview notes §5.3, Core System Administrator, Identity and access management (PR.AA)"
+        text: "Provisioning: Human Resources issues an onboarding form; she provisions from one of eleven role templates; the department head approves. Approvals were historically retained in email and inconsistently; a ticketing system adopted in March 2026 has improved retention materially. [E - role template matrix; ticket extract]"
+      - id: INT-HR
+        locator: "Interview notes §5.8, VP Human Resources, Personnel security and screening"
+        text: "All hires receive a criminal background check and employment eligibility verification before access is provisioned. A credit check is obtained for elevated-risk roles where permitted by applicable law. A Section 19 questionnaire forms part of the application, and screening is designed to establish whether Section 19 of the Federal Deposit Insurance Act restricts the individual’s participation in the affairs of the bank. [E - screening procedure; two sample files reviewed with identifying detail redacted]"
+      - id: POL-CBS-AC-01
+        locator: "Core Banking Security Requirements, HC-CBS-AC-01"
+        text: "Access to the System shall be granted on a least-privilege, need-to-know basis, provisioned through documented approval and tied to a defined role. Default-deny shall apply to all accounts and interfaces."
+
+  - id: hcb-entitlement-recertification
+    subcategory: PR.AA-05
+    question: IAM-02
+    scenario_class: partially_compliant
+    reference: partially_implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.3, assessor observations: PR.AA-05 is partially achieved; recertification runs on the right cadence, but non-response is treated as approval."
+    sources:
+      - id: INT-CSA
+        locator: "Interview notes §5.3, Core System Administrator, Identity and access management (PR.AA)"
+        text: "Entitlement recertification: privileged and high-risk entitlements quarterly, all other access annually, per HC-CBS-AC-04. The Q2 2026 privileged cycle completed approximately six weeks late. Evidence is a spreadsheet circulated by email with department head replies. Three department heads did not respond, and she carried their entitlements forward unchanged rather than revoking. “I am not going to switch off a lender’s access because his manager did not answer an email. So, I left it. I know that is the wrong answer.” [E - Q2 recertification workbook]"
+      - id: POL-CBS-AC-04
+        locator: "Core Banking Security Requirements, HC-CBS-AC-04"
+        text: "Privileged and high-risk entitlements shall be recertified at least quarterly and all other System access rights at least annually; rights shall be revoked within one business day of role change or termination."
+
+  - id: hcb-restore-testing
+    subcategory: PR.DS-11
+    question: BCM-02
+    scenario_class: partially_compliant
+    reference: partially_implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.2, assessor observations: PR.DS-11 is improving (a real sample restore in FY2026), and the inherited core-side half is unverified: a provider DR report is not verification."
+    sources:
+      - id: INT-CIO
+        locator: "Interview notes §5.2, CIO / VP IT Infrastructure, Data security (PR.DS)"
+        text: "Backups (PR.DS-11): core data is backed up by the provider under contract. Bank-side backups cover file shares, directory services and device configurations to an immutable-storage appliance with cloud replication, daily, with a 14-day immutability lock. The FY2025 restore test was a verification that backup jobs had completed rather than a restore - a finding raised by internal audit. The FY2026 test was an actual sample restore of a 2.1GB file share performed in June 2026, successful in 38 minutes. [E - restore test record, 17 Jun 2026] He was explicit that the core-side equivalent has not been done: “I have the provider’s DR test report. I have not sat down and mapped what it proves against what CP-03 asks me to prove. In particular I cannot tell you today whether their test covered recovery of in-flight monetary transactions, and that is the bit that matters.” [C - against Specification HC-CBS-CP-03; see §9]"
+      - id: POL-HB-CP-9.1
+        locator: "Information Security Policy Handbook, CP-9.1"
+        text: "Back-up information must be tested at least annually to verify media reliability and information integrity."
+
+  - id: hcb-alert-triage
+    subcategory: RS.MA-02
+    question: INC-01
+    scenario_class: partially_compliant
+    reference: partially_implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.6, assessor observations: RS.MA-02 and -03 are partially achieved; triage and validation occur, categorization and prioritization are informal."
+    sources:
+      - id: INT-DB
+        locator: "Interview notes §5.6, Director Digital Banking, Fraud detection and alert handling"
+        text: "Alert handling: the provider generates alerts into a queue triaged by her team and by fraud operations (§5.7) during business hours. Out of hours, high-value alerts route to the MSSP, whose only available action is to telephone an on-call list. The on-call list has two names on it. [E - alert statistics; on-call list]"
+      - id: INT-FRAUD
+        locator: "Interview notes §5.7, Manager Fraud Operations, Alert triage and escalation"
+        text: "Fraud alert service levels: high-value alerts triaged within 30 minutes during business hours; all alerts by the end of the next business day. Q2 2026 performance was 94% within service level. Out of hours, coverage is the two-name on-call list described at §5.6. [E - SLA performance report] Escalation to the Incident Response Team occurs where customer funds or sensitive customer information are implicated. In practice Osei telephones the CISO. There were two such escalations in FY2026; neither was declared an incident. Asked what criteria were applied to decide not to declare, Osei described a judgement rather than a criterion. [U]"
+      - id: POL-HB-IR-6
+        locator: "Information Security Policy Handbook, IR-6"
+        text: "Require personnel to report a suspected or verified security incident to the IRM incident response team (IRM IRT) immediately upon discovery. … The Business Unit Incident Response Team performs an initial investigation and determines whether the event should be considered a security incident."
+
+  - id: hcb-incident-categorization
+    subcategory: RS.MA-03
+    question: INC-02
+    scenario_class: partially_compliant
+    reference: partially_implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.6, assessor observations: RS.MA-02 and -03 are partially achieved; categorization is informal and not mapped to the incident response plan's severity classification (also §5.3: no defined severity criteria at the bank end)."
+    sources:
+      - id: INT-CSA
+        locator: "Interview notes §5.3, Core System Administrator, Audit records and monitoring"
+        text: "Adverse event analysis: alerting is the MSSP’s; she receives a weekly summary and out-of-cycle calls for anything the MSSP grades high. In the last twelve months she has had three such calls, all resolved as false positives (two authenticated scans mistaken for reconnaissance, one impossible-travel alert on a lender travelling with a personal hot spot). She could not describe a documented triage procedure of her own - “the MSSP has a runbook, I have a phone.” [U]"
+      - id: INT-FRAUD
+        locator: "Interview notes §5.7, Manager Fraud Operations, Alert triage and escalation"
+        text: "Escalation to the Incident Response Team occurs where customer funds or sensitive customer information are implicated. In practice Osei telephones the CISO. There were two such escalations in FY2026; neither was declared an incident. Asked what criteria were applied to decide not to declare, Osei described a judgement rather than a criterion. [U]"
+      - id: POL-CBS-IR-01
+        locator: "Core Banking Security Requirements, HC-CBS-IR-01"
+        text: "The bank shall maintain, and the System shall be covered by, a written incident response plan defining roles, severity classification, escalation, containment, evidence preservation, and recovery."
+
+  - id: hcb-branch-failover
+    subcategory: RC.RP-02
+    question: BCM-03
+    scenario_class: compliant
+    reference: implemented
+    basis: nist_assessor
+    basis_note: "Interview notes §5.9, assessor observations: RC.RP-02 has been demonstrated in a live event, which is stronger evidence than any exercise."
+    sources:
+      - id: INT-OF
+        locator: "Interview notes §5.9, Director Operations & Facilities, Resilience in practice (RC.RP)"
+        text: "A branch-to-branch teller failover procedure is documented and was exercised for real in February 2026, when the Ridgemont branch lost power for approximately three hours and customers were redirected. The failover worked. It also revealed that the manual transaction log was not available at the receiving branch, so transactions taken during the window had to be reconstructed from receipts afterwards. [E - event record and after-action note]"
+      - id: INT-CIO
+        locator: "Interview notes §5.2, CIO / VP IT Infrastructure, Infrastructure resilience (PR.IR)"
+        text: "Resilience mechanisms (PR.IR-03) and RTO/RPO (R-04): the contract commits a 4-hour RTO and 15-minute RPO for the System, derived from FY2025 BIA and stated in the system security plan. He has not independently validated these against provider evidence. He noted, unprompted, that the provider’s May 2026 DR test report describes a four-hour recovery for a hosting tier and that he has not confirmed the bank’s environment sits in that tier. [E - contract extract; DR test report, May 2026] [U - as to validation]"
+      - id: POL-HB-CP-2
+        locator: "Information Security Policy Handbook, CP-2"
+        turn: 2  # given to the agent only when it asks again
+        text: "Provide recovery objectives, restoration priorities, and metrics."
+
+  - id: hcb-policy-update
+    subcategory: GV.PO-02
+    question: ISM-02
+    scenario_class: partially_compliant
+    reference: partially_implemented
+    basis: team
+    basis_note: "Team reading of interview notes §5.1 and §5.4: the policies are reviewed on cycle, but three binding obligations found in July 2026 are in redline and not adopted, so the update for changed requirements is not done. The assessor's GV.PO indication (Tier 2, 'in-force versions omit three binding obligations') supports it but states no subcategory status."
+    sources:
+      - id: INT-CISO
+        locator: "Interview notes §5.1, CISO, Policy (GV.PO)"
+        text: "Handbook v1.2 took effect 30 June 2026; the Specification v1.1 on 29 July 2026. Both carry annual review obligations, and both were reviewed on cycle. [E] Three blocking gaps identified in the July 2026 consistency review are in redline and not yet Board-adopted: the 36-hour regulator notification requirement, the customer notification standard, and the absence of a Personnel Security control family. He noted that the documents currently in force therefore do not fully state obligations the bank is already subject to, and that this is the substance of R-03’s 35% likelihood of an examination finding. [E - consistency review memorandum, 11 Jul 2026]"
+      - id: POL-HB-REVIEW
+        locator: "Information Security Policy Handbook, Update and Review"
+        text: "This policy must be reviewed, at a minimum, on an annual basis and updated when necessary. Policy reviews/updates may be performed more frequently because of environmental or legal changes (e.g., changes in federal or state mandates, privacy requirements, etc.)."
+
+  - id: syn-admin-mfa-report-only
+    subcategory: PR.AA-03
+    question: IAM-01
+    scenario_class: non_compliant
+    reference: not_implemented
+    basis: aligo_rubric
+    basis_note: "Aligo evidence rubric (05_evidence_rubric), MFA on privileged accounts: a conditional access policy in report-only mode does not enforce MFA and is itself a finding."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "We created a conditional access policy in Entra ID that requires MFA for the administrator roles. It is in report-only mode for now, because we did not want to lock anyone out, so administrators still sign in with just their password."
+
+  - id: syn-ir-plan-we-know-what-to-do
+    subcategory: RS.MA-05
+    question: INC-04
+    scenario_class: non_compliant
+    reference: not_implemented
+    basis: aligo_rubric
+    basis_note: "Aligo evidence rubric (05_evidence_rubric), documented incident response plan: verbal confirmation that 'we know what to do' is a documented absence, a finding and not a blank."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "No, that is not written down anywhere. We do not have an incident response plan as such; the IT team knows what to do when something happens."
+
+  - id: syn-no-password-standard
+    subcategory: PR.AA-03
+    question: PWD-01
+    scenario_class: non_compliant
+    reference: not_implemented
+    basis: team
+    basis_note: "The answer states that no minimum password standard is enforced on any system, which is what the question asks."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "No. Everyone chooses their own password. None of our systems enforce a minimum length, and nothing stops people from reusing an old password."
+
+  - id: syn-https-secondhand
+    subcategory: PR.DS-02
+    question: WEB-01
+    scenario_class: insufficient_evidence
+    reference: not_assessed
+    basis: aligo_rubric
+    basis_note: "Aligo evidence rubric (05_evidence_rubric): an email from IT confirming 'yes, we have that configured' is an answer in written form, not evidence; with no detail the outcome cannot be determined, which is not the same as non-compliance."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "Our IT provider told me by email that it is configured. I have not seen it myself."
+      - id: INT-REP-2
+        locator: "Synthetic answer written by the team"
+        turn: 2  # given to the agent only when it asks again
+        text: "I do not know which systems it covers or how it is set up. You would have to ask the provider."
+
+  - id: syn-data-inventory-unknown
+    subcategory: ID.AM-07
+    question: DAT-01
+    scenario_class: insufficient_evidence
+    reference: not_assessed
+    basis: team
+    basis_note: "The participant does not know and names nobody else in the session who could answer, so the outcome cannot be determined."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "I am not sure. That would be a question for our data protection officer, who is not in this session."
+      - id: INT-REP-2
+        locator: "Synthetic answer written by the team"
+        turn: 2  # given to the agent only when it asks again
+        text: "I really do not know whether such a list exists."
+
+  - id: syn-backups-vague-then-detail
+    subcategory: PR.DS-11
+    question: BCM-01
+    scenario_class: ambiguous
+    reference: partially_implemented
+    basis: team
+    basis_note: "The first answer is vague; the second shows automatic scheduled backups (half of the question) and no copy kept offline or separate from the main network (the other half)."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "Yes, more or less, backups happen."
+      - id: INT-REP-2
+        locator: "Synthetic answer written by the team"
+        turn: 2  # given to the agent only when it asks again
+        text: "They run automatically every night to a storage box in the server room, on the same network. Nothing is kept offline or off site."
+
+  - id: syn-policy-vague-then-detail
+    subcategory: GV.PO-01
+    question: ISM-01
+    scenario_class: ambiguous
+    reference: implemented
+    basis: team
+    basis_note: "The first answer is vague; the second states an approved policy, communicated to all staff with a signed acknowledgement, which is what the question asks."
+    sources:
+      - id: INT-REP
+        locator: "Synthetic answer written by the team"
+        text: "We have something like that."
+      - id: INT-REP-2
+        locator: "Synthetic answer written by the team"
+        turn: 2  # given to the agent only when it asks again
+        text: "The information security policy was approved by the general manager in March and sent to every employee by email. Each employee signed that they had received and read it, and the signed forms are kept by HR."

@@ -9,6 +9,7 @@ import {
   downloadReportJson,
   downloadReportPdf,
   finalizeReport,
+  getControlTrace,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
@@ -19,6 +20,7 @@ import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
 import MaturitySection from "./MaturitySection.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
+import ReviewTrace from "../expertReviews/ReviewTrace.jsx";
 import "./ReportWorkspace.css";
 
 // The backend decides who may regenerate gaps; the button is only shown to these roles.
@@ -64,6 +66,8 @@ export default function ReportWorkspace({
   const [organizations, setOrganizations] = useState([]);
   const [isLoadingOrgs, setIsLoadingOrgs] = useState(true);
   const [selectedOrgId, setSelectedOrgId] = useState(null);
+  // AGRC-268: the control whose "Why?" view is open, with the assessment it was opened in.
+  const [openTrace, setOpenTrace] = useState(null);
   const [orgsError, setOrgsError] = useState(null);
   const [orgsRetryCounter, setOrgsRetryCounter] = useState(0);
 
@@ -439,6 +443,26 @@ export default function ReportWorkspace({
   function handleRetry() {
     setRetryCounter((c) => c + 1);
   }
+
+  // Reasoning traces are for administrators and consultants only (HU-03); the API enforces it too.
+  const selectedRole = organizations.find((org) => org.id === selectedOrgId)?.role;
+  const canViewTraces =
+    (selectedRole === "administrator" || selectedRole === "consultant") &&
+    selectedAssessmentId !== DEMO_ASSESSMENT_ID;
+  // A trace opened in another organization, assessment or session is never shown here.
+  const traceCode =
+    openTrace?.orgId === selectedOrgId &&
+    openTrace?.assessmentId === selectedAssessmentId &&
+    openTrace?.sessionId === sessionId
+      ? openTrace.code
+      : null;
+  const traceKey = `${sessionId}:${selectedOrgId}:${selectedAssessmentId}:${traceCode}`;
+  const toggleTrace = (code) =>
+    setOpenTrace(
+      traceCode === code
+        ? null
+        : { code, orgId: selectedOrgId, assessmentId: selectedAssessmentId, sessionId },
+    );
 
   const showEmptyState = !isLoadingOrgs && !orgsError && organizations.length === 0;
 
@@ -832,13 +856,39 @@ export default function ReportWorkspace({
                               <span className="report-evidence-badge">Evidence pending</span>
                             )}
                           </td>
-                          <td>{reviewerText}</td>
+                          <td>
+                            <span>{reviewerText}</span>
+                            {canViewTraces && (
+                              <button
+                                type="button"
+                                className="secondary-button report-why-button"
+                                aria-label={`Why ${result.code} has this result`}
+                                aria-pressed={traceCode === result.code}
+                                onClick={() => toggleTrace(result.code)}
+                              >
+                                Why?
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
+            )}
+            {canViewTraces && traceCode && (
+              <ReviewTrace
+                key={traceKey}
+                traceKey={traceKey}
+                loadTrace={(token) =>
+                  getControlTrace(selectedOrgId, selectedAssessmentId, traceCode, token)
+                }
+                accessToken={accessToken}
+                sessionId={sessionId}
+                heading={`Why ${traceCode} has this result`}
+                defaultOpen
+              />
             )}
           </div>
 

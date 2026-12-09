@@ -145,7 +145,8 @@ def test_docx_merged_cells_are_extracted_once_per_physical_cell(tmp_path):
     document.save(path)
 
     extracted = extract_text(str(path), ".docx")
-    assert extracted.splitlines() == [
+    # AGRC-273: every row is a passage of its own, separated by a blank line.
+    assert extracted.split("\n\n") == [
         "Horizontal | Repeated",
         "Vertical | Repeated | Middle",
         "Bottom | Final",
