@@ -11,6 +11,7 @@ import {
   getComparisonCandidates,
   getControlTrace,
   finalizeReport,
+  getGapAnalysisRuns,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
@@ -27,6 +28,8 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  getGapAnalysisRuns: vi.fn(),
+  regenerateGapAnalysis: vi.fn(),
   getControlTrace: vi.fn(),
 }));
 
@@ -252,6 +255,8 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    getGapAnalysisRuns.mockReset();
+    getGapAnalysisRuns.mockResolvedValue([]);
     listOrganizations.mockResolvedValue(mockOrganizations);
     listAssessments.mockResolvedValue(mockAssessments);
     getReportPreview.mockResolvedValue(mockReportView);
