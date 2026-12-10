@@ -1988,6 +1988,28 @@ describe("ReportWorkspace", () => {
     expect(screen.getByText(/rest on a question that covers only part/)).toBeInTheDocument();
   });
 
+  it("downloads and signs the PDF in Spanish when chosen", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:test-pdf");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    getReportPreview.mockResolvedValue(mockReportPreview);
+    downloadReportPdf.mockResolvedValueOnce({
+      blob: new Blob(["%PDF"], { type: "application/pdf" }),
+      filename: "agentic-grc-report-assess-1-es.pdf",
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const language = await screen.findByLabelText("PDF language");
+    expect(language).toHaveValue("en");
+    fireEvent.change(language, { target: { value: "es" } });
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+
+    await waitFor(() => {
+      expect(downloadReportPdf).toHaveBeenCalledWith("org-1", "assess-1", "test-token", "es");
+    });
+  });
+
   it("shows the remediation roadmap and downloads it as CSV", async () => {
     URL.createObjectURL = vi.fn(() => "blob:test-csv");
     URL.revokeObjectURL = vi.fn();

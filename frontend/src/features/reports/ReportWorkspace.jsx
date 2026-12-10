@@ -29,6 +29,8 @@ import "./ReportWorkspace.css";
 // The backend decides who may regenerate gaps; the button is only shown to these roles.
 const EXPERT_ROLES = ["administrator", "consultant"];
 
+const REPORT_LANGUAGES = { en: "English", es: "Español" };
+
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
   in_progress: "In progress",
@@ -87,6 +89,8 @@ export default function ReportWorkspace({
   const [signatureState, setSignatureState] = useState(null);
   const [signatureError, setSignatureError] = useState("");
   const [isFinalizing, setIsFinalizing] = useState(false);
+  // AGRC-275: language of the downloaded and signed PDF. The preview stays in English.
+  const [reportLanguage, setReportLanguage] = useState("en");
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState(null);
@@ -349,7 +353,12 @@ export default function ReportWorkspace({
     setDownloadStatus(null);
     setDownloadError(null);
     try {
-      const latest = await finalizeReport(selectedOrgId, selectedAssessmentId, tokenRef.current);
+      const latest = await finalizeReport(
+        selectedOrgId,
+        selectedAssessmentId,
+        tokenRef.current,
+        ...(reportLanguage !== "en" ? [reportLanguage] : []),
+      );
       if (!isMountedRef.current) return;
       setSignatureState((current) => ({
         signing_available: true,
@@ -358,7 +367,11 @@ export default function ReportWorkspace({
         active: latest,
         is_outdated: false,
       }));
-      setDownloadStatus(`Report version ${latest.version_no} was finalized and signed.`);
+      setDownloadStatus(
+        `Report version ${latest.version_no} was finalized and signed${
+          latest.language === "es" ? " in Spanish" : ""
+        }.`,
+      );
     } catch (error) {
       if (isMountedRef.current) setSignatureError(describeReportError(error));
     } finally {
@@ -422,7 +435,9 @@ export default function ReportWorkspace({
     setDownloadError(null);
 
     try {
-      const { blob, filename } = await download(orgId, assessmentId, token);
+      // AGRC-275: the PDF in the chosen language; English is the default and needs no argument.
+      const languageArgs = format === "pdf" && reportLanguage !== "en" ? [reportLanguage] : [];
+      const { blob, filename } = await download(orgId, assessmentId, token, ...languageArgs);
 
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
 
@@ -587,6 +602,20 @@ export default function ReportWorkspace({
               </p>
             </div>
             <div className="report-download-actions">
+              <label className="report-language">
+                PDF language
+                <select
+                  value={reportLanguage}
+                  onChange={(event) => setReportLanguage(event.target.value)}
+                  disabled={isDownloading || isFinalizing}
+                >
+                  {Object.entries(REPORT_LANGUAGES).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 className="primary-button"
                 type="button"

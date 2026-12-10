@@ -88,6 +88,21 @@ describe("reports api", () => {
     expect(options.headers.get("Accept")).toBe("application/pdf");
   });
 
+  it("asks for the Spanish PDF with a language query", async () => {
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      headers: new Headers({}),
+      blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+    });
+
+    await downloadReportPdf("org-1", "assess-1", "token-xyz", "es");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report.pdf?language=es",
+    );
+  });
+
   it("downloads the roadmap CSV next to the report with the CSV accept header", async () => {
     const mockBlob = new Blob(["order,phase"], { type: "text/csv" });
     fetch.mockResolvedValueOnce({

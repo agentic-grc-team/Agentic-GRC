@@ -366,3 +366,40 @@ def test_signed_reports_has_row_level_security(db):
         )
     )
     assert enabled is True
+
+
+def test_a_report_signed_in_spanish_records_its_language(db, signing_context):
+    # AGRC-275: the language is part of the signed content; signing and verification are unchanged.
+    client, base, *_ = signing_context
+    response = client.post(base + "/finalize?language=es")
+    assert response.status_code == 201, response.text
+    signed = response.json()
+    assert signed["language"] == "es"
+
+    record = db.get(SignedReport, UUID(signed["report_id"]))
+    assert record.report_snapshot["language"] == "es"
+    with pdfplumber.open(BytesIO(record.pdf_bytes)) as pdf:
+        content = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert "Informe de evaluación NIST CSF 2.0" in content
+    assert "Firmado digitalmente por Agentic GRC" in content
+
+    assert client.get(base + "/signature").json()["is_outdated"] is False
+    assert client.get(base + ".pdf?language=es").content == record.pdf_bytes
+    english_draft = client.get(base + ".pdf").content
+    assert english_draft != record.pdf_bytes
+
+    valid = _verify(client, signed["report_id"], record.pdf_bytes)
+    assert valid.json()["result"] == "valid"
+    assert valid.json()["language"] == "es"
+    assert _verify(client, signed["report_id"], record.pdf_bytes + b"x").json()["result"] == "modified"
+
+    # The same content in English is a different signed document, so it can be signed too.
+    english = _finalize(client, base)
+    assert english["version_no"] == 2
+    assert english["language"] == "en"
+
+
+def test_an_unknown_report_language_is_rejected(signing_context):
+    client, base, *_ = signing_context
+    assert client.get(base + ".pdf?language=fr").status_code == 422
+    assert client.post(base + "/finalize?language=fr").status_code == 422

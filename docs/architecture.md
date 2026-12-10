@@ -167,6 +167,8 @@ The report has three endpoints under `/api/v1/organizations/{organization}/asses
 | `GET .../report.pdf` | The PDF, as `agentic-grc-report-{assessment_id}.pdf` |
 | `GET .../report.json` | The structured export, as `agentic-grc-report-{assessment_id}.json` |
 
+`report.pdf` and `report/finalize` take `?language=en|es` (AGRC-275, default `en`). Spanish changes only the fixed text: labels, section titles, status, priority and risk names, the remediation templates, the rules' reasons and the partial-coverage notes (catalog in `app/services/reports/i18n_es*.py`). The data is the same in both. Free text (answers, consultant explanations, Microsoft 365 findings) and NIST subcategory titles stay as written. A report signed in Spanish records `"language": "es"` in its signed snapshot, so its digest differs from the English one. Verification is unchanged and shows the language. The signed PDF is served only in its own language; the other language is an unsigned draft. The JSON export and the preview stay in English.
+
 The PDF and JSON include the preview's reviewed gap analysis (risk classification and preliminary remediation). The JSON schema is
 defined by the Pydantic models in `backend/app/schemas/report.py`:
 

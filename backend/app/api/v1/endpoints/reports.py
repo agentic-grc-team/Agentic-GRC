@@ -15,6 +15,7 @@ from app.schemas.report import (
     AssessmentComparison,
     ComparisonCandidate,
     ReportExport,
+    ReportLanguage,
     ReportView,
     RevokeSignedReportRequest,
     SignedReportState,
@@ -34,6 +35,7 @@ from app.services.report_signing import (
     latest_active_signed_report,
     latest_signed_report,
     load_signing_key,
+    signed_language,
     signed_report_summary,
 )
 
@@ -44,6 +46,10 @@ def get_signed_report_lookup():
     return latest_active_signed_report
 
 
+LANGUAGE_QUERY = Query(
+    default="en",
+    description="Language of the PDF: en or es (AGRC-275). Only the fixed text changes; the data is the same.",
+)
 COMPARE_WITH_QUERY = Query(
     default=None,
     description="Id of an earlier completed assessment of the same organization to compare with.",
@@ -141,6 +147,7 @@ def get_report_pdf_endpoint(
     source: ReportDataSource = Depends(get_report_source),
     compare_with: UUID | None = COMPARE_WITH_QUERY,
     signed_report_lookup=Depends(get_signed_report_lookup),
+    language: ReportLanguage = LANGUAGE_QUERY,
 ) -> Response:
     data = load_report_input(organization_id, assessment_id, user, db, source)
     signed = (
@@ -148,6 +155,9 @@ def get_report_pdf_endpoint(
         if compare_with is None
         else None
     )
+    # The signed PDF is served only in the language it was signed in; another language is a draft.
+    if signed is not None and signed_language(signed) != language:
+        signed = None
     if signed is not None and compare_with is None:
         return Response(
             content=signed.pdf_bytes,
@@ -171,10 +181,12 @@ def get_report_pdf_endpoint(
         view,
         comparison=comparison,
         gap_list=build_gap_list(data, generated_at, view=view),
+        language=language,
     )
 
+    suffix = "" if language == "en" else f"-{language}"
     headers = {
-        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'
+        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}{suffix}.pdf"'
     }
     return Response(
         content=pdf_bytes,
@@ -317,8 +329,11 @@ def get_report_signature_state_endpoint(
     latest = latest_signed_report(db, organization_id, assessment_id)
     active = latest_active_signed_report(db, organization_id, assessment_id)
     view = build_report_view(data, datetime.now(timezone.utc))
+    # Compared in the language the active report was signed in (AGRC-275).
     _, _, current_digest = canonical_snapshot(
-        view, build_gap_list(data, view.generated_at, view=view)
+        view,
+        build_gap_list(data, view.generated_at, view=view),
+        signed_language(active) if active is not None else "en",
     )
     try:
         signing_available = (
@@ -352,6 +367,7 @@ def finalize_report_endpoint(
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     settings: Settings = Depends(get_settings),
+    language: ReportLanguage = LANGUAGE_QUERY,
 ) -> SignedReportSummary:
     data = load_report_input(organization_id, assessment_id, user, db, source)
     if not _can_finalize_report(db, organization_id, user):
@@ -372,6 +388,7 @@ def finalize_report_endpoint(
             user,
             settings,
             gap_list=build_gap_list(data, view.generated_at, view=view),
+            language=language,
         )
         db.commit()
         db.refresh(signed)

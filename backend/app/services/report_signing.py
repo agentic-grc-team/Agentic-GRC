@@ -59,11 +59,15 @@ def load_signing_key(value: SecretStr | str | None) -> SigningKey | None:
 
 
 def canonical_snapshot(
-    view: ReportView, gap_list: GapList | None = None
+    view: ReportView, gap_list: GapList | None = None, language: str = "en"
 ) -> tuple[dict, bytes, str]:
     snapshot = ReportExport(
         report=view, gap_list=gap_list.model_dump(mode="json") if gap_list else None
     ).model_dump(mode="json")
+    # AGRC-275: a report signed in another language records it, and its digest differs from the
+    # same content signed in English. English adds nothing, so reports signed before keep their digest.
+    if language != "en":
+        snapshot["language"] = language
     content_snapshot = json.loads(json.dumps(snapshot))
     content_snapshot["report"].pop("generated_at", None)
     if content_snapshot["gap_list"] is not None:
@@ -116,7 +120,13 @@ def signed_report_summary(report: SignedReport) -> SignedReportSummary:
         verification_url=report.verification_url,
         revoked_at=report.revoked_at,
         revocation_reason=report.revocation_reason,
+        language=signed_language(report),
     )
+
+
+def signed_language(report: SignedReport) -> str:
+    """The language a report was signed in (AGRC-275); reports signed before it are English."""
+    return (getattr(report, "report_snapshot", None) or {}).get("language", "en")
 
 
 def latest_signed_report(
@@ -154,6 +164,7 @@ def finalize_signed_report(
     user: User,
     settings: Settings,
     gap_list: GapList | None = None,
+    language: str = "en",
 ) -> SignedReport:
     key = load_signing_key(settings.report_signing_private_key)
     if key is None:
@@ -190,7 +201,7 @@ def finalize_signed_report(
         key_id=key.key_id,
         verification_url=verification_url,
     )
-    snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list)
+    snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list, language)
     previous = latest_signed_report(db, view.organization.id, view.assessment.id)
     if (
         previous is not None
@@ -200,7 +211,7 @@ def finalize_signed_report(
         raise ValueError(
             "The report content already matches the latest signed version."
         )
-    pdf_bytes = render_report_pdf(view, signature_stamp=stamp, gap_list=gap_list)
+    pdf_bytes = render_report_pdf(view, signature_stamp=stamp, gap_list=gap_list, language=language)
     pdf_digest, signature = sign_pdf_digest(pdf_bytes, key)
     record = SignedReport(
         id=report_id,

@@ -31,6 +31,8 @@ from app.schemas.report import (
 )
 from app.schemas.gaps import GapList
 from app.schemas.roadmap import RemediationRoadmap
+from app.services.reports.i18n import report_language
+from app.services.reports.i18n import translate as _t
 from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
@@ -43,17 +45,19 @@ CHANGE_LABELS = {
 
 def _compliance_text(compliance: ComplianceSummary | None) -> str:
     if compliance is None or not compliance.available:
-        return "Unavailable (no Implemented, Partially implemented or Not implemented final result yet)"
-    return (
-        f"{compliance.value_pct}% (score {compliance.numerator:g} of {compliance.denominator} "
-        "eligible final results)"
+        return _t("Unavailable (no Implemented, Partially implemented or Not implemented final result yet)")
+    return _t(
+        "{pct}% (score {numerator} of {denominator} eligible final results)",
+        pct=compliance.value_pct,
+        numerator=f"{compliance.numerator:g}",
+        denominator=compliance.denominator,
     )
 
 
 def _status_text(status: str) -> str:
     if status == "pending":
-        return "Pending review"
-    return STATUS_LABELS.get(status, status)
+        return _t("Pending review")
+    return _t(STATUS_LABELS.get(status, status))
 
 
 def _format_size(size_bytes: int) -> str:
@@ -92,7 +96,7 @@ def _make_page_callback(view: ReportView):
             canvas.setFont("Helvetica-Bold", 8)
             canvas.setFillColor(colors.HexColor("#b91c1c"))
             canvas.drawCentredString(
-                A4[0] / 2.0, A4[1] - 1.2 * cm, "DEMO DATA — not a real assessment"
+                A4[0] / 2.0, A4[1] - 1.2 * cm, _t("DEMO DATA — not a real assessment")
             )
 
         # Footer on every page
@@ -101,10 +105,10 @@ def _make_page_callback(view: ReportView):
         timestamp_str = _fmt_timestamp(view.generated_at)
 
         footer_y = 1.0 * cm
-        canvas.drawString(2 * cm, footer_y, "Agentic GRC — Confidential")
+        canvas.drawString(2 * cm, footer_y, _t("Agentic GRC — Confidential"))
         canvas.drawCentredString(A4[0] / 2.0, footer_y, timestamp_str)
         canvas.drawRightString(
-            A4[0] - 2 * cm, footer_y, f"Page {canvas.getPageNumber()}"
+            A4[0] - 2 * cm, footer_y, _t("Page {number}", number=canvas.getPageNumber())
         )
 
         canvas.restoreState()
@@ -128,10 +132,25 @@ def render_report_pdf(
     comparison: AssessmentComparison | None = None,
     signature_stamp: ReportSignatureStamp | None = None,
     gap_list: GapList | None = None,
+    language: str = "en",
+) -> bytes:
+    """Render the report PDF. `language` ("en" or "es", AGRC-275) changes only the fixed text:
+    labels, section titles, status names and the remediation templates. The data is the same."""
+    with report_language(language):
+        return _render_report_pdf(view, comparison, signature_stamp, gap_list, language)
+
+
+def _render_report_pdf(
+    view: ReportView,
+    comparison: AssessmentComparison | None,
+    signature_stamp: ReportSignatureStamp | None,
+    gap_list: GapList | None,
+    language: str,
 ) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
+        lang=language,
         pagesize=A4,
         leftMargin=2 * cm,
         rightMargin=2 * cm,
@@ -247,24 +266,32 @@ def render_report_pdf(
     story = []
 
     # 1. Title block (the DEMO DATA notice is drawn in the page header by the page callback)
-    story.append(Paragraph("NIST CSF 2.0 Assessment Report", title_style))
+    story.append(Paragraph(_t("NIST CSF 2.0 Assessment Report"), title_style))
     story.append(Paragraph(_escape(view.organization.name), subtitle_style))
     story.append(Paragraph(_escape(view.assessment.title), subtitle_style))
     story.append(
-        Paragraph(f"Generated {_fmt_timestamp(view.generated_at)}", timestamp_style)
+        Paragraph(_t("Generated {when}", when=_fmt_timestamp(view.generated_at)), timestamp_style)
     )
 
     if signature_stamp is not None:
         verification_text = Paragraph(
-            "<b>Digitally signed by Agentic GRC</b><br/>"
-            f"Finalized by: {_escape(signature_stamp.finalized_by)}<br/>"
-            f"Report version: {signature_stamp.version_no}<br/>"
-            f"Signed: {_fmt_timestamp(signature_stamp.signed_at)}<br/>"
-            f"Verification ID: {_escape(str(signature_stamp.report_id))}<br/>"
-            f"Key ID: {_escape(signature_stamp.key_id)}<br/>"
-            "Any modification made after signing invalidates this signature.<br/>"
-            f'<link href="{_escape(signature_stamp.verification_url)}" '
-            'color="#047857"><u>Verify this report</u></link>',
+            _t("<b>Digitally signed by Agentic GRC</b>")
+            + "<br/>"
+            + _t("Finalized by: {who}", who=_escape(signature_stamp.finalized_by))
+            + "<br/>"
+            + _t("Report version: {version}", version=signature_stamp.version_no)
+            + "<br/>"
+            + _t("Signed: {when}", when=_fmt_timestamp(signature_stamp.signed_at))
+            + "<br/>"
+            + _t("Verification ID: {id}", id=_escape(str(signature_stamp.report_id)))
+            + "<br/>"
+            + _t("Key ID: {key}", key=_escape(signature_stamp.key_id))
+            + "<br/>"
+            + _t("Any modification made after signing invalidates this signature.")
+            + "<br/>"
+            + f'<link href="{_escape(signature_stamp.verification_url)}" color="#047857"><u>'
+            + _t("Verify this report")
+            + "</u></link>",
             body_style,
         )
         verification_table = Table(
@@ -288,9 +315,10 @@ def render_report_pdf(
         story.append(Spacer(1, 8))
 
     if view.summary.pending > 0:
-        notice_text = (
-            f"This report contains {view.summary.pending} control(s) pending expert review. "
-            "They are listed separately and are not presented as final results."
+        notice_text = _t(
+            "This report contains {count} control(s) pending expert review. "
+            "They are listed separately and are not presented as final results.",
+            count=view.summary.pending,
         )
         story.append(Paragraph(notice_text, notice_style))
 
@@ -323,7 +351,7 @@ def render_report_pdf(
     )
 
     # 2. "1. Organization and assessment"
-    story.append(Paragraph("1. Organization and assessment", section_heading_style))
+    story.append(Paragraph(_t("1. Organization and assessment"), section_heading_style))
 
     started_str = (
         _fmt_timestamp(view.assessment.started_at)
@@ -336,45 +364,43 @@ def render_report_pdf(
         else "—"
     )
 
-    status_label = ASSESSMENT_STATUS_LABELS.get(
-        view.assessment.status, view.assessment.status
-    )
+    status_label = _t(ASSESSMENT_STATUS_LABELS.get(view.assessment.status, view.assessment.status))
 
     org_assessment_data = [
         [
-            Paragraph("Organization", table_cell_bold),
+            Paragraph(_t("Organization"), table_cell_bold),
             Paragraph(_escape(view.organization.name), table_cell_style),
         ],
         [
-            Paragraph("Sector", table_cell_bold),
+            Paragraph(_t("Sector"), table_cell_bold),
             Paragraph(_escape(view.organization.sector), table_cell_style),
         ],
         [
-            Paragraph("Size", table_cell_bold),
+            Paragraph(_t("Size"), table_cell_bold),
             Paragraph(_escape(view.organization.size), table_cell_style),
         ],
         [
-            Paragraph("Assessment", table_cell_bold),
+            Paragraph(_t("Assessment"), table_cell_bold),
             Paragraph(_escape(view.assessment.title), table_cell_style),
         ],
         [
-            Paragraph("Framework", table_cell_bold),
+            Paragraph(_t("Framework"), table_cell_bold),
             Paragraph(_escape(view.assessment.framework), table_cell_style),
         ],
         [
-            Paragraph("Knowledge base version", table_cell_bold),
+            Paragraph(_t("Knowledge base version"), table_cell_bold),
             Paragraph(_escape(view.assessment.kb_version), table_cell_style),
         ],
         [
-            Paragraph("Assessment status", table_cell_bold),
+            Paragraph(_t("Assessment status"), table_cell_bold),
             Paragraph(_escape(status_label), table_cell_style),
         ],
         [
-            Paragraph("Started", table_cell_bold),
+            Paragraph(_t("Started"), table_cell_bold),
             Paragraph(_escape(started_str), table_cell_style),
         ],
         [
-            Paragraph("Completed", table_cell_bold),
+            Paragraph(_t("Completed"), table_cell_bold),
             Paragraph(_escape(completed_str), table_cell_style),
         ],
     ]
@@ -384,17 +410,18 @@ def render_report_pdf(
     story.append(Spacer(1, 10))
 
     # 3. "2. Scope"
-    story.append(Paragraph("2. Scope", section_heading_style))
-    scope_intro = (
-        f"This assessment covers {len(view.scope)} NIST CSF 2.0 subcategories. "
-        "Only results reviewed by an Aligo consultant are presented as final."
+    story.append(Paragraph(_t("2. Scope"), section_heading_style))
+    scope_intro = _t(
+        "This assessment covers {count} NIST CSF 2.0 subcategories. "
+        "Only results reviewed by an Aligo consultant are presented as final.",
+        count=len(view.scope),
     )
     story.append(Paragraph(scope_intro, body_style))
 
     scope_data = [
         [
-            Paragraph("Control", table_header_style),
-            Paragraph("Name", table_header_style),
+            Paragraph(_t("Control"), table_header_style),
+            Paragraph(_t("Name"), table_header_style),
         ]
     ]
     for item in view.scope:
@@ -410,59 +437,59 @@ def render_report_pdf(
     story.append(Spacer(1, 10))
 
     # 4. "3. Summary"
-    story.append(Paragraph("3. Summary", section_heading_style))
+    story.append(Paragraph(_t("3. Summary"), section_heading_style))
     compliance = view.summary.compliance
     summary_data = [
         [
-            Paragraph("Compliance", table_cell_bold),
+            Paragraph(_t("Compliance"), table_cell_bold),
             Paragraph(_escape(_compliance_text(compliance)), table_cell_bold),
         ],
         [
-            Paragraph("Controls in scope", table_cell_bold),
+            Paragraph(_t("Controls in scope"), table_cell_bold),
             Paragraph(str(view.summary.controls_in_scope), table_cell_style),
         ],
         [
-            Paragraph("Final results", table_cell_bold),
+            Paragraph(_t("Final results"), table_cell_bold),
             Paragraph(str(len(view.results)), table_cell_style),
         ],
         [
-            Paragraph("Final results with evidence pending", table_cell_bold),
+            Paragraph(_t("Final results with evidence pending"), table_cell_bold),
             Paragraph(str(view.summary.final_with_evidence_pending), table_cell_style),
         ],
         [
-            Paragraph("Exclusions", table_cell_bold),
+            Paragraph(_t("Exclusions"), table_cell_bold),
             Paragraph(str(len(view.exclusions)), table_cell_style),
         ],
         [
-            Paragraph("Pending review", table_cell_bold),
+            Paragraph(_t("Pending review"), table_cell_bold),
             Paragraph(str(view.summary.pending), table_cell_style),
         ],
         [
-            Paragraph("Coverage", table_cell_bold),
+            Paragraph(_t("Coverage"), table_cell_bold),
             Paragraph(f"{view.summary.coverage_pct}%", table_cell_style),
         ],
         [
-            Paragraph("Implemented", table_cell_bold),
+            Paragraph(_t("Implemented"), table_cell_bold),
             Paragraph(
                 str(view.summary.status_counts.get("implemented", 0)), table_cell_style
             ),
         ],
         [
-            Paragraph("Partially implemented", table_cell_bold),
+            Paragraph(_t("Partially implemented"), table_cell_bold),
             Paragraph(
                 str(view.summary.status_counts.get("partially_implemented", 0)),
                 table_cell_style,
             ),
         ],
         [
-            Paragraph("Not implemented", table_cell_bold),
+            Paragraph(_t("Not implemented"), table_cell_bold),
             Paragraph(
                 str(view.summary.status_counts.get("not_implemented", 0)),
                 table_cell_style,
             ),
         ],
         [
-            Paragraph("Not assessed", table_cell_bold),
+            Paragraph(_t("Not assessed"), table_cell_bold),
             Paragraph(
                 str(view.summary.status_counts.get("not_assessed", 0)), table_cell_style
             ),
@@ -476,8 +503,15 @@ def render_report_pdf(
         story.append(
             Paragraph(
                 _escape(
-                    f"{compliance.definition} Outside the figure: {compliance.excluded_not_applicable} "
-                    f"not applicable, {compliance.not_assessed} not assessed, {compliance.pending} pending review."
+                    _t(compliance.definition)
+                    + " "
+                    + _t(
+                        "Outside the figure: {not_applicable} not applicable, {not_assessed} not assessed, "
+                        "{pending} pending review.",
+                        not_applicable=compliance.excluded_not_applicable,
+                        not_assessed=compliance.not_assessed,
+                        pending=compliance.pending,
+                    )
                 ),
                 italic_style,
             )
@@ -485,48 +519,47 @@ def render_report_pdf(
     story.append(Spacer(1, 10))
 
     # 5. "4. Reviewed results"
-    story.append(Paragraph("4. Reviewed results", section_heading_style))
+    story.append(Paragraph(_t("4. Reviewed results"), section_heading_style))
     if not view.results:
-        story.append(Paragraph("No reviewed results yet.", italic_style))
+        story.append(Paragraph(_t("No reviewed results yet."), italic_style))
     else:
         if view.summary.partially_assessed > 0:
             story.append(
                 Paragraph(
-                    "Results marked “partially assessed” rest on a question that covers only part of the "
-                    "subcategory; what was left out is listed under each one (Aligo's condition on the scope).",
+                    _t(
+                        "Results marked “partially assessed” rest on a question that covers only part of the "
+                        "subcategory; what was left out is listed under each one (Aligo's condition on the scope)."
+                    ),
                     body_style,
                 )
             )
         if view.summary.final_with_evidence_pending > 0:
             story.append(
                 Paragraph(
-                    "Results marked “evidence pending” were accepted by an Aligo consultant on the basis of the participant's statement; the supporting evidence has not been validated yet.",
+                    _t(
+                        "Results marked “evidence pending” were accepted by an Aligo consultant on the basis of "
+                        "the participant's statement; the supporting evidence has not been validated yet."
+                    ),
                     body_style,
                 )
             )
         results_data = [
             [
-                Paragraph("Control", table_header_style),
-                Paragraph("Name", table_header_style),
-                Paragraph("Status", table_header_style),
-                Paragraph("Reviewed by", table_header_style),
+                Paragraph(_t("Control"), table_header_style),
+                Paragraph(_t("Name"), table_header_style),
+                Paragraph(_t("Status"), table_header_style),
+                Paragraph(_t("Reviewed by"), table_header_style),
             ]
         ]
         for res in view.results:
-            basis_text = (
-                "accepted"
-                if res.basis == "accepted_agent_result"
-                else "consultant version"
-            )
+            basis_text = _t("accepted") if res.basis == "accepted_agent_result" else _t("consultant version")
             rev_date = _fmt_date(res.reviewed_at)
-            reviewed_by_str = f"{res.reviewed_by} ({basis_text}), {rev_date}"
-            status_text = (
-                f"{res.status_label} (evidence\u00a0pending)"
-                if res.evidence_pending
-                else res.status_label
-            )
+            reviewed_by_str = f"{_t(res.reviewed_by)} ({basis_text}), {rev_date}"
+            status_text = _t(res.status_label)
+            if res.evidence_pending:
+                status_text += " " + _t("(evidence pending)").replace(" ", "\u00a0")
             if res.partial_assessment is not None:
-                status_text += " (partially\u00a0assessed)"
+                status_text += " " + _t("(partially assessed)").replace(" ", "\u00a0")
 
             results_data.append(
                 [
@@ -548,7 +581,7 @@ def render_report_pdf(
 
         # Detail block for each result
         for res in view.results:
-            heading_text = f"{_escape(res.code)} — {_escape(res.status_label)}"
+            heading_text = f"{_escape(res.code)} — {_escape(_t(res.status_label))}"
             story.append(Paragraph(heading_text, result_heading_style))
 
             story.append(Paragraph(_escape(res.explanation), body_style))
@@ -556,7 +589,7 @@ def render_report_pdf(
             if res.control_status == "not_assessed" and res.not_assessed_reason:
                 story.append(
                     Paragraph(
-                        f"Reason not assessed: {_escape(res.not_assessed_reason)}",
+                        _t("Reason not assessed: {reason}", reason=_escape(res.not_assessed_reason)),
                         body_style,
                     )
                 )
@@ -564,7 +597,10 @@ def render_report_pdf(
             if res.evidence_pending:
                 story.append(
                     Paragraph(
-                        "Evidence pending validation: this status relies on a statement that has not yet been verified.",
+                        _t(
+                            "Evidence pending validation: this status relies on a statement that has not "
+                            "yet been verified."
+                        ),
                         italic_style,
                     )
                 )
@@ -573,18 +609,22 @@ def render_report_pdf(
                 partial = res.partial_assessment
                 story.append(
                     Paragraph(
-                        f"<b>{_escape(partial.label)}.</b> Based on "
-                        f"{_escape(', '.join(partial.questions))}, which covers: {_escape(partial.covered)}",
+                        f"<b>{_escape(_t(partial.label))}.</b> "
+                        + _t(
+                            "Based on {questions}, which covers: {covered}",
+                            questions=_escape(", ".join(partial.questions)),
+                            covered=_escape(_t(partial.covered)),
+                        ),
                         italic_style,
                     )
                 )
-                story.append(Paragraph("Left out:", italic_style))
+                story.append(Paragraph(_t("Left out:"), italic_style))
                 for item in partial.left_out:
-                    story.append(Paragraph(f"• {_escape(item)}", italic_style))
+                    story.append(Paragraph(f"• {_escape(_t(item))}", italic_style))
 
-            story.append(Paragraph("<b>Evidence</b>", body_style))
+            story.append(Paragraph(_t("<b>Evidence</b>"), body_style))
             if not res.evidence and not res.linked_evidence:
-                story.append(Paragraph("No evidence on file.", italic_style))
+                story.append(Paragraph(_t("No evidence on file."), italic_style))
             else:
                 for ev in res.evidence:
                     ev_text = f"[{_escape(ev.nature)}] {_escape(ev.reference)}"
@@ -592,14 +632,15 @@ def render_report_pdf(
                         ev_text += f' — <i>"{_escape(ev.excerpt)}"</i>'
                     story.append(Paragraph(ev_text, body_style))
                 for linked in res.linked_evidence:
-                    linked_text = (
-                        f"[Uploaded file] {_escape(linked.file_name)} "
-                        f"({_escape(linked.file_type)}, {_escape(_format_size(linked.size_bytes))}, "
-                        f"uploaded {_fmt_timestamp(linked.uploaded_at)})"
-                        f" — <i>{_escape(linked.verification_label)}</i>"
-                    )
+                    linked_text = _t(
+                        "[Uploaded file] {name} ({type}, {size}, uploaded {when})",
+                        name=_escape(linked.file_name),
+                        type=_escape(linked.file_type),
+                        size=_escape(_format_size(linked.size_bytes)),
+                        when=_fmt_timestamp(linked.uploaded_at),
+                    ) + f" — <i>{_escape(_t(linked.verification_label))}</i>"
                     if linked.added_after_review:
-                        linked_text += " — <i>added after the review</i>"
+                        linked_text += " — <i>" + _t("added after the review") + "</i>"
                     story.append(Paragraph(linked_text, body_style))
 
             story.append(Spacer(1, 6))
@@ -607,15 +648,15 @@ def render_report_pdf(
     story.append(Spacer(1, 8))
 
     # 6. "5. Pending review"
-    story.append(Paragraph("5. Pending review", section_heading_style))
+    story.append(Paragraph(_t("5. Pending review"), section_heading_style))
     if not view.pending:
-        story.append(Paragraph("No items pending review.", italic_style))
+        story.append(Paragraph(_t("No items pending review."), italic_style))
     else:
         pending_data = [
             [
-                Paragraph("Control", table_header_style),
-                Paragraph("Name", table_header_style),
-                Paragraph("Reason", table_header_style),
+                Paragraph(_t("Control"), table_header_style),
+                Paragraph(_t("Name"), table_header_style),
+                Paragraph(_t("Reason"), table_header_style),
             ]
         ]
         for pend in view.pending:
@@ -623,7 +664,7 @@ def render_report_pdf(
                 [
                     Paragraph(_escape(pend.code), table_cell_bold),
                     Paragraph(_escape(pend.title), table_cell_style),
-                    Paragraph(_escape(pend.reason_label), table_cell_style),
+                    Paragraph(_escape(_t(pend.reason_label)), table_cell_style),
                 ]
             )
         pending_table = Table(
@@ -635,21 +676,21 @@ def render_report_pdf(
     story.append(Spacer(1, 10))
 
     # 7. "6. Exclusions (not applicable)"
-    story.append(Paragraph("6. Exclusions (not applicable)", section_heading_style))
+    story.append(Paragraph(_t("6. Exclusions (not applicable)"), section_heading_style))
     if not view.exclusions:
-        story.append(Paragraph("No exclusions.", italic_style))
+        story.append(Paragraph(_t("No exclusions."), italic_style))
     else:
         exclusions_data = [
             [
-                Paragraph("Control", table_header_style),
-                Paragraph("Name", table_header_style),
-                Paragraph("Justification", table_header_style),
-                Paragraph("Approved by", table_header_style),
+                Paragraph(_t("Control"), table_header_style),
+                Paragraph(_t("Name"), table_header_style),
+                Paragraph(_t("Justification"), table_header_style),
+                Paragraph(_t("Approved by"), table_header_style),
             ]
         ]
         for exc in view.exclusions:
             app_date = _fmt_date(exc.reviewed_at)
-            approved_by_str = f"{exc.reviewed_by}, {app_date}"
+            approved_by_str = f"{_t(exc.reviewed_by)}, {app_date}"
             exclusions_data.append(
                 [
                     Paragraph(_escape(exc.code), table_cell_bold),
@@ -669,19 +710,14 @@ def render_report_pdf(
     story.append(Spacer(1, 10))
 
     # 8. "7. Microsoft 365 configuration evidence" (AGRC-163)
-    tenant_heading = Paragraph(
-        "7. Microsoft 365 configuration evidence", section_heading_style
-    )
+    tenant_heading = Paragraph(_t("7. Microsoft 365 configuration evidence"), section_heading_style)
     tenant = view.tenant_evidence
     if tenant is None:
         story.append(
             KeepTogether(
                 [
                     tenant_heading,
-                    Paragraph(
-                        "No Microsoft 365 configuration has been collected.",
-                        italic_style,
-                    ),
+                    Paragraph(_t("No Microsoft 365 configuration has been collected."), italic_style),
                 ]
             )
         )
@@ -689,26 +725,30 @@ def render_report_pdf(
         tenant_name = f"{tenant.tenant_name}, " if tenant.tenant_name else ""
         tenant_intro = Paragraph(
             _escape(
-                f"Snapshot of {tenant_name}collected {_fmt_timestamp(tenant.collected_at)} "
-                f"from {tenant.source_label}. These results are evidence for the listed "
-                "subcategories; they do not set the control status."
+                _t(
+                    "Snapshot of {tenant}collected {when} from {source}. These results are evidence for "
+                    "the listed subcategories; they do not set the control status.",
+                    tenant=tenant_name,
+                    when=_fmt_timestamp(tenant.collected_at),
+                    source=_t(tenant.source_label),
+                )
             ),
             body_style,
         )
         tenant_data = [
             [
-                Paragraph("Control", table_header_style),
-                Paragraph("Check", table_header_style),
-                Paragraph("Result", table_header_style),
-                Paragraph("Finding", table_header_style),
+                Paragraph(_t("Control"), table_header_style),
+                Paragraph(_t("Check"), table_header_style),
+                Paragraph(_t("Result"), table_header_style),
+                Paragraph(_t("Finding"), table_header_style),
             ]
         ]
         for check in tenant.checks:
             tenant_data.append(
                 [
                     Paragraph(_escape(check.control_code), table_cell_bold),
-                    Paragraph(_escape(check.title), table_cell_style),
-                    Paragraph(_escape(check.outcome_label), table_cell_style),
+                    Paragraph(_escape(_t(check.title)), table_cell_style),
+                    Paragraph(_escape(_t(check.outcome_label)), table_cell_style),
                     Paragraph(_escape(check.summary), table_cell_style),
                 ]
             )
@@ -743,63 +783,72 @@ def render_report_pdf(
     )
 
     if gap_list is not None:
-        story.append(Paragraph("9. Gaps, risks and remediation", section_heading_style))
+        story.append(Paragraph(_t("9. Gaps, risks and remediation"), section_heading_style))
         if gap_list.rules_provisional or gap_list.remediation_rules_provisional:
             story.append(
                 Paragraph(
-                    "Priorities, risk classifications and remediation templates are provisional "
-                    "until Aligo confirms them. Recommendations require consultant review.",
+                    _t(
+                        "Priorities, risk classifications and remediation templates are provisional "
+                        "until Aligo confirms them. Recommendations require consultant review."
+                    ),
                     italic_style,
                 )
             )
         if not gap_list.gaps:
-            story.append(Paragraph("No reviewed gaps are available.", body_style))
+            story.append(Paragraph(_t("No reviewed gaps are available."), body_style))
         for gap in gap_list.gaps:
             risks = (
                 "; ".join(
-                    f"{risk.name} ({risk.severity or 'severity pending'})"
+                    f"{_t(risk.name)} ({_t(risk.severity) if risk.severity else _t('severity pending')})"
                     for risk in gap.risks
                 )
-                or "Not classified"
+                or _t("Not classified")
             )
             gap_heading = [
                 Paragraph(
                     f"<b>{_escape(gap.control_code)} — {_escape(gap.control_title)}</b> "
-                    f"({_escape(gap.status_label)})",
+                    f"({_escape(_t(gap.status_label))})",
                     body_style,
                 ),
                 Paragraph(
-                    f"Priority: {_escape(gap.priority or 'Not classified')}. "
-                    f"Risks: {_escape(risks)}.",
+                    _t(
+                        "Priority: {priority}. Risks: {risks}.",
+                        priority=_escape(_t(gap.priority) if gap.priority else _t("Not classified")),
+                        risks=_escape(risks),
+                    ),
                     body_style,
                 ),
             ]
             if gap.reason:
                 gap_heading.append(
-                    Paragraph(f"Priority rationale: {_escape(gap.reason)}", body_style)
+                    Paragraph(_t("Priority rationale: {reason}", reason=_escape(_t(gap.reason))), body_style)
                 )
             story.append(KeepTogether(gap_heading))
             if gap.remediation is None:
                 story.append(
-                    Paragraph("Remediation: needs human review.", italic_style)
+                    Paragraph(_t("Remediation: needs human review."), italic_style)
                 )
             else:
                 remedy = gap.remediation
                 story.append(
-                    Paragraph(f"Recommendation: {_escape(remedy.task)}", body_style)
+                    Paragraph(_t("Recommendation: {task}", task=_escape(_t(remedy.task))), body_style)
                 )
                 story.append(
                     Paragraph(
-                        f"What to do: {_escape(remedy.task_description)}", body_style
+                        _t("What to do: {description}", description=_escape(_t(remedy.task_description))),
+                        body_style,
                     )
                 )
                 for index, step in enumerate(remedy.how_to, 1):
-                    story.append(Paragraph(f"{index}. {_escape(step)}", body_style))
+                    story.append(Paragraph(f"{index}. {_escape(_t(step))}", body_style))
                 story.append(
                     Paragraph(
-                        f"Evidence to close: {_escape('; '.join(remedy.evidence_to_close))}. "
-                        f"Basis: reviewed result version {gap.result_version} "
-                        f"({_escape(gap.basis.replace('_', ' '))}).",
+                        _t(
+                            "Evidence to close: {evidence}. Basis: reviewed result version {version} ({basis}).",
+                            evidence=_escape("; ".join(_t(item) for item in remedy.evidence_to_close)),
+                            version=gap.result_version,
+                            basis=_escape(_t(gap.basis.replace("_", " "))),
+                        ),
                         body_style,
                     )
                 )
@@ -850,35 +899,41 @@ def _maturity_story(
     grid_table_style,
 ) -> list:
     """ "8. Maturity" (AGRC-193): current and target level per subcategory, labelled as provisional."""
-    heading = Paragraph("8. Maturity (provisional)", section_heading_style)
+    heading = Paragraph(_t("8. Maturity (provisional)"), section_heading_style)
     maturity = view.maturity
     if maturity is None or not maturity.controls:
         return [
             Spacer(1, 10),
             KeepTogether(
-                [heading, Paragraph("No subcategories in scope.", italic_style)]
+                [heading, Paragraph(_t("No subcategories in scope."), italic_style)]
             ),
         ]
 
     def level(value, label):
-        return "—" if value is None else f"{value} {label}"
+        return "—" if value is None else f"{value} {_t(label)}"
 
-    averages = (
-        f"Assessed {maturity.assessed}; not applicable {maturity.not_applicable}; "
-        f"not enough information {maturity.insufficient_information}; pending review {maturity.pending_review}. "
+    averages = _t(
+        "Assessed {assessed}; not applicable {not_applicable}; not enough information {insufficient}; "
+        "pending review {pending}. ",
+        assessed=maturity.assessed,
+        not_applicable=maturity.not_applicable,
+        insufficient=maturity.insufficient_information,
+        pending=maturity.pending_review,
     )
     if maturity.average_current is not None:
-        averages += (
-            f"Average current {maturity.average_current:.2f}, average target {maturity.average_target:.2f}, "
-            f"{maturity.below_target} below target."
+        averages += _t(
+            "Average current {current}, average target {target}, {below} below target.",
+            current=f"{maturity.average_current:.2f}",
+            target=f"{maturity.average_target:.2f}",
+            below=maturity.below_target,
         )
     rows = [
         [
-            Paragraph("Control", table_header_style),
-            Paragraph("Current", table_header_style),
-            Paragraph("Target", table_header_style),
-            Paragraph("Gap", table_header_style),
-            Paragraph("Basis", table_header_style),
+            Paragraph(_t("Control"), table_header_style),
+            Paragraph(_t("Current"), table_header_style),
+            Paragraph(_t("Target"), table_header_style),
+            Paragraph(_t("Gap"), table_header_style),
+            Paragraph(_t("Basis"), table_header_style),
         ]
     ]
     state_labels = {
@@ -888,15 +943,11 @@ def _maturity_story(
     }
     for control in maturity.controls:
         if control.state == "assessed":
-            basis = (
-                "Consultant"
-                if control.current_basis == "consultant"
-                else "Rule (provisional)"
-            )
+            basis = _t("Consultant") if control.current_basis == "consultant" else _t("Rule (provisional)")
             if control.target_basis == "provisional_default":
-                basis += "; default target"
+                basis += _t("; default target")
             if control.requires_review:
-                basis += "; needs review"
+                basis += _t("; needs review")
             cells = [
                 level(control.current, control.current_label),
                 level(control.target, control.target_label),
@@ -904,7 +955,7 @@ def _maturity_story(
                 basis,
             ]
         else:
-            cells = ["—", "—", "—", state_labels[control.state]]
+            cells = ["—", "—", "—", _t(state_labels[control.state])]
         rows.append(
             [Paragraph(_escape(control.code), table_cell_bold)]
             + [Paragraph(_escape(cell), table_cell_style) for cell in cells]
@@ -918,7 +969,7 @@ def _maturity_story(
         KeepTogether(
             [
                 heading,
-                Paragraph(_escape(maturity.disclaimer), italic_style),
+                Paragraph(_escape(_t(maturity.disclaimer)), italic_style),
                 Paragraph(_escape(averages), body_style),
             ]
         ),
@@ -960,7 +1011,7 @@ def _function_chart(by_function) -> Drawing:
         [row.average_current or 0 for row in by_function],
         [row.average_target or 0 for row in by_function],
     ]
-    chart.categoryAxis.categoryNames = [FUNCTION_NAMES.get(row.function, row.function) for row in by_function]
+    chart.categoryAxis.categoryNames = [_t(FUNCTION_NAMES.get(row.function, row.function)) for row in by_function]
     chart.categoryAxis.labels.fontSize = 7
     chart.valueAxis.valueMin, chart.valueAxis.valueMax, chart.valueAxis.valueStep = 0, 5, 1
     chart.valueAxis.labels.fontSize = 7
@@ -974,8 +1025,8 @@ def _function_chart(by_function) -> Drawing:
     legend.fontSize = 7
     legend.alignment = "right"
     legend.colorNamePairs = [
-        (colors.HexColor("#2f6f8f"), "Average current"),
-        (colors.HexColor("#c9d6df"), "Average target"),
+        (colors.HexColor("#2f6f8f"), _t("Average current")),
+        (colors.HexColor("#c9d6df"), _t("Average target")),
     ]
     drawing.add(legend)
     return drawing
@@ -986,17 +1037,17 @@ def _function_posture(
 ) -> list:
     rows = [
         [
-            Paragraph("Function", table_header_style),
-            Paragraph("Assessed", table_header_style),
-            Paragraph("Average current", table_header_style),
-            Paragraph("Average target", table_header_style),
-            Paragraph("Below target", table_header_style),
+            Paragraph(_t("Function"), table_header_style),
+            Paragraph(_t("Assessed"), table_header_style),
+            Paragraph(_t("Average current"), table_header_style),
+            Paragraph(_t("Average target"), table_header_style),
+            Paragraph(_t("Below target"), table_header_style),
         ]
     ]
     for row in by_function:
         rows.append(
             [
-                Paragraph(_escape(FUNCTION_NAMES.get(row.function, row.function)), table_cell_bold),
+                Paragraph(_escape(_t(FUNCTION_NAMES.get(row.function, row.function))), table_cell_bold),
                 Paragraph(str(row.assessed), table_cell_style),
                 Paragraph("—" if row.average_current is None else f"{row.average_current:.2f}", table_cell_style),
                 Paragraph("—" if row.average_target is None else f"{row.average_target:.2f}", table_cell_style),
@@ -1006,7 +1057,7 @@ def _function_posture(
     table = Table(rows, colWidths=[3.4 * cm, 2.4 * cm, 3.6 * cm, 3.6 * cm, 4.0 * cm])
     table.setStyle(grid_table_style)
     return [
-        Paragraph("<b>Posture by CSF function</b> (provisional, not a NIST rating)", body_style),
+        Paragraph(_t("<b>Posture by CSF function</b> (provisional, not a NIST rating)"), body_style),
         _function_chart(by_function),
         table,
         Spacer(1, 6),
@@ -1025,42 +1076,47 @@ def _roadmap_story(
     """AGRC-274: the remediation roadmap, in the same order as the CSV export."""
     rows = [
         [
-            Paragraph("#", table_header_style),
-            Paragraph("Phase", table_header_style),
-            Paragraph("Control", table_header_style),
-            Paragraph("Priority", table_header_style),
-            Paragraph("Effort", table_header_style),
-            Paragraph("Action", table_header_style),
+            Paragraph(_t("#"), table_header_style),
+            Paragraph(_t("Phase"), table_header_style),
+            Paragraph(_t("Control"), table_header_style),
+            Paragraph(_t("Priority"), table_header_style),
+            Paragraph(_t("Effort"), table_header_style),
+            Paragraph(_t("Action"), table_header_style),
         ]
     ]
     for action in roadmap.actions:
         rows.append(
             [
                 Paragraph(str(action.order), table_cell_style),
-                Paragraph(_escape(action.phase_label), table_cell_style),
+                Paragraph(_escape(_t(action.phase_label)), table_cell_style),
                 Paragraph(_escape(action.control_code), table_cell_bold),
-                Paragraph(_escape(action.priority or "Not classified"), table_cell_style),
-                Paragraph(_escape(action.effort or "—"), table_cell_style),
-                Paragraph(_escape(action.action), table_cell_style),
+                Paragraph(_escape(_t(action.priority) if action.priority else _t("Not classified")), table_cell_style),
+                Paragraph(_escape(_t(action.effort) if action.effort else "—"), table_cell_style),
+                Paragraph(_escape(_t(action.action)), table_cell_style),
             ]
         )
     table = Table(
         rows, colWidths=[0.8 * cm, 2.6 * cm, 2.0 * cm, 1.8 * cm, 1.6 * cm, 8.2 * cm], repeatRows=1
     )
     table.setStyle(grid_table_style)
-    summary = (
-        f"{roadmap.quick_wins} quick win(s), {roadmap.strategic} strategic action(s), "
-        f"{roadmap.needs_decision} needing a consultant decision."
+    summary = _t(
+        "{quick} quick win(s), {strategic} strategic action(s), {decision} needing a consultant decision.",
+        quick=roadmap.quick_wins,
+        strategic=roadmap.strategic,
+        decision=roadmap.needs_decision,
     )
     return [
         Spacer(1, 8),
         KeepTogether(
             [
-                Paragraph("<b>Remediation roadmap</b>", body_style),
+                Paragraph(_t("<b>Remediation roadmap</b>"), body_style),
                 Paragraph(
-                    "Quick wins (Critical or High priority, short term) first, then strategic "
-                    "actions. Phases and effort are provisional estimates from the remediation "
-                    f"templates ({_escape(roadmap.rules_id)}); owner and due date are not set yet.",
+                    _t(
+                        "Quick wins (Critical or High priority, short term) first, then strategic "
+                        "actions. Phases and effort are provisional estimates from the remediation "
+                        "templates ({rules}); owner and due date are not set yet.",
+                        rules=_escape(roadmap.rules_id),
+                    ),
                     italic_style,
                 ),
                 Paragraph(_escape(summary), body_style),
@@ -1089,53 +1145,51 @@ def _comparison_story(
     story: list = [
         Spacer(1, 10),
         Paragraph(
-            _escape(f"{section_number}. Comparison with {previous.title}"),
+            _escape(_t("{number}. Comparison with {title}", number=section_number, title=previous.title)),
             section_heading_style,
         ),
     ]
     for warning in comparison.warnings:
-        story.append(Paragraph(_escape(warning.message), notice_style))
+        story.append(Paragraph(_escape(_t(warning.message)), notice_style))
 
     change = comparison.compliance_change_pct
-    change_text = (
-        "Not available" if change is None else f"{change:+.1f} percentage points"
-    )
-    previous_date = (
-        _fmt_date(previous.completed_at) if previous.completed_at else "Not completed"
-    )
-    current_date = (
-        _fmt_date(current.completed_at) if current.completed_at else "Not completed"
-    )
+    change_text = _t("Not available") if change is None else _t("{change} percentage points", change=f"{change:+.1f}")
+    previous_date = _fmt_date(previous.completed_at) if previous.completed_at else _t("Not completed")
+    current_date = _fmt_date(current.completed_at) if current.completed_at else _t("Not completed")
     kv = [
         [
-            Paragraph("Previous assessment", table_cell_bold),
+            Paragraph(_t("Previous assessment"), table_cell_bold),
             Paragraph(
-                _escape(f"{previous.title} (completed {previous_date})"),
+                _escape(_t("{title} (completed {date})", title=previous.title, date=previous_date)),
                 table_cell_style,
             ),
         ],
         [
-            Paragraph("Previous compliance", table_cell_bold),
+            Paragraph(_t("Previous compliance"), table_cell_bold),
             Paragraph(_escape(_compliance_text(previous.compliance)), table_cell_style),
         ],
         [
-            Paragraph("Current compliance", table_cell_bold),
+            Paragraph(_t("Current compliance"), table_cell_bold),
             Paragraph(
                 _escape(
-                    f"{_compliance_text(current.compliance)}; completed {current_date}"
+                    _t("{compliance}; completed {date}", compliance=_compliance_text(current.compliance), date=current_date)
                 ),
                 table_cell_style,
             ),
         ],
         [
-            Paragraph("Change", table_cell_bold),
+            Paragraph(_t("Change"), table_cell_bold),
             Paragraph(_escape(change_text), table_cell_bold),
         ],
         [
-            Paragraph("Controls compared", table_cell_bold),
+            Paragraph(_t("Controls compared"), table_cell_bold),
             Paragraph(
                 _escape(
-                    f"{comparison.scope.common} in both assessments, {comparison.changed_controls} changed status"
+                    _t(
+                        "{common} in both assessments, {changed} changed status",
+                        common=comparison.scope.common,
+                        changed=comparison.changed_controls,
+                    )
                 ),
                 table_cell_style,
             ),
@@ -1148,15 +1202,15 @@ def _comparison_story(
 
     changed = [item for item in comparison.controls if item.change != "unchanged"]
     if not changed:
-        story.append(Paragraph("No compared control changed status.", italic_style))
+        story.append(Paragraph(_t("No compared control changed status."), italic_style))
     else:
         rows = [
             [
-                Paragraph("Control", table_header_style),
-                Paragraph("Name", table_header_style),
-                Paragraph("Previous", table_header_style),
-                Paragraph("Current", table_header_style),
-                Paragraph("Change", table_header_style),
+                Paragraph(_t("Control"), table_header_style),
+                Paragraph(_t("Name"), table_header_style),
+                Paragraph(_t("Previous"), table_header_style),
+                Paragraph(_t("Current"), table_header_style),
+                Paragraph(_t("Change"), table_header_style),
             ]
         ]
         for item in changed:
@@ -1170,7 +1224,7 @@ def _comparison_story(
                     Paragraph(
                         _escape(_status_text(item.current_status)), table_cell_style
                     ),
-                    Paragraph(_escape(CHANGE_LABELS[item.change]), table_cell_style),
+                    Paragraph(_escape(_t(CHANGE_LABELS[item.change])), table_cell_style),
                 ]
             )
         table = Table(
@@ -1187,7 +1241,7 @@ def _comparison_story(
             story.append(
                 Paragraph(
                     _escape(
-                        "Only in the current assessment: "
+                        _t("Only in the current assessment: ")
                         + ", ".join(comparison.scope.added)
                     ),
                     body_style,
@@ -1197,7 +1251,7 @@ def _comparison_story(
             story.append(
                 Paragraph(
                     _escape(
-                        "Only in the previous assessment: "
+                        _t("Only in the previous assessment: ")
                         + ", ".join(comparison.scope.removed)
                     ),
                     body_style,
