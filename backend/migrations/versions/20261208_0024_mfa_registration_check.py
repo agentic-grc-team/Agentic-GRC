@@ -1,7 +1,7 @@
 """Allow the MFA registration check in tenant_check_results (AGRC-162).
 
 Revision ID: 20261208_0024
-Revises: 20261202_0021
+Revises: 20261207_0023
 """
 
 from typing import Sequence, Union
@@ -9,7 +9,7 @@ from typing import Sequence, Union
 from alembic import op
 
 revision: str = "20261208_0024"
-down_revision: Union[str, None] = "20261202_0021"
+down_revision: Union[str, None] = "20261207_0023"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
