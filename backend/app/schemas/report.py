@@ -75,18 +75,21 @@ class EvidenceReference(BaseModel):
         return v
 
 
-LinkedEvidenceVerification = Literal["not_verified"]
+# "verified": a consultant verified the linked file in expert review (AGRC-269). Passages and
+# document answers are never verified this way, so they stay "not_verified".
+LinkedEvidenceVerification = Literal["not_verified", "verified"]
 
 LINKED_EVIDENCE_VERIFICATION_LABELS: dict[str, str] = {
     "not_verified": "Not yet verified by Aligo",
+    "verified": "Verified by Aligo",
 }
 
 
 class LinkedEvidenceFile(BaseModel):
     """A file the organization uploaded and linked to a control (evidence_control_links).
 
-    Only metadata goes to the report: never the extracted text. Linked files are not verified yet,
-    so they support a result without changing its evidence_pending flag.
+    Only metadata goes to the report: never the extracted text. A linked file supports a result
+    without changing its evidence_pending flag, verified or not.
     """
 
     id: UUID  # the evidence file's id: stable even when the same file is uploaded twice
@@ -100,6 +103,7 @@ class LinkedEvidenceFile(BaseModel):
     added_after_review: bool = False
     verification: LinkedEvidenceVerification = "not_verified"
     verification_label: str = LINKED_EVIDENCE_VERIFICATION_LABELS["not_verified"]
+    verified_at: datetime | None = None  # AGRC-269: when a consultant verified it
 
 
 class ResultReview(BaseModel):
@@ -236,6 +240,10 @@ class ReportInput(BaseModel):
     tenant_evidence: TenantEvidence | None = None
     # What the evidence of each subcategory shows, by code (AGRC-192). Empty: maturity uses statuses only.
     maturity_evidence: dict[str, MaturityEvidence] = {}
+    # AGRC-278: for a control whose latest version is an agent result, the status each interview
+    # question closed with, read from that result's own trace (control code -> question code ->
+    # status). Empty for a control whose latest version a consultant wrote.
+    question_statuses: dict[str, dict[str, str]] = {}
 
 
 FinalBasis = Literal["accepted_agent_result", "consultant_version"]
@@ -245,6 +253,15 @@ PendingReason = Literal[
     "modified_awaiting_consultant_version",
     "no_result",
 ]
+
+
+class PartialAssessment(BaseModel):
+    """AGRC-277: the status rests on part of the subcategory (Aligo's Q1 condition)."""
+
+    label: str = "Partially assessed"
+    questions: list[str]
+    covered: str
+    left_out: list[str]
 
 
 class FinalResult(BaseModel):
@@ -264,6 +281,8 @@ class FinalResult(BaseModel):
         None  # from the final version, when a consultant set it
     )
     maturity_target: int | None = None
+    # AGRC-277: set when the knowledge base assesses only part of this subcategory.
+    partial_assessment: PartialAssessment | None = None
 
 
 class PendingItem(BaseModel):
@@ -317,6 +336,7 @@ class ReportSummary(BaseModel):
     finalized: int  # final results + exclusions
     pending: int
     final_with_evidence_pending: int = 0
+    partially_assessed: int = 0  # AGRC-277: final results that rest on part of their subcategory
     coverage_pct: float  # finalized / controls_in_scope * 100, rounded to 1 decimal; 0.0 if no controls
     status_counts: dict[
         str, int
@@ -348,7 +368,8 @@ class ReportView(BaseModel):
 
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
-REPORT_EXPORT_VERSION = "1.5"  # 1.5 adds the reviewed gap, risk and remediation list.
+# 1.5 added the reviewed gap, risk and remediation list; 1.6 adds verified linked files (AGRC-269).
+REPORT_EXPORT_VERSION = "1.7"  # 1.7 adds partially assessed results (AGRC-277)
 
 
 ComparisonChange = Literal["improved", "declined", "unchanged", "not_comparable"]
@@ -418,7 +439,7 @@ class ReportExport(BaseModel):
     """Structured export of a report view (HU-21). Same content as the preview and the PDF."""
 
     export_format: Literal["agentic-grc.assessment-report"] = REPORT_EXPORT_FORMAT
-    export_version: Literal["1.5"] = REPORT_EXPORT_VERSION
+    export_version: Literal["1.7"] = REPORT_EXPORT_VERSION
     report: ReportView
     comparison: AssessmentComparison | None = None  # only when ?compare_with= is given
     # The typed GapList is built from this exact ReportView at the endpoint. Kept at the top level

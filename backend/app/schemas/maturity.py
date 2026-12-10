@@ -40,7 +40,9 @@ class MaturityEvidence(BaseModel):
 
     documented: bool = False  # a confirmed document answer, or a passage from a file attached to it
     document_references: list[str] = Field(default_factory=list)
-    verified_practice: bool = False  # a passing Microsoft 365 check (a linked file is not verification)
+    # A passing Microsoft 365 check, or a linked file a consultant verified (AGRC-269). Linking alone is not.
+    verified_practice: bool = False
+    consultant_verified: bool = False  # the verification includes a file a consultant verified
     verification_references: list[str] = Field(default_factory=list)
     contradiction: bool = False  # HU-14 flags between the sources of the subcategory
     contradiction_ids: list[str] = Field(default_factory=list)

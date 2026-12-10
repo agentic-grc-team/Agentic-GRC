@@ -8,17 +8,26 @@ import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
   downloadReportPdf,
+  downloadRoadmapCsv,
   finalizeReport,
+  getControlTrace,
   getReportPreview,
   getReportSignatureState,
   revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
+import RemediationRoadmap from "./RemediationRoadmap.jsx";
+import GapRunHistory from "./GapRunHistory.jsx";
 import ComplianceSummary from "./ComplianceSummary.jsx";
 import AssessmentComparison from "./AssessmentComparison.jsx";
 import MaturitySection from "./MaturitySection.jsx";
+import PostureDashboard from "./PostureDashboard.jsx";
 import TenantEvidenceSection from "./TenantEvidenceSection.jsx";
+import ReviewTrace from "../expertReviews/ReviewTrace.jsx";
 import "./ReportWorkspace.css";
+
+// The backend decides who may regenerate gaps; the button is only shown to these roles.
+const EXPERT_ROLES = ["administrator", "consultant"];
 
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
@@ -60,6 +69,8 @@ export default function ReportWorkspace({
   const [organizations, setOrganizations] = useState([]);
   const [isLoadingOrgs, setIsLoadingOrgs] = useState(true);
   const [selectedOrgId, setSelectedOrgId] = useState(null);
+  // AGRC-268: the control whose "Why?" view is open, with the assessment it was opened in.
+  const [openTrace, setOpenTrace] = useState(null);
   const [orgsError, setOrgsError] = useState(null);
   const [orgsRetryCounter, setOrgsRetryCounter] = useState(0);
 
@@ -397,7 +408,12 @@ export default function ReportWorkspace({
     const assessmentId = selectedAssessmentId;
     const token = tokenRef.current;
     const downloadId = ++downloadRequestRef.current;
-    const download = format === "json" ? downloadReportJson : downloadReportPdf;
+    const download =
+      format === "json"
+        ? downloadReportJson
+        : format === "csv"
+          ? downloadRoadmapCsv
+          : downloadReportPdf;
 
     setSignatureError("");
     setIsDownloading(true);
@@ -419,7 +435,13 @@ export default function ReportWorkspace({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
 
-      setDownloadStatus(format === "json" ? "JSON export downloaded." : "Report downloaded.");
+      setDownloadStatus(
+        format === "json"
+          ? "JSON export downloaded."
+          : format === "csv"
+            ? "Roadmap CSV downloaded."
+            : "Report downloaded.",
+      );
     } catch (err) {
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
       setDownloadError(describeReportError(err));
@@ -435,6 +457,26 @@ export default function ReportWorkspace({
   function handleRetry() {
     setRetryCounter((c) => c + 1);
   }
+
+  // Reasoning traces are for administrators and consultants only (HU-03); the API enforces it too.
+  const selectedRole = organizations.find((org) => org.id === selectedOrgId)?.role;
+  const canViewTraces =
+    (selectedRole === "administrator" || selectedRole === "consultant") &&
+    selectedAssessmentId !== DEMO_ASSESSMENT_ID;
+  // A trace opened in another organization, assessment or session is never shown here.
+  const traceCode =
+    openTrace?.orgId === selectedOrgId &&
+    openTrace?.assessmentId === selectedAssessmentId &&
+    openTrace?.sessionId === sessionId
+      ? openTrace.code
+      : null;
+  const traceKey = `${sessionId}:${selectedOrgId}:${selectedAssessmentId}:${traceCode}`;
+  const toggleTrace = (code) =>
+    setOpenTrace(
+      traceCode === code
+        ? null
+        : { code, orgId: selectedOrgId, assessmentId: selectedAssessmentId, sessionId },
+    );
 
   const showEmptyState = !isLoadingOrgs && !orgsError && organizations.length === 0;
 
@@ -752,12 +794,36 @@ export default function ReportWorkspace({
 
           <GapList gapList={preview.gap_list} />
 
+          <RemediationRoadmap
+            roadmap={preview.roadmap}
+            onDownloadCsv={() => handleDownload("csv")}
+            isDownloading={isDownloading}
+          />
+          {selectedAssessmentId !== DEMO_ASSESSMENT_ID && (
+            <GapRunHistory
+              key={`gap-runs:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+              organizationId={selectedOrgId}
+              assessmentId={selectedAssessmentId}
+              accessToken={accessToken}
+              canRegenerate={EXPERT_ROLES.includes(
+                organizations.find((organization) => organization.id === selectedOrgId)?.role,
+              )}
+              isCompleted={preview.assessment?.status === "completed"}
+            />
+          )}
+
           <div className="report-section">
             <h3>Reviewed results</h3>
             {preview.summary?.final_with_evidence_pending > 0 && (
               <p className="report-evidence-note">
                 Results marked “Evidence pending” were accepted by an Aligo consultant on the basis
                 of the participant's statement; the supporting evidence has not been validated yet.
+              </p>
+            )}
+            {preview.summary?.partially_assessed > 0 && (
+              <p className="report-evidence-note">
+                Results marked “Partially assessed” rest on a question that covers only part of the
+                subcategory. Open the mark to see what was left out.
               </p>
             )}
             {!preview.results || preview.results.length === 0 ? (
@@ -814,14 +880,56 @@ export default function ReportWorkspace({
                             {result.evidence_pending && (
                               <span className="report-evidence-badge">Evidence pending</span>
                             )}
+                            {result.partial_assessment && (
+                              <details className="report-partial">
+                                <summary className="report-evidence-badge">
+                                  {result.partial_assessment.label}
+                                </summary>
+                                <p>
+                                  {`Based on ${result.partial_assessment.questions.join(", ")}: ${result.partial_assessment.covered}`}
+                                </p>
+                                <p>Left out:</p>
+                                <ul>
+                                  {result.partial_assessment.left_out.map((item) => (
+                                    <li key={item}>{item}</li>
+                                  ))}
+                                </ul>
+                              </details>
+                            )}
                           </td>
-                          <td>{reviewerText}</td>
+                          <td>
+                            <span>{reviewerText}</span>
+                            {canViewTraces && (
+                              <button
+                                type="button"
+                                className="secondary-button report-why-button"
+                                aria-label={`Why ${result.code} has this result`}
+                                aria-pressed={traceCode === result.code}
+                                onClick={() => toggleTrace(result.code)}
+                              >
+                                Why?
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
+            )}
+            {canViewTraces && traceCode && (
+              <ReviewTrace
+                key={traceKey}
+                traceKey={traceKey}
+                loadTrace={(token) =>
+                  getControlTrace(selectedOrgId, selectedAssessmentId, traceCode, token)
+                }
+                accessToken={accessToken}
+                sessionId={sessionId}
+                heading={`Why ${traceCode} has this result`}
+                defaultOpen
+              />
             )}
           </div>
 
@@ -882,6 +990,14 @@ export default function ReportWorkspace({
           </div>
 
           <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
+
+          <PostureDashboard
+            key={`posture:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
+            maturity={preview.maturity}
+            organizationId={selectedOrgId}
+            assessmentId={selectedAssessmentId}
+            accessToken={accessToken}
+          />
 
           <MaturitySection maturity={preview.maturity} />
         </>

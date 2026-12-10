@@ -51,6 +51,9 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   const [notAssessedReason, setNotAssessedReason] = useState("");
   const [maturityCurrent, setMaturityCurrent] = useState("");
   const [maturityTarget, setMaturityTarget] = useState("");
+  // AGRC-270: optional levels the consultant sets while accepting the agent's result.
+  const [acceptCurrent, setAcceptCurrent] = useState("");
+  const [acceptTarget, setAcceptTarget] = useState("");
 
   const sessionRef = useRef(null);
   const accessTokenRef = useRef(accessToken);
@@ -86,6 +89,8 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     setNotAssessedReason("");
     setMaturityCurrent("");
     setMaturityTarget("");
+    setAcceptCurrent("");
+    setAcceptTarget("");
   }
 
   useEffect(() => {
@@ -263,7 +268,26 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     try {
       let response;
 
-      if (outcome === "modified") {
+      const acceptedLevels = {};
+      if (outcome === "accepted" && review.control_status !== "not_applicable") {
+        if (acceptCurrent !== "") {
+          acceptedLevels.maturity_current = Number(acceptCurrent);
+        }
+        if (acceptTarget !== "") {
+          acceptedLevels.maturity_target = Number(acceptTarget);
+        }
+      }
+
+      if (Object.keys(acceptedLevels).length > 0) {
+        response = await submitReviewDecision(
+          resultId,
+          outcome,
+          trimmedComment,
+          accessTokenRef.current,
+          null,
+          acceptedLevels,
+        );
+      } else if (outcome === "modified") {
         response = await submitReviewDecision(
           resultId,
           outcome,
@@ -483,6 +507,21 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         </div>
       )}
 
+      {review.partial_assessment && (
+        <div className="review-section" role="note">
+          <h3>{review.partial_assessment.label}</h3>
+          <p>
+            {`This subcategory rests on ${review.partial_assessment.questions.join(", ")}, which covers: ${review.partial_assessment.covered}`}
+          </p>
+          <p>Left out (the report says so next to the status):</p>
+          <ul>
+            {review.partial_assessment.left_out.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="review-summary">
         <p>
           <strong>Proposed status:</strong> {formatValue(review.control_status)}
@@ -627,6 +666,48 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
             </>
           )}
         </div>
+      )}
+
+      {!isEditing && !review.rejected && review.control_status !== "not_applicable" && (
+        <fieldset className="review-accept-maturity">
+          <legend>Maturity when accepting (optional)</legend>
+          <p className="muted-copy">
+            Set Aligo&apos;s maturity levels if you know them. Leave them on the default to keep the
+            provisional rule.
+          </p>
+
+          <label className="review-comment">
+            Accepted current maturity
+            <select
+              value={acceptCurrent}
+              onChange={(event) => setAcceptCurrent(event.target.value)}
+              disabled={isSubmitting}
+            >
+              <option value="">Derive by rule (provisional)</option>
+              {MATURITY_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {`${value} ${label}`}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="review-comment">
+            Accepted target maturity
+            <select
+              value={acceptTarget}
+              onChange={(event) => setAcceptTarget(event.target.value)}
+              disabled={isSubmitting}
+            >
+              <option value="">Default target (provisional)</option>
+              {MATURITY_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {`${value} ${label}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
       )}
 
       <label className="review-comment">

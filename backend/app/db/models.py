@@ -985,6 +985,18 @@ class ControlResultReview(Base):
             "outcome = 'accepted' OR length(btrim(comment)) > 0",
             name="comment_required",
         ),
+        CheckConstraint(
+            "maturity_current IS NULL OR maturity_current BETWEEN 1 AND 5",
+            name="maturity_current_range",
+        ),
+        CheckConstraint(
+            "maturity_target IS NULL OR maturity_target BETWEEN 1 AND 5",
+            name="maturity_target_range",
+        ),
+        CheckConstraint(
+            "outcome = 'accepted' OR (maturity_current IS NULL AND maturity_target IS NULL)",
+            name="maturity_only_when_accepted",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -1007,6 +1019,9 @@ class ControlResultReview(Base):
     review_trace_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), nullable=True
     )
+    # AGRC-270: levels the consultant set while accepting; a modified result keeps them on its version.
+    maturity_current: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    maturity_target: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
 
 EVIDENCE_MAX_BYTES = 10 * 1024 * 1024
@@ -1079,6 +1094,12 @@ class EvidenceControlLink(Base):
             "assessment_control_id", "evidence_file_id", name="uq_evidence_control_links_control_evidence"
         ),
         Index("ix_evidence_control_links_org_evidence", "organization_id", "evidence_file_id"),
+        # AGRC-269: the verifier and the note only exist on a verified link (migration 0023).
+        CheckConstraint("verified_by_user_id IS NULL OR verified_at IS NOT NULL", name="verifier_when_verified"),
+        CheckConstraint(
+            "verification_note IS NULL OR (verified_at IS NOT NULL AND char_length(verification_note) <= 500)",
+            name="note_when_verified",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -1094,6 +1115,13 @@ class EvidenceControlLink(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # AGRC-269: a consultant or administrator verified the file for this control in expert review.
+    # Linking alone never verifies a file.
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    verification_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 ANSWER_PROPOSAL_STATES = ("proposed", "confirmed", "corrected", "rejected", "superseded")

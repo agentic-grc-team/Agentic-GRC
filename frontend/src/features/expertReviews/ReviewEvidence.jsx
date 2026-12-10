@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { getReviewEvidence } from "./api.js";
+import { getReviewEvidence, verifyLinkedEvidence, withdrawEvidenceVerification } from "./api.js";
 import ProposedPassages from "./ProposedPassages.jsx";
 
 function formatFileSize(bytes) {
@@ -82,6 +82,92 @@ function EvidenceConsistency({ consistency }) {
   );
 }
 
+function formatDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// AGRC-269: a consultant verifies a linked file after reading it. Only a verified file counts as
+// independent verification for maturity level 3; linking alone never does.
+function LinkedDocument({ document, resultId, accessToken, onVerificationChange }) {
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [note, setNote] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+  const verification = document.verification;
+
+  async function save(action) {
+    setIsSaving(true);
+    setError("");
+    try {
+      const response =
+        action === "verify"
+          ? await verifyLinkedEvidence(resultId, document.id, note, accessToken)
+          : await withdrawEvidenceVerification(resultId, document.id, accessToken);
+      onVerificationChange(document.id, response.verification ?? null);
+      setIsVerifying(false);
+      setNote("");
+    } catch (saveError) {
+      setError(saveError?.message || "Unable to save the verification.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <li>
+      <strong>{document.original_filename}</strong>{" "}
+      <span>
+        ({formatFileSize(document.size_bytes)}
+        {document.content_type && `, ${document.content_type}`})
+      </span>
+      {verification ? (
+        <p className="review-verification is-verified">
+          {verification.verified_by_you ? "Verified by you" : "Verified by an Aligo consultant"} on{" "}
+          {formatDate(verification.verified_at)}.{verification.note && ` ${verification.note}`}{" "}
+          <button type="button" disabled={isSaving} onClick={() => save("withdraw")}>
+            Withdraw verification
+          </button>
+        </p>
+      ) : isVerifying ? (
+        <div className="review-verification">
+          <label className="review-comment">
+            {`Verification note for ${document.original_filename} (optional)`}
+            <textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={500}
+              rows="2"
+              disabled={isSaving}
+              placeholder="What you checked, e.g. signed and current version."
+            />
+          </label>
+          <button type="button" disabled={isSaving} onClick={() => save("verify")}>
+            Confirm verification
+          </button>{" "}
+          <button type="button" disabled={isSaving} onClick={() => setIsVerifying(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <p className="review-verification">
+          Not yet verified.{" "}
+          <button
+            type="button"
+            aria-label={`Verify ${document.original_filename}`}
+            onClick={() => setIsVerifying(true)}
+          >
+            Verify
+          </button>
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </li>
+  );
+}
+
 export default function ReviewEvidence({
   resultId,
   organizationId,
@@ -158,6 +244,22 @@ export default function ReviewEvidence({
 
   const evidence = current.evidence;
 
+  function updateVerification(documentId, verification) {
+    setResponse((previous) =>
+      previous?.evidence
+        ? {
+            ...previous,
+            evidence: {
+              ...previous.evidence,
+              linked_documents: previous.evidence.linked_documents.map((item) =>
+                item.id === documentId ? { ...item, verification } : item,
+              ),
+            },
+          }
+        : previous,
+    );
+  }
+
   const documentSources = evidence.sources.filter((item) => item.source_type === "document_span");
 
   const interviews = evidence.sources.filter((item) => item.source_type === "interview_turn");
@@ -179,8 +281,9 @@ export default function ReviewEvidence({
       <h4>Documents linked to this control</h4>
 
       <p>
-        Attached documents still need consultant verification. Current attachments can differ from
-        the sources cited when the AI result was saved.
+        Attaching a document does not verify it. Open the file and verify it when it supports the
+        practice: a verified file can raise the maturity to 3 Managed. Current attachments can
+        differ from the sources cited when the AI result was saved.
       </p>
 
       {evidence.linked_documents.length === 0 ? (
@@ -188,13 +291,13 @@ export default function ReviewEvidence({
       ) : (
         <ul>
           {evidence.linked_documents.map((document) => (
-            <li key={document.id}>
-              <strong>{document.original_filename}</strong>{" "}
-              <span>
-                ({formatFileSize(document.size_bytes)}
-                {document.content_type && `, ${document.content_type}`})
-              </span>
-            </li>
+            <LinkedDocument
+              key={document.id}
+              document={document}
+              resultId={resultId}
+              accessToken={accessToken}
+              onVerificationChange={updateVerification}
+            />
           ))}
         </ul>
       )}

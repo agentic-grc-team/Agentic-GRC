@@ -20,12 +20,14 @@ from app.schemas.report import (
     Exclusion,
     FinalResult,
     LinkedEvidenceFile,
+    PartialAssessment,
     PendingItem,
     ReportInput,
     ReportSummary,
     ReportView,
     ScopeItem,
 )
+from app.services.partial_coverage import PARTIALLY_ASSESSED_LABEL, partial_coverage
 from app.services.maturity import assess_maturity
 
 
@@ -40,6 +42,17 @@ def _linked_for_review(files: list[LinkedEvidenceFile], reviewed_at: datetime) -
         file.model_copy(update={"added_after_review": _utc(file.linked_at) > _utc(reviewed_at)})
         for file in files
     ]
+
+
+def _evidence_still_pending(evidence_pending: bool, linked: list[LinkedEvidenceFile]) -> bool:
+    """Whether the evidence requested for a result is still pending (AGRC-269 follow-up).
+
+    The agent sets evidence_pending when the participant says evidence exists and it is requested.
+    Accepting the result keeps that version, so the flag would stay forever. A file linked to the
+    control and verified by a consultant in expert review is that evidence received: the request is
+    closed. A linked file nobody verified does not close it.
+    """
+    return evidence_pending and not any(file.verification == "verified" for file in linked)
 
 
 def compute_compliance(
@@ -121,7 +134,7 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                         not_assessed_reason=highest.not_assessed_reason,
                         evidence=highest.evidence,
                         linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
-                        evidence_pending=highest.evidence_pending,
+                        evidence_pending=_evidence_still_pending(highest.evidence_pending, ctrl.linked_evidence),
                         maturity_current=highest.maturity_current,
                         maturity_target=highest.maturity_target,
                     )
@@ -164,7 +177,9 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                             not_assessed_reason=highest.not_assessed_reason,
                             evidence=highest.evidence,
                             linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
-                            evidence_pending=highest.evidence_pending,
+                            evidence_pending=_evidence_still_pending(
+                                highest.evidence_pending, ctrl.linked_evidence
+                            ),
                             maturity_current=highest.maturity_current,
                             maturity_target=highest.maturity_target,
                         )
@@ -194,6 +209,17 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
     pending.sort(key=lambda p: p.code)
     exclusions.sort(key=lambda e: e.code)
 
+    # AGRC-277: mark the results whose question covers only part of the subcategory.
+    for res in results:
+        partial = partial_coverage(data.assessment.kb_version, res.code, res.control_status)
+        if partial is not None:
+            res.partial_assessment = PartialAssessment(
+                label=PARTIALLY_ASSESSED_LABEL,
+                questions=list(partial.questions),
+                covered=partial.covered,
+                left_out=list(partial.left_out),
+            )
+
     controls_in_scope = len(data.controls)
     finalized = len(results) + len(exclusions)
     pending_count = len(pending)
@@ -215,6 +241,7 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
         finalized=finalized,
         pending=pending_count,
         final_with_evidence_pending=final_with_evidence_pending,
+        partially_assessed=sum(1 for res in results if res.partial_assessment is not None),
         coverage_pct=coverage_pct,
         status_counts=status_counts,
         compliance=compute_compliance(status_counts, len(exclusions), pending_count),

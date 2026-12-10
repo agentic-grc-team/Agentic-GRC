@@ -200,3 +200,98 @@ def test_endpoint_requires_login(db, monkeypatch):
     response = TestClient(app).get(f"/api/v1/expert-reviews/{result.id}/trace")
 
     assert response.status_code == 401
+
+
+# --- The report's "Why?" view finds the result by control code (AGRC-268) -------------------
+
+
+def call_control_endpoint(db, monkeypatch, user, organization_id, assessment_id, code="PR.AA-03"):
+    monkeypatch.setitem(app.dependency_overrides, get_db_session, lambda: db)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    return TestClient(app).get(
+        f"/api/v1/organizations/{organization_id}/assessments/{assessment_id}/controls/{code}/trace"
+    )
+
+
+def test_control_trace_is_the_trace_of_the_controls_result(db, monkeypatch):
+    organization, user, assessment, _, result, trace = make_review_context(db)
+
+    response = call_control_endpoint(db, monkeypatch, user, organization.id, assessment.id)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["result_id"] == str(result.id)
+    assert body["control_code"] == "PR.AA-03"
+    assert body["result_trace_id"] == str(trace.id)
+
+
+def test_control_trace_follows_the_consultant_version(db, monkeypatch):
+    organization, user, assessment, _, result, _ = make_review_context(db)
+    review = save_review_decision(
+        db,
+        result.id,
+        ReviewDecision(
+            outcome="modified",
+            comment="Only admins have MFA.",
+            modified_result={"control_status": "partially_implemented", "explanation": "MFA covers admins only."},
+        ),
+        user,
+    )
+    db.commit()
+
+    response = call_control_endpoint(db, monkeypatch, user, organization.id, assessment.id)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["result_id"] == str(review.resulting_result_id)
+    assert body["result_version"] == 2
+    assert body["result_author"] == "aligo_consultant"
+    assert [step["decision_type"] for step in body["steps"]][-1] == "human_review"
+
+
+def test_control_trace_of_a_control_without_result_is_not_found(db, monkeypatch):
+    organization, user, assessment, _ = make_assessment_context(db)
+
+    response = call_control_endpoint(db, monkeypatch, user, organization.id, assessment.id)
+
+    assert response.status_code == 404
+    assert "steps" not in response.json()
+
+
+def test_control_trace_of_an_unknown_code_is_not_found(db, monkeypatch):
+    organization, user, assessment, _, _, _ = make_review_context(db)
+
+    response = call_control_endpoint(db, monkeypatch, user, organization.id, assessment.id, code="ID.AM-99")
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("role", ["representative", "foreign_consultant"])
+def test_control_trace_denies_other_roles_and_tenants(db, monkeypatch, role):
+    organization, _, assessment, _, _, _ = make_review_context(db)
+    if role == "representative":
+        user = make_user(db)
+        db.add(
+            OrganizationMembership(
+                organization_id=organization.id, user_id=user.id, role="representative", status="active"
+            )
+        )
+        db.commit()
+        expected = 403
+    else:
+        _, user, _, _, _, _ = make_review_context(db)
+        expected = 404
+
+    response = call_control_endpoint(db, monkeypatch, user, organization.id, assessment.id)
+
+    assert response.status_code == expected
+    assert "steps" not in response.json()
+
+
+def test_control_trace_never_crosses_assessments(db, monkeypatch):
+    organization, user, _, _, _, _ = make_review_context(db)
+    other_assessment = make_assessment(db, organization)
+
+    response = call_control_endpoint(db, monkeypatch, user, organization.id, other_assessment.id)
+
+    assert response.status_code == 404

@@ -11,9 +11,11 @@ from app.api.v1.dependencies import get_db_session
 from app.api.v1.endpoints.organizations import _active_membership
 from app.db.models import User
 from app.schemas.decision_trace import DecisionTraceExport, DecisionTraceRead
+from app.schemas.review_trace import ResultTraceRead
 from app.security.auth import get_current_user
 from app.services.assessments import get_assessment
 from app.services.decision_traces import list_traces
+from app.services.review_trace import get_control_trace
 
 
 router = APIRouter(prefix="/organizations", tags=["decision traces"])
@@ -76,3 +78,18 @@ def export_traces(
         content=export.model_dump(mode="json"),
         headers={"Content-Disposition": f'attachment; filename="traces-{assessment_id}.json"'},
     )
+
+
+@router.get(
+    "/{organization_id}/assessments/{assessment_id}/controls/{control_code}/trace",
+    response_model=ResultTraceRead,
+)
+def get_control_result_trace(
+    organization_id: UUID,
+    assessment_id: UUID,
+    control_code: str,
+    db: Session = Depends(get_db_session),
+    user: User = Depends(get_current_user),
+) -> ResultTraceRead:
+    """The decisions behind the latest result of one control: the report's "Why?" view (AGRC-268)."""
+    return get_control_trace(db, organization_id, assessment_id, control_code, user)

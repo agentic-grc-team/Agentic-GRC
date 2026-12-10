@@ -38,6 +38,7 @@ from app.schemas.decision_trace import DecisionTrace, TraceSource
 from app.schemas.report import STATUS_LABELS
 from app.services.risk_classification import (
     GAP_STATUS_ORDER,
+    NON_PRIVILEGED_MFA,
     GapClassification,
     order_gaps,
 )
@@ -46,7 +47,8 @@ from app.services.risk_classification import RULE_VERSION as CLASSIFICATION_RULE
 
 RULE_ID = "rule:remediation"
 # 0.2 (AGRC-202): templates for the 19 subcategories csf-0.3 adds.
-RULE_VERSION = "0.2"
+# 0.3 (AGRC-278): the PR.AA-03 template for an MFA gap that only non-privileged users have.
+RULE_VERSION = "0.3"
 RULES_PROVISIONAL = True
 
 # Aligo's value sets.
@@ -988,6 +990,66 @@ REMEDIATION_TEMPLATES = {
 }
 
 
+# AGRC-278: when only non-privileged users have the PR.AA-03 MFA gap (risk_classification,
+# NON_PRIVILEGED_MFA), administrators already use MFA, so the recommendation answers the staff
+# question (RAC-01) instead of the administrators' one.
+CONDITION_TEMPLATES = {
+    ("PR.AA-03", NON_PRIVILEGED_MFA): RemediationTemplate(
+        question_code="RAC-01",
+        statement="Multi-factor authentication for all staff",
+        issue=(
+            "Staff accounts that sign in to email, cloud services or the internal network from "
+            "outside the office with a password alone can be taken over with a single phished or "
+            "reused password, which gives an attacker the mail and data that account can reach."
+        ),
+        requirement=(
+            "Every staff account must use a second authentication factor for remote and cloud "
+            "access, and this is enforced by policy, not left to each user."
+        ),
+        task="Enforce multi-factor authentication for all staff on remote and cloud access",
+        task_description=(
+            "Extend the second factor administrators already use to every staff account, through "
+            "a central policy such as a conditional access policy for all users that covers email, "
+            "cloud applications, VPN and remote desktop, with a short, documented list of "
+            "exceptions."
+        ),
+        how_to=(
+            "List the services staff reach from outside the office (email, cloud applications, "
+            "VPN, remote desktop) and the accounts that use them.",
+            "Choose the second factor for staff (authenticator app, or a hardware key where a "
+            "phone cannot be used) and register it for each user.",
+            "Enforce it centrally, for example with a conditional access policy that requires MFA "
+            "for all users, and require MFA at the VPN or remote desktop gateway.",
+            "Keep exceptions to a documented minimum, such as service accounts that cannot use "
+            "MFA, and restrict where those accounts can sign in from.",
+            "Check the MFA registration report and confirm that every staff account is registered "
+            "and covered by the policy.",
+        ),
+        partial_how_to=(
+            "Compare the staff accounts and the services they reach from outside the office with "
+            "what the MFA policy covers today.",
+            "Register a second factor for the staff who do not have one.",
+            "Extend the enforcing policy to every user and to the remaining services, so MFA does "
+            "not depend on each user's own setting.",
+            "Document the remaining exceptions and check coverage again in the MFA registration "
+            "report.",
+        ),
+        dependency="Technology",
+        time_horizon="Short term",
+        basis=(
+            "Administrators already use a second factor, so the same policy can be extended to "
+            "all staff, and a second factor blocks most takeovers of accounts through a phished "
+            "or reused password."
+        ),
+        evidence_to_close=(
+            "Conditional access policy requiring MFA for all users",
+            "VPN or remote desktop gateway configuration showing MFA",
+            "MFA registration report for all users",
+        ),
+    ),
+}
+
+
 @dataclass(frozen=True)
 class RemediationRecommendation:
     # Fields with the same name as a RemediationTemplate field are copied from the template;
@@ -1017,7 +1079,9 @@ def recommend_remediation(gap: GapClassification) -> RemediationRecommendation:
     """
     if gap.control_status not in GAP_STATUS_ORDER:
         raise ValueError(f"Control status {gap.control_status} is not a gap.")
-    template = REMEDIATION_TEMPLATES.get(gap.control_code)
+    template = CONDITION_TEMPLATES.get((gap.control_code, gap.condition)) or REMEDIATION_TEMPLATES.get(
+        gap.control_code
+    )
     if template is None:
         raise ValueError(f"No remediation template for control {gap.control_code}.")
 

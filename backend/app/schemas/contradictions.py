@@ -15,7 +15,10 @@ Stance = Literal["in_place", "not_in_place"]
 #   answer_vs_document       the organization said "no", but its document requires the control
 #   answer_vs_configuration  the answer and the Microsoft 365 configuration disagree
 #   document_vs_configuration the document requires it, but the configuration does not enforce it
-ContradictionKind = Literal["answer_vs_document", "answer_vs_configuration", "document_vs_configuration"]
+#   answer_vs_answer         two answers of the same interview cannot both be true (HU-07)
+ContradictionKind = Literal[
+    "answer_vs_document", "answer_vs_configuration", "document_vs_configuration", "answer_vs_answer"
+]
 
 #   contradiction           at least two sources disagree
 #   consistent              at least two kinds of source say something about the control and agree
