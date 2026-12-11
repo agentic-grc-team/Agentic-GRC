@@ -248,12 +248,24 @@ def test_fallback_excerpts_end_at_word_boundaries_and_mark_omissions():
     result = heuristic_interpret(answer)
     assert len(result.summary) <= 200
     assert result.summary.endswith("…")
-    assert result.key_quote.endswith("…")
+    assert len(result.key_quote) <= 80
+    assert result.key_quote == "No, security controls are reviewed regularly."
     assert result.summary.endswith(".…")
     assert answer.startswith(result.summary[:-1])
-    assert answer.startswith(result.key_quote[:-1])
+    assert result.key_quote in answer
     assert not result.summary[-2].isspace()
     assert heuristic_interpret("No, never").summary == "No, never"
+
+
+def test_fallback_long_sentence_keeps_literal_quote_and_readable_summary():
+    answer = "  Yes, we review  every administrator account across cloud services and remote access every month before reporting findings to management and scheduling follow-up actions for each system and each privileged role across the organization  "
+    result = heuristic_interpret(answer)
+    assert result.key_quote in answer
+    assert not result.key_quote.endswith("…")
+    assert result.key_quote.endswith("cloud services and remote")
+    assert result.summary.endswith("…")
+    assert "  " not in result.summary
+    assert len(result.summary) <= 200
 
 
 # --- HU-13 D2: answers accepted from documents ---------------------------------------------

@@ -35,6 +35,21 @@ def _readable_excerpt(message: str, limit: int) -> str:
     return prefix.rstrip(" ,;:") + "…"
 
 
+def _literal_quote(message: str, limit: int) -> str:
+    """Take a complete-word fragment directly from the participant's message."""
+    source = message.strip()
+    if len(source) <= limit:
+        return source
+    prefix = source[:limit]
+    sentence_ends = [match.end() for match in re.finditer(r"[.!?](?=\s|$)", prefix)]
+    if sentence_ends and sentence_ends[-1] >= limit // 2:
+        return prefix[: sentence_ends[-1]]
+    last_boundary = list(re.finditer(r"\s+", prefix))
+    if last_boundary:
+        prefix = prefix[: last_boundary[-1].start()]
+    return prefix.rstrip(" ,;:")
+
+
 def heuristic_interpret(last_message: str) -> AnswerInterpretation:
     text = last_message.lower()
     if text.strip().endswith("?") or re.search(r"\bwhat does .* mean\b|\bi don'?t understand\b|\bwhat do you mean\b", text):
@@ -47,7 +62,7 @@ def heuristic_interpret(last_message: str) -> AnswerInterpretation:
         category=category,
         specificity=Specificity.vague,  # the heuristic never claims detail
         summary=_readable_excerpt(last_message, 200),
-        key_quote=_readable_excerpt(last_message, 80),
+        key_quote=_literal_quote(last_message, 80),
         rationale="Keyword interpretation: the language model was unavailable.",
         confidence=0.3,
     )
