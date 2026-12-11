@@ -173,6 +173,8 @@ def test_the_export_matches_aligo_schema_and_has_one_finding_per_final_result(ap
     assert validate_payload(export) == []
     assert own_rule_problems(export) == []
     assert export["schema_version"] == "0.1.0"
+    assert "x_agentic_grc" not in export
+    assert "x_agentic_grc" in export["extensions"]
     assert export["assessment"]["scope_subcategories"] == ["PR.AA-01", "PR.AA-03", "PR.AA-05"]
     findings = {finding["framework_mapping"][0]["subcategory"]: finding for finding in export["findings"]}
     assert sorted(findings) == ["PR.AA-01", "PR.AA-03", "PR.AA-05"]
@@ -181,8 +183,8 @@ def test_the_export_matches_aligo_schema_and_has_one_finding_per_final_result(ap
         "PR.AA-03": "Fulfilled",
         "PR.AA-05": "Not started",
     }
-    assert export["x_agentic_grc"]["not_exported"] == []
-    assert export["x_agentic_grc"]["pending"] == []
+    assert export["extensions"]["x_agentic_grc"]["not_exported"] == []
+    assert export["extensions"]["x_agentic_grc"]["pending"] == []
 
 
 def test_a_finding_carries_the_template_rule_and_kb_mapping_of_its_control(api, demo):
@@ -216,7 +218,7 @@ def test_a_finding_carries_the_template_rule_and_kb_mapping_of_its_control(api, 
     # Nothing without a source is invented.
     assert "estimated_effort_hours" not in mfa["remediation"]
     assert "improvement_score_pct" not in mfa
-    assert "findings[].improvement_score_pct" in export["x_agentic_grc"]["omitted_fields"]
+    assert "findings[].improvement_score_pct" in export["extensions"]["x_agentic_grc"]["omitted_fields"]
 
 
 def test_a_partial_gap_starts_from_what_exists_and_nothing_is_said_about_unrequested_evidence(api, demo):
@@ -242,7 +244,7 @@ def test_sources_cite_interview_answers_by_reference_and_files_linked_before_the
     assert {"type": "document_span", "ref": document_reference(demo.policy.id)} in mfa["sources"]
     # The file is never given a verdict: no evidence[] state, and it is listed as unverified.
     assert mfa["evidence"] == []
-    (unverified,) = export["x_agentic_grc"]["unverified_evidence"]
+    (unverified,) = export["extensions"]["x_agentic_grc"]["unverified_evidence"]
     assert (unverified["control_code"], unverified["file_id"], unverified["verification"]) == (
         "PR.AA-03",
         str(demo.policy.id),
@@ -274,13 +276,13 @@ def test_a_file_a_consultant_verified_is_sufficient_evidence_and_withdrawing_und
     assert evidence["validated_by"] == "aligo_consultant"
     assert evidence["artifact_ref"] == document_reference(demo.policy.id)
     assert evidence["validation_note"].startswith("mfa-policy.txt was verified by an Aligo consultant")
-    assert export["x_agentic_grc"]["unverified_evidence"] == []
+    assert export["extensions"]["x_agentic_grc"]["unverified_evidence"] == []
 
     withdraw_evidence_verification(db, result.id, demo.policy.id, demo.consultant)
     export = api.get(url(demo.organization.id, demo.assessment.id)).json()
     mfa = next(f for f in export["findings"] if f["id"].endswith("/PR.AA-03"))
     assert mfa["evidence"] == []
-    assert [item["file_id"] for item in export["x_agentic_grc"]["unverified_evidence"]] == [str(demo.policy.id)]
+    assert [item["file_id"] for item in export["extensions"]["x_agentic_grc"]["unverified_evidence"]] == [str(demo.policy.id)]
 
 
 def test_a_verified_file_of_a_not_implemented_control_is_not_called_sufficient(db, api):  # noqa: F811
@@ -302,7 +304,7 @@ def test_a_verified_file_of_a_not_implemented_control_is_not_called_sufficient(d
     assert validate_payload(export) == []
     (finding,) = export["findings"]
     assert all(item["state"] != "provided_sufficient" for item in finding["evidence"])
-    (listed,) = export["x_agentic_grc"]["unverified_evidence"]
+    (listed,) = export["extensions"]["x_agentic_grc"]["unverified_evidence"]
     assert (listed["file_id"], listed["verification"]) == (str(document.id), "verified")
 
 def test_a_consultant_version_is_modified_with_confidence_one_and_a_stated_absence(api, demo):
@@ -329,7 +331,7 @@ def test_the_original_control_status_of_every_finding_is_kept(api, demo):
     export = api.get(url(demo.organization.id, demo.assessment.id)).json()
 
     # Partially and not implemented are both "Not started" in Cynomi; the extension tells them apart.
-    assert export["x_agentic_grc"]["control_status_by_finding"] == {
+    assert export["extensions"]["x_agentic_grc"]["control_status_by_finding"] == {
         f"{demo.assessment.id}/PR.AA-01": "not_implemented",
         f"{demo.assessment.id}/PR.AA-03": "implemented",
         f"{demo.assessment.id}/PR.AA-05": "partially_implemented",
@@ -406,13 +408,13 @@ def test_a_reviewed_not_applicable_result_is_a_finding_with_its_linked_files(db,
     assert own_rule_problems(export) == []
     (finding,) = export["findings"]
     assert finding["status"] == "Not applicable"
-    assert export["x_agentic_grc"]["control_status_by_finding"] == {finding["id"]: "not_applicable"}
+    assert export["extensions"]["x_agentic_grc"]["control_status_by_finding"] == {finding["id"]: "not_applicable"}
     assert finding["review"]["outcome"] == "accepted"
     # The file linked before the review is a source; both are listed as unverified, marked by time.
     assert {"type": "document_span", "ref": document_reference(note.id)} in finding["sources"]
     assert {"type": "document_span", "ref": document_reference(later.id)} not in finding["sources"]
     assert {
-        (item["file_id"], item["added_after_review"]) for item in export["x_agentic_grc"]["unverified_evidence"]
+        (item["file_id"], item["added_after_review"]) for item in export["extensions"]["x_agentic_grc"]["unverified_evidence"]
     } == {(str(note.id), False), (str(later.id), True)}
 
 
@@ -437,7 +439,7 @@ def test_every_csf_0_3_subcategory_gives_a_schema_valid_finding(db, api, code, s
 
     assert validate_payload(export) == []
     assert own_rule_problems(export) == []
-    assert export["x_agentic_grc"]["not_exported"] == []
+    assert export["extensions"]["x_agentic_grc"]["not_exported"] == []
     (finding,) = export["findings"]
     template = remediation.REMEDIATION_TEMPLATES[code]
     question = next(q for q in load_knowledge_base("csf-0.3").questions if q.code == template.question_code)
@@ -498,7 +500,7 @@ def test_an_mfa_gap_only_regular_users_have_is_medium_with_the_staff_recommendat
     assert finding["remediation"]["how_to"] == list(staff.partial_how_to)
     # The risks and their severities do not change.
     assert [risk["name"] for risk in finding["risks"]] == list(CONTROL_RULES["PR.AA-03"].risks)
-    (condition,) = export["x_agentic_grc"]["aligo_conditions"]
+    (condition,) = export["extensions"]["x_agentic_grc"]["aligo_conditions"]
     assert condition["control_code"] == "PR.AA-03"
     assert condition["condition"] == "non_privileged_mfa"
     assert condition["priority"] == "Medium"
@@ -518,7 +520,7 @@ def test_otherwise_the_mfa_finding_keeps_the_rule(db, api, admin_mfa, staff_mfa,
 
     assert finding["priority"] == CONTROL_RULES["PR.AA-03"].priority == "High"
     assert finding["statement"] == remediation.REMEDIATION_TEMPLATES["PR.AA-03"].statement
-    assert export["x_agentic_grc"]["aligo_conditions"] == []
+    assert export["extensions"]["x_agentic_grc"]["aligo_conditions"] == []
 
 def test_unreviewed_and_not_assessed_controls_are_not_findings_but_are_listed(db, api):  # noqa: F811
     organization = make_organization(db)
@@ -537,7 +539,7 @@ def test_unreviewed_and_not_assessed_controls_are_not_findings_but_are_listed(db
 
     assert validate_payload(export) == []
     assert export["findings"] == []
-    extension = export["x_agentic_grc"]
+    extension = export["extensions"]["x_agentic_grc"]
     assert [item["control_code"] for item in extension["pending"]] == ["PR.AA-01", "PR.AA-03"]
     assert [item["control_code"] for item in extension["not_assessed"]] == ["PR.AA-05"]
 
@@ -549,7 +551,7 @@ def test_a_control_that_cannot_become_a_finding_is_listed_with_the_reason(api, d
 
     assert validate_payload(export) == []
     assert not any(f["id"].endswith("/PR.AA-05") for f in export["findings"])
-    assert export["x_agentic_grc"]["not_exported"] == [
+    assert export["extensions"]["x_agentic_grc"]["not_exported"] == [
         {"control_code": "PR.AA-05", "reason": "The control has no remediation template."}
     ]
 
@@ -615,7 +617,7 @@ def test_a_partially_assessed_subcategory_is_listed_with_what_was_left_out(db, a
 
     assert validate_payload(export) == []
     (finding,) = export["findings"]
-    (partial,) = export["x_agentic_grc"]["partially_assessed"]
+    (partial,) = export["extensions"]["x_agentic_grc"]["partially_assessed"]
     assert partial["control_code"] == "RS.MA-03"
     assert partial["finding_id"] == finding["id"]
     assert partial["questions"] == ["INC-02"]

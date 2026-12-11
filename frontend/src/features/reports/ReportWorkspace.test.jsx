@@ -6,6 +6,7 @@ import { listOrganizations } from "../organizations/api.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
   getAssessmentComparison,
@@ -30,6 +31,7 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  downloadCynomiJson: vi.fn(),
   getPostureTrend: vi.fn(),
   downloadRoadmapCsv: vi.fn(),
   getGapAnalysisRuns: vi.fn(),
@@ -283,6 +285,7 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    downloadCynomiJson.mockReset();
     getPostureTrend.mockReset();
     getPostureTrend.mockResolvedValue({ points: [] });
     downloadRoadmapCsv.mockReset();
@@ -1959,6 +1962,29 @@ describe("ReportWorkspace", () => {
     expect(pdfBtn).not.toBeDisabled();
     expect(jsonBtn).toHaveTextContent("Download JSON");
     expect(pdfBtn).toHaveTextContent("Download PDF");
+  });
+
+  it("downloads the separate Cynomi export for consultants", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    listAssessments.mockResolvedValueOnce([{ ...mockAssessments[0], status: "completed" }]);
+    getReportPreview.mockResolvedValueOnce({
+      ...mockReportView,
+      assessment: { ...mockReportView.assessment, status: "completed" },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:cynomi");
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    downloadCynomiJson.mockResolvedValueOnce({
+      blob: new Blob(["{}"], { type: "application/json" }),
+      filename: "agentic-grc-cynomi-assess-1.json",
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    fireEvent.click(screen.getByRole("button", { name: "Download Cynomi JSON" }));
+    expect(downloadCynomiJson).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
+    await screen.findByText("Cynomi JSON export downloaded.");
+    expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
   it("marks a partially assessed result and lists what was left out", async () => {

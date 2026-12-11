@@ -61,21 +61,20 @@ Where each field comes from:
 | `contradictions` | The HU-14 contradictions of the control, with both references. |
 | `remediation.estimated_effort_hours`, `solutions`, `improvement_score_pct` | Left out. No values exist, and none are invented. |
 
-`x_agentic_grc` is an extension block at the root: the export version, the rule versions and
+`extensions.x_agentic_grc` is an extension block: the export version, the rule versions and
 whether they are provisional, the status mapping, the original control status of every finding
 (`control_status_by_finding`, so partially and not implemented stay apart), the Aligo conditions
 that changed a finding's priority, with the reason (`aligo_conditions`), the findings whose subcategory is only partially assessed, with what was left out (`partially_assessed`, AGRC-277), the controls that are pending, not assessed or
 could not be exported (with the reason), the unverified files, and the schema fields that are left
-out. The schema allows extra fields, but whether Aligo's importer accepts them is part of decision
-Q5 in the review package.
+out. Aligo approved additional fields under `extensions` for the Sprint 7 acceptance contract.
 
 The schema accepts an export with no findings, so a valid file is not necessarily complete. The
 tests also check the export's own rules: every final result is a finding or is listed with a
 reason, every finding has at least one source, and no interview answer is quoted.
 
-Still open with Aligo (Q5): whether this schema is the acceptance contract, whether extensions are
-allowed, the meaning of the status values, and how maturity should be represented (the schema has
-no field for current and target maturity).
+Aligo confirmed this schema as the Sprint 7 acceptance contract and allowed additional data under
+`extensions`. The schema has no field for current and target maturity; import into Cynomi itself is
+outside the agreed acceptance scope.
 
 ## Validation scope
 
