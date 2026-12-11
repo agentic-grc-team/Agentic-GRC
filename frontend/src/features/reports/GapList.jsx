@@ -162,7 +162,11 @@ export default function GapList({ gapList, heading = "Gaps by criticality", chil
                       <ul className="gap-risks">
                         {gap.risks.map((risk) => (
                           <li key={risk.name}>
-                            {`${risk.name} (${risk.severity ?? "severity pending Aligo"})`}
+                            <span
+                              className={`gap-risk gap-risk--${["Extreme", "High", "Medium", "Low"].includes(risk.severity) ? risk.severity.toLowerCase() : "pending"}`}
+                            >
+                              {`${risk.name} (${risk.severity ?? "severity pending Aligo"})`}
+                            </span>
                           </li>
                         ))}
                       </ul>

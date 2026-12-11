@@ -103,6 +103,9 @@ describe("GapList", () => {
     expect(within(rows[0]).getByText("PR.AA-03")).toBeInTheDocument();
     expect(within(rows[0]).getByText("High")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Unauthorized access (Extreme)")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Unauthorized access (Extreme)")).toHaveClass(
+      "gap-risk--extreme",
+    );
     expect(within(rows[0]).getByText("System compromise (Extreme)")).toBeInTheDocument();
     expect(
       within(rows[0]).getByText(
@@ -133,6 +136,9 @@ describe("GapList", () => {
     expect(
       within(pendingRow).getByText("Lack of individual accountability (severity pending Aligo)"),
     ).toBeInTheDocument();
+    expect(
+      within(pendingRow).getByText("Lack of individual accountability (severity pending Aligo)"),
+    ).toHaveClass("gap-risk--pending");
     expect(within(pendingRow).queryByText(/null/)).not.toBeInTheDocument();
     expect(within(noRiskRow).getByText("No risk from Aligo's list fits yet")).toBeInTheDocument();
   });

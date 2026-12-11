@@ -67,6 +67,31 @@
   overflow-wrap: anywhere;
 }
 
+.gap-risk {
+  border-left: 3px solid currentColor;
+  padding-left: 7px;
+}
+
+.gap-risk--extreme {
+  color: var(--coral);
+}
+
+.gap-risk--high {
+  color: #f0a46b;
+}
+
+.gap-risk--medium {
+  color: #dfbd77;
+}
+
+.gap-risk--low {
+  color: var(--mint-strong);
+}
+
+.gap-risk--pending {
+  color: var(--muted);
+}
+
 .gap-evidence-none {
   display: block;
   color: var(--quiet);
