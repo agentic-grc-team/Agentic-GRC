@@ -81,6 +81,8 @@ export default function EvidenceUpload({
     requestRef.current = controller;
     uploadingRef.current = true;
     setStatus("uploading");
+    setMessage("");
+    setResult(null);
     const entries = selected.map((file, index) => ({
       id: index,
       name: file.name,

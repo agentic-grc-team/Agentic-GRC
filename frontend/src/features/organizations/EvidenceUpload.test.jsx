@@ -45,6 +45,24 @@ describe("EvidenceUpload", () => {
     expect(uploadEvidence).toHaveBeenCalledTimes(2);
   });
 
+  it("clears the previous preview when a new upload fails", async () => {
+    uploadEvidence
+      .mockResolvedValueOnce({
+        original_filename: "first.txt",
+        extracted_content_preview: "First file preview",
+      })
+      .mockRejectedValueOnce({ status: 422, message: "Could not parse second file." });
+    const { container } = render(<EvidenceUpload organizationId="alpha" accessToken="token" />);
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input, { target: { files: [new File(["first"], "first.txt")] } });
+    await screen.findByText("First file preview");
+
+    fireEvent.change(input, { target: { files: [new File(["second"], "second.txt")] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not parse second file.");
+    expect(screen.queryByText("First file preview")).not.toBeInTheDocument();
+    expect(uploadEvidence).toHaveBeenCalledTimes(2);
+  });
+
   it("renders extracted HTML as text", async () => {
     const html = '<img src="x" onerror="alert(1)">';
     uploadEvidence.mockResolvedValueOnce({ extracted_content_preview: html });
