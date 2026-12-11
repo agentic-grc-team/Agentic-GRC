@@ -243,6 +243,19 @@ def test_heuristic_examples():
     assert heuristic_interpret("I'm not sure").category.value == "unsure"
 
 
+def test_fallback_excerpts_end_at_word_boundaries_and_mark_omissions():
+    answer = "No, " + "security controls are reviewed regularly. " * 10
+    result = heuristic_interpret(answer)
+    assert len(result.summary) <= 200
+    assert result.summary.endswith("…")
+    assert result.key_quote.endswith("…")
+    assert result.summary.endswith(".…")
+    assert answer.startswith(result.summary[:-1])
+    assert answer.startswith(result.key_quote[:-1])
+    assert not result.summary[-2].isspace()
+    assert heuristic_interpret("No, never").summary == "No, never"
+
+
 # --- HU-13 D2: answers accepted from documents ---------------------------------------------
 
 PASSAGE = "All administrator accounts must use MFA."
