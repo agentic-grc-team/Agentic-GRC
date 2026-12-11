@@ -7,6 +7,7 @@ import { listOrganizations } from "../organizations/api.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
   finalizeReport,
@@ -409,11 +410,13 @@ export default function ReportWorkspace({
     const token = tokenRef.current;
     const downloadId = ++downloadRequestRef.current;
     const download =
-      format === "json"
-        ? downloadReportJson
-        : format === "csv"
-          ? downloadRoadmapCsv
-          : downloadReportPdf;
+      format === "cynomi"
+        ? downloadCynomiJson
+        : format === "json"
+          ? downloadReportJson
+          : format === "csv"
+            ? downloadRoadmapCsv
+            : downloadReportPdf;
 
     setSignatureError("");
     setIsDownloading(true);
@@ -436,11 +439,13 @@ export default function ReportWorkspace({
       setTimeout(() => URL.revokeObjectURL(url), 0);
 
       setDownloadStatus(
-        format === "json"
-          ? "JSON export downloaded."
-          : format === "csv"
-            ? "Roadmap CSV downloaded."
-            : "Report downloaded.",
+        format === "cynomi"
+          ? "Cynomi JSON export downloaded."
+          : format === "json"
+            ? "JSON export downloaded."
+            : format === "csv"
+              ? "Roadmap CSV downloaded."
+              : "Report downloaded.",
       );
     } catch (err) {
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
@@ -603,6 +608,21 @@ export default function ReportWorkspace({
               >
                 {downloadingFormat === "json" ? "Preparing JSON…" : "Download JSON"}
               </button>
+              {EXPERT_ROLES.includes(selectedRole) &&
+                selectedAssessmentId !== DEMO_ASSESSMENT_ID && (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={
+                      isDownloading || isFinalizing || preview.assessment.status !== "completed"
+                    }
+                    onClick={() => handleDownload("cynomi")}
+                  >
+                    {downloadingFormat === "cynomi"
+                      ? "Preparing Cynomi JSON…"
+                      : "Download Cynomi JSON"}
+                  </button>
+                )}
             </div>
           </div>
 
