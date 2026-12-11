@@ -1,4 +1,4 @@
-"""The three MVP identity checks over a saved Microsoft 365 snapshot (AGRC-162).
+"""The MVP identity checks over a saved Microsoft 365 snapshot (AGRC-162).
 
 Each check reads only the snapshot's `data` and returns evidence for one CSF subcategory: an outcome
 (`pass`, `fail` or `not_available`), what it observed, and the snapshot settings it came from as
@@ -210,10 +210,64 @@ def check_inactive_accounts(snapshot_id: UUID, data: dict[str, Any], collected_a
                        observed, sources)
 
 
+def check_mfa_registration(snapshot_id: UUID, data: dict[str, Any], collected_at: datetime) -> CheckResult:
+    """PR.AA-03: every enabled member account has registered an MFA method (needs Entra ID P1).
+
+    A policy that requires MFA (check_mfa_required) is only half of the evidence: an account that has
+    never registered a method can still be the weak point, for example a legacy administrator.
+    Guests register in their own tenant, so only member accounts are counted.
+    """
+    registration = _section(data, "mfaRegistration")
+    users = _section(data, "users")
+    if registration.get("status") != "collected" or users.get("status") != "collected":
+        reason = registration.get("reason") or users.get("reason") or "The MFA registration report was not collected."
+        return CheckResult("mfa_registration", "PR.AA-03", "not_available",
+                           f"The MFA registration report is not available: {reason}", {}, [])
+
+    details = {entry.get("id"): entry for entry in registration.get("data") or []}
+    unregistered, missing, checked = [], [], 0
+    for user in users.get("data") or []:
+        if not user.get("accountEnabled") or (user.get("userType") or "Member").lower() != "member":
+            continue
+        checked += 1
+        name = user.get("userPrincipalName") or user.get("id")
+        entry = details.get(user.get("id"))
+        if entry is None:
+            missing.append(name)
+        elif not entry.get("isMfaRegistered"):
+            unregistered.append({"user": name, "is_admin": bool(entry.get("isAdmin"))})
+    # Administrators first: an unregistered administrator is the most urgent finding.
+    unregistered.sort(key=lambda item: (not item["is_admin"], item["user"]))
+
+    observed = {
+        "enabled_members": checked,
+        "unregistered": unregistered,
+        "not_in_report": missing,
+    }
+    excerpt = f"{len(unregistered)} of {checked} enabled member account(s) without an MFA method"
+    sources = [_source(snapshot_id, "mfaRegistration", excerpt)]
+    if not unregistered and not missing:
+        return CheckResult("mfa_registration", "PR.AA-03", "pass",
+                           f"All {checked} enabled member accounts have registered an MFA method.",
+                           observed, sources)
+    if not unregistered:
+        return CheckResult("mfa_registration", "PR.AA-03", "not_available",
+                           f"{len(missing)} enabled member account(s) are missing from the MFA registration "
+                           "report, so registration could not be confirmed.", observed, sources)
+    admins = [item["user"] for item in unregistered if item["is_admin"]]
+    summary = f"{len(unregistered)} enabled member account(s) have not registered an MFA method"
+    if admins:
+        summary += f", including {len(admins)} administrator(s): {', '.join(admins)}"
+    if missing:
+        summary += f". {len(missing)} more are missing from the report"
+    return CheckResult("mfa_registration", "PR.AA-03", "fail", summary + ".", observed, sources)
+
+
 CHECKS: tuple[Callable[[UUID, dict[str, Any], datetime], CheckResult], ...] = (
     check_mfa_required,
     check_global_admin_count,
     check_inactive_accounts,
+    check_mfa_registration,
 )
 
 

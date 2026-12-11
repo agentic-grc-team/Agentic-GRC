@@ -229,7 +229,10 @@ def test_every_source_keeps_only_in_scope_controls(db, setup):
     assert all(item.assessment_control_id == setup.mfa.id for item in items)
     assert f"interview_answer:{turn.id}:PR.AA-03" in {item.item_id for item in items}
     # The sample tenant also has checks for PR.AA-01 and PR.AA-05, which are not in scope.
-    assert {item.details["check_id"] for item in items if item.source_type == "tenant_check"} == {"mfa_required"}
+    assert {item.details["check_id"] for item in items if item.source_type == "tenant_check"} == {
+        "mfa_required",
+        "mfa_registration",
+    }
 
 
 def test_a_newer_snapshot_of_another_assessment_does_not_hide_this_one(db, setup):

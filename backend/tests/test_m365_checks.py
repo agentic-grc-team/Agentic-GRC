@@ -1,4 +1,4 @@
-"""The three Microsoft 365 identity checks (AGRC-162), over sample snapshots: no network, no database."""
+"""The Microsoft 365 identity checks (AGRC-162), over sample snapshots: no network, no database."""
 
 import copy
 from datetime import UTC, datetime, timedelta
@@ -9,6 +9,7 @@ import pytest
 from app.services.m365.checks import (
     check_global_admin_count,
     check_inactive_accounts,
+    check_mfa_registration,
     check_mfa_required,
     run_checks,
 )
@@ -216,5 +217,71 @@ def test_run_checks_returns_one_result_per_subcategory(data):
         ("mfa_required", "PR.AA-03"),
         ("global_admin_count", "PR.AA-05"),
         ("inactive_accounts", "PR.AA-01"),
+        ("mfa_registration", "PR.AA-03"),
     }
     assert all(source["type"] == "tenant_configuration" for r in results for source in r.sources)
+
+
+# Accounts without an MFA method (PR.AA-03, needs Entra ID P1)
+
+def test_the_unregistered_sample_admin_fails_the_mfa_registration_check(data):
+    result = check_mfa_registration(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert (result.control_code, result.outcome) == ("PR.AA-03", "fail")
+    assert result.observed["unregistered"] == [{"user": "legacy@halverstoncb.example", "is_admin": True}]
+    # The disabled sample account is not counted.
+    assert result.observed["enabled_members"] == 4
+    assert "1 administrator(s): legacy@halverstoncb.example" in result.summary
+    assert [source["ref"] for source in result.sources] == [f"tenant_configuration:{SNAPSHOT_ID}/mfaRegistration"]
+
+
+def test_mfa_registration_passes_when_every_enabled_member_is_registered(data):
+    for entry in sections(data)["mfaRegistration"]["data"]:
+        entry["isMfaRegistered"] = True
+
+    result = check_mfa_registration(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert result.outcome == "pass"
+    assert result.summary == "All 4 enabled member accounts have registered an MFA method."
+
+
+def test_guests_and_disabled_accounts_are_not_counted(data):
+    users = sections(data)["users"]["data"]
+    users[3]["userType"] = "Guest"
+
+    result = check_mfa_registration(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert result.outcome == "pass"
+    assert result.observed["enabled_members"] == 3
+
+
+def test_administrators_are_listed_first(data):
+    entries = sections(data)["mfaRegistration"]["data"]
+    entries[2]["isMfaRegistered"] = False
+    entries[2]["isAdmin"] = False
+
+    result = check_mfa_registration(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert [item["is_admin"] for item in result.observed["unregistered"]] == [True, False]
+
+
+def test_an_account_missing_from_the_report_is_not_called_registered(data):
+    entries = sections(data)["mfaRegistration"]["data"]
+    sections(data)["mfaRegistration"]["data"] = [
+        {**entry, "isMfaRegistered": True} for entry in entries if entry["userPrincipalName"] != "dana@halverstoncb.example"
+    ]
+
+    result = check_mfa_registration(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert result.outcome == "not_available"
+    assert result.observed["not_in_report"] == ["dana@halverstoncb.example"]
+
+
+def test_without_entra_id_p1_the_mfa_registration_check_is_not_available(data):
+    sections(data)["mfaRegistration"] = NOT_AVAILABLE
+
+    result = check_mfa_registration(SNAPSHOT_ID, data, COLLECTED_AT)
+
+    assert result.outcome == "not_available"
+    assert "licence" in result.summary
+    assert result.sources == []

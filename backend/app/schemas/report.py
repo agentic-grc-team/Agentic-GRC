@@ -193,6 +193,7 @@ TENANT_CHECK_TITLES: dict[str, str] = {
     "mfa_required": "MFA is required for all users",
     "global_admin_count": "Number of Global Administrators",
     "inactive_accounts": "Accounts inactive for 90+ days",
+    "mfa_registration": "Accounts without an MFA method",
 }
 
 TENANT_SOURCE_LABELS: dict[str, str] = {
