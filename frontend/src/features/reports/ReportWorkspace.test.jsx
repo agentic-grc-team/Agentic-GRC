@@ -1987,6 +1987,38 @@ describe("ReportWorkspace", () => {
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("does not show Cynomi export to a representative", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
+    listAssessments.mockResolvedValueOnce([{ ...mockAssessments[0], status: "completed" }]);
+    getReportPreview.mockResolvedValueOnce({
+      ...mockReportView,
+      assessment: { ...mockReportView.assessment, status: "completed" },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(screen.queryByRole("button", { name: "Download Cynomi JSON" })).not.toBeInTheDocument();
+  });
+
+  it("disables Cynomi export until the assessment is completed", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(screen.getByRole("button", { name: "Download Cynomi JSON" })).toBeDisabled();
+  });
+
+  it("does not show Cynomi export on the demo assessment", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    listAssessments.mockResolvedValueOnce([
+      { ...mockAssessments[0], id: DEMO_ASSESSMENT_ID, status: "completed" },
+    ]);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(screen.queryByRole("button", { name: "Download Cynomi JSON" })).not.toBeInTheDocument();
+  });
+
   it("marks a partially assessed result and lists what was left out", async () => {
     getReportPreview.mockResolvedValue({
       ...mockReportPreview,

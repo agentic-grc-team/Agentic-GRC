@@ -40,7 +40,7 @@ tasks are findings too. Cynomi's `status` is remediation progress, not the contr
 | Partially implemented | `Not started` | The platform does not track remediation, so the remaining work has not started as far as we know. `In progress` would mix the control's state with remediation progress. |
 | Implemented | `Fulfilled` | |
 | Not applicable | `Not applicable` | It keeps the files linked to the control, marked when they were linked after the review, as in the report. |
-| Not assessed, or no final result yet | not a finding | Cynomi has no status for "we could not determine this", and Aligo asks not to mix it with non-compliance. Listed in `x_agentic_grc.not_assessed` and `x_agentic_grc.pending`. |
+| Not assessed, or no final result yet | not a finding | Cynomi has no status for "we could not determine this", and Aligo asks not to mix it with non-compliance. Listed in `extensions.x_agentic_grc.not_assessed` and `extensions.x_agentic_grc.pending`. |
 
 Where each field comes from:
 
@@ -57,7 +57,7 @@ Where each field comes from:
 | `confidence` | The agent's confidence for an accepted agent result; 1.0 for a consultant version, because a person set the status. |
 | `review` | `accepted` or `modified`, with the consultant's comment. |
 | `requires_human_review` | True when the status rests on evidence nobody has validated yet (`evidence_pending`). |
-| `evidence` | Only what is known: `documented_absence` when the organization stated in the interview that the practice is not in place (the agent decision behind the result read it from an answer and also concluded not implemented; a consultant who sets not implemented against a different agent decision is making a judgment, so no evidence state is given), and `not_requested` when the interview asked for no evidence and no file was linked. A linked file a consultant verified in expert review (AGRC-269) is `provided_sufficient`, validated by `aligo_consultant`, when the control is implemented or partially implemented. A file nobody verified is never given a verdict: it is a source, and it is listed in `x_agentic_grc.unverified_evidence` as `not_verified`. A verified file of a control with another status stays in that list, marked `verified`, since "sufficient" would contradict the result. |
+| `evidence` | Only what is known: `documented_absence` when the organization stated in the interview that the practice is not in place (the agent decision behind the result read it from an answer and also concluded not implemented; a consultant who sets not implemented against a different agent decision is making a judgment, so no evidence state is given), and `not_requested` when the interview asked for no evidence and no file was linked. A linked file a consultant verified in expert review (AGRC-269) is `provided_sufficient`, validated by `aligo_consultant`, when the control is implemented or partially implemented. A file nobody verified is never given a verdict: it is a source, and it is listed in `extensions.x_agentic_grc.unverified_evidence` as `not_verified`. A verified file of a control with another status stays in that list, marked `verified`, since "sufficient" would contradict the result. |
 | `contradictions` | The HU-14 contradictions of the control, with both references. |
 | `remediation.estimated_effort_hours`, `solutions`, `improvement_score_pct` | Left out. No values exist, and none are invented. |
 
