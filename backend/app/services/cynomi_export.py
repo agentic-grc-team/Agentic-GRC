@@ -14,7 +14,7 @@ by the Product Owner:
   "Fulfilled" and not applicable is "Not applicable".
 - Not assessed controls and controls still pending review are not findings: Cynomi has no status for
   "we could not determine this", and Aligo asks not to mix it with non-compliance. They are listed
-  in the `x_agentic_grc` extension block, with the reason.
+  in the `extensions.x_agentic_grc` block, with the reason.
 - Priority and recommendation follow the gap list: the HU-17 rule of the control, with Aligo's
   conditions on the rules applied the same way (AGRC-278: a PR.AA-03 MFA gap that only
   non-privileged users have is Medium, with the staff MFA recommendation).
@@ -185,54 +185,56 @@ def build_cynomi_export(
             "status": data.assessment.status,
         },
         "findings": findings,
-        "x_agentic_grc": {
-            "export_format": EXPORT_FORMAT,
-            "export_version": EXPORT_VERSION,
-            "generated_at": generated_at.isoformat(),
-            "kb_version": data.assessment.kb_version,
-            "is_demo_data": data.is_demo_data,
-            "assessment_title": data.assessment.title,
-            "rules": {
-                "classification": {
-                    "id": risk_classification.RULE_ID,
-                    "version": risk_classification.RULE_VERSION,
-                    "provisional": risk_classification.RULES_PROVISIONAL,
+        "extensions": {
+            "x_agentic_grc": {
+                "export_format": EXPORT_FORMAT,
+                "export_version": EXPORT_VERSION,
+                "generated_at": generated_at.isoformat(),
+                "kb_version": data.assessment.kb_version,
+                "is_demo_data": data.is_demo_data,
+                "assessment_title": data.assessment.title,
+                "rules": {
+                    "classification": {
+                        "id": risk_classification.RULE_ID,
+                        "version": risk_classification.RULE_VERSION,
+                        "provisional": risk_classification.RULES_PROVISIONAL,
+                    },
+                    "remediation": {
+                        "id": remediation.RULE_ID,
+                        "version": remediation.RULE_VERSION,
+                        "provisional": remediation.RULES_PROVISIONAL,
+                    },
                 },
-                "remediation": {
-                    "id": remediation.RULE_ID,
-                    "version": remediation.RULE_VERSION,
-                    "provisional": remediation.RULES_PROVISIONAL,
-                },
+                "status_mapping": FINDING_STATUS,
+                # Cynomi's status is remediation progress, so "Not started" covers both partially and not
+                # implemented. The control status of each finding is kept here, so they stay apart.
+                "control_status_by_finding": control_statuses,
+                # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
+                "aligo_conditions": conditions,
+                # Final results that rest on a question covering only part of the subcategory (AGRC-277,
+                # Aligo's Q1 condition), with what was left out.
+                "partially_assessed": [
+                    {
+                        "control_code": result.code,
+                        "finding_id": f"{assessment_id}/{result.code}"
+                        if f"{assessment_id}/{result.code}" in control_statuses
+                        else None,
+                        "questions": result.partial_assessment.questions,
+                        "covered": result.partial_assessment.covered,
+                        "left_out": result.partial_assessment.left_out,
+                    }
+                    for result in view.results
+                    if result.partial_assessment is not None
+                ],
+                "pending": [
+                    {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
+                    for item in view.pending
+                ],
+                "not_assessed": not_assessed,
+                "not_exported": not_exported,
+                "unverified_evidence": unverified,
+                "omitted_fields": OMITTED_FIELDS,
             },
-            "status_mapping": FINDING_STATUS,
-            # Cynomi's status is remediation progress, so "Not started" covers both partially and not
-            # implemented. The control status of each finding is kept here, so they stay apart.
-            "control_status_by_finding": control_statuses,
-            # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
-            "aligo_conditions": conditions,
-            # Final results that rest on a question covering only part of the subcategory (AGRC-277,
-            # Aligo's Q1 condition), with what was left out.
-            "partially_assessed": [
-                {
-                    "control_code": result.code,
-                    "finding_id": f"{assessment_id}/{result.code}"
-                    if f"{assessment_id}/{result.code}" in control_statuses
-                    else None,
-                    "questions": result.partial_assessment.questions,
-                    "covered": result.partial_assessment.covered,
-                    "left_out": result.partial_assessment.left_out,
-                }
-                for result in view.results
-                if result.partial_assessment is not None
-            ],
-            "pending": [
-                {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
-                for item in view.pending
-            ],
-            "not_assessed": not_assessed,
-            "not_exported": not_exported,
-            "unverified_evidence": unverified,
-            "omitted_fields": OMITTED_FIELDS,
         },
     }
     return export

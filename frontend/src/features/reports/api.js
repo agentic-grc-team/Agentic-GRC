@@ -166,3 +166,11 @@ export function downloadReportJson(organizationId, assessmentId, accessToken) {
     accept: "application/json",
   });
 }
+
+export function downloadCynomiJson(organizationId, assessmentId, accessToken) {
+  return downloadReportFile(organizationId, assessmentId, accessToken, {
+    extension: "json",
+    accept: "application/json",
+    name: "export/cynomi",
+  });
+}
