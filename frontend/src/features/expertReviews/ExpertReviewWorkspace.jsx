@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import ReadRecovery from "../../components/ReadRecovery.jsx";
 
-import { listPendingReviews, submitReviewDecision } from "./api.js";
+import { listPendingReviews, listReviewedResults, submitReviewDecision } from "./api.js";
 
 import ReviewEvidence from "./ReviewEvidence.jsx";
 import ReviewTrace from "./ReviewTrace.jsx";
@@ -32,6 +32,9 @@ const MATURITY_OPTIONS = [
 
 export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrganizationChange }) {
   const [reviews, setReviews] = useState([]);
+  const [reviewedResults, setReviewedResults] = useState([]);
+  const [view, setView] = useState("pending");
+  const [selectedReviewedId, setSelectedReviewedId] = useState("");
   const [selectedResultId, setSelectedResultId] = useState("");
   const [comment, setComment] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -100,6 +103,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     sessionRef.current = session;
 
     setReviews([]);
+    setReviewedResults([]);
     setSelectedResultId("");
     setComment("");
     setError("");
@@ -122,10 +126,14 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
 
     async function loadReviews() {
       try {
-        const pendingReviews = await listPendingReviews(accessTokenRef.current);
+        const [pendingReviews, reviewed] = await Promise.all([
+          listPendingReviews(accessTokenRef.current),
+          listReviewedResults(accessTokenRef.current),
+        ]);
 
         if (isActive) {
           setReviews(pendingReviews);
+          setReviewedResults(reviewed);
         }
       } catch (requestError) {
         if (isActive) {
@@ -154,7 +162,10 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   const review = completedAssessment
     ? null
     : (reviews.find((item) => item.result_id === selectedResultId) ?? reviews[0]);
-  const reviewOrganizationId = (review ?? completedAssessment)?.organization_id || "";
+  const reviewed =
+    reviewedResults.find((item) => item.result_id === selectedReviewedId) ?? reviewedResults[0];
+  const reviewOrganizationId =
+    (view === "reviewed" ? reviewed : (review ?? completedAssessment))?.organization_id || "";
 
   useEffect(() => {
     onOrganizationChange?.(reviewOrganizationId);
@@ -324,6 +335,12 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
         noticeExitTimerRef.current = setTimeout(() => setNotice(""), NOTICE_EXIT_MS);
       }, NOTICE_DURATION_MS);
 
+      listReviewedResults(accessTokenRef.current)
+        .then((items) => {
+          if (sessionRef.current === session) setReviewedResults(items);
+        })
+        .catch(() => {});
+
       // AGRC-264: a rejected result stays the control's latest version, so it stays in the queue
       // until the consultant gives their version; the assessment cannot be completed before that.
       if (response.outcome === "rejected") {
@@ -390,10 +407,116 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     return <p role="alert">{error}</p>;
   }
 
+  const viewTabs = (
+    <div className="review-view-tabs" role="tablist" aria-label="Review results">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "pending"}
+        onClick={() => setView("pending")}
+      >
+        Pending ({reviews.length})
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "reviewed"}
+        onClick={() => setView("reviewed")}
+      >
+        Reviewed ({reviewedResults.length})
+      </button>
+    </div>
+  );
+
+  if (view === "reviewed") {
+    const grouped = new Map();
+    for (const item of reviewedResults) {
+      if (!grouped.has(item.assessment_id)) grouped.set(item.assessment_id, []);
+      grouped.get(item.assessment_id).push(item);
+    }
+    return (
+      <section className="expert-review-workspace" ref={headingRef}>
+        <p className="eyebrow">EXPERT REVIEW</p>
+        {viewTabs}
+        {!reviewed ? (
+          <div className="review-section">
+            <h3>No reviewed results</h3>
+            <p>Completed review decisions will appear here.</p>
+          </div>
+        ) : (
+          <>
+            <label className="review-comment">
+              Reviewed control
+              <select
+                value={reviewed.result_id}
+                onChange={(event) => setSelectedReviewedId(event.target.value)}
+              >
+                {Array.from(grouped, ([assessmentId, items]) => (
+                  <optgroup key={assessmentId} label={items[0].assessment_title || assessmentId}>
+                    {items.map((item) => (
+                      <option key={item.result_id} value={item.result_id}>
+                        {item.control_code} · {item.control_title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <p className="muted-copy">
+              Assessment: {reviewed.assessment_title || reviewed.assessment_id}
+            </p>
+            <h1>{reviewed.control_code}</h1>
+            <h2>{reviewed.control_title}</h2>
+            <div className="review-section" role="note">
+              <h3>Review decision · {formatValue(reviewed.outcome)}</h3>
+              <p>Reviewed {new Date(reviewed.reviewed_at).toLocaleString()}.</p>
+              <p>
+                <strong>Final status:</strong>{" "}
+                {formatValue(reviewed.final_status || reviewed.control_status)}
+              </p>
+              {reviewed.review_comment && (
+                <p>
+                  <strong>Comment:</strong> {reviewed.review_comment}
+                </p>
+              )}
+              {reviewed.final_explanation && (
+                <p>
+                  <strong>Final explanation:</strong> {reviewed.final_explanation}
+                </p>
+              )}
+              {reviewed.outcome === "rejected" && !reviewed.resulting_result_id && (
+                <p>The consultant version is still pending.</p>
+              )}
+            </div>
+            <div className="review-section">
+              <h3>Original AI explanation</h3>
+              <p>{reviewed.explanation}</p>
+            </div>
+            <ReviewEvidence
+              resultId={reviewed.result_id}
+              organizationId={reviewed.organization_id}
+              assessmentId={reviewed.assessment_id}
+              controlCode={reviewed.control_code}
+              accessToken={accessToken}
+              sessionId={sessionKey}
+              readOnly
+            />
+            <ReviewTrace
+              resultId={reviewed.result_id}
+              accessToken={accessToken}
+              sessionId={sessionKey}
+            />
+          </>
+        )}
+      </section>
+    );
+  }
+
   if (reviews.length === 0 && !completedAssessment) {
     return (
       <section className="expert-review-workspace" ref={headingRef}>
         <p className="eyebrow">EXPERT REVIEW</p>
+        {viewTabs}
         <h1>Review queue complete</h1>
 
         {notice && (
@@ -414,6 +537,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
     return (
       <section className="expert-review-workspace" ref={headingRef}>
         <p className="eyebrow">EXPERT REVIEW</p>
+        {viewTabs}
         <p className="review-context-label">Assessment</p>
         <h1>{completedAssessment.assessment_title || completedAssessment.assessment_id}</h1>
         {notice && (
@@ -455,6 +579,7 @@ export default function ExpertReviewWorkspace({ accessToken, sessionId, onOrgani
   return (
     <section className="expert-review-workspace" ref={headingRef}>
       <p className="eyebrow">EXPERT REVIEW</p>
+      {viewTabs}
       {notice && (
         <p role="status" className={`review-notice ${noticeExiting ? "is-exiting" : ""}`}>
           {notice}

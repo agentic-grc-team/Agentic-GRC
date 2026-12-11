@@ -6,6 +6,7 @@ import { getReviewEvidence, verifyLinkedEvidence, withdrawEvidenceVerification }
 
 vi.mock("./api.js", () => ({
   getReviewEvidence: vi.fn(),
+  openReviewDocument: vi.fn(),
   verifyLinkedEvidence: vi.fn(),
   withdrawEvidenceVerification: vi.fn(),
 }));
@@ -28,6 +29,13 @@ describe("ReviewEvidence", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     getReviewEvidence.mockResolvedValue(emptyEvidence);
+  });
+
+  it("keeps a reviewed document available without verification controls", async () => {
+    getReviewEvidence.mockResolvedValue({ ...emptyEvidence, linked_documents: [document] });
+    render(<ReviewEvidence resultId="result-1" accessToken="token" readOnly />);
+    expect(await screen.findByRole("button", { name: "Open file" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Verify MFA-policy/ })).not.toBeInTheDocument();
   });
 
   it("distinguishes attachments, document citations and interview statements", async () => {

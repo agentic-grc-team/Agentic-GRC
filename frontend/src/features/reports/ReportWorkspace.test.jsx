@@ -274,6 +274,7 @@ describe("ReportWorkspace", () => {
   const originalRevokeObjectURL = URL.revokeObjectURL;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     listOrganizations.mockReset();
     listAssessments.mockReset();
@@ -318,6 +319,17 @@ describe("ReportWorkspace", () => {
     expect(listOrganizations).toHaveBeenCalledWith("test-bearer-token");
     expect(listAssessments).toHaveBeenCalledWith("org-1", "test-bearer-token");
     expect(getReportPreview).toHaveBeenCalledWith("org-1", "assess-1", "test-bearer-token");
+  });
+
+  it("restores a permitted assessment after refresh", async () => {
+    window.sessionStorage.setItem("agrc.workspace-selection:user-1:reports:org-1", "assess-2");
+    listAssessments.mockResolvedValue([
+      { id: "assess-1", title: "First", status: "in_progress" },
+      { id: "assess-2", title: "Second", status: "in_progress" },
+    ]);
+    render(<ReportWorkspace accessToken="token" sessionId="user-1" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(getReportPreview).toHaveBeenCalledWith("org-1", "assess-2", "token");
   });
 
   it("renders the summary tiles with the right numbers, including '50.0%'", async () => {

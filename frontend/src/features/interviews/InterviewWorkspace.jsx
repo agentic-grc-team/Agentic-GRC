@@ -5,6 +5,7 @@ import ReadRecovery from "../../components/ReadRecovery.jsx";
 import { listAssessments } from "../assessments/api.js";
 import { acceptsInterviews, assessmentStatusLabel } from "../assessments/statusLabels.js";
 import { listOrganizations } from "../organizations/api.js";
+import { readAssessment, saveAssessment } from "../workspaceSelection.js";
 import { getInterview, getKickoffStatus, openInterview } from "./api.js";
 import AnswerProposalReview from "./AnswerProposalReview.jsx";
 import InterviewConversation from "./InterviewConversation.jsx";
@@ -25,6 +26,7 @@ export default function InterviewWorkspace({
   initialOrganizationId = "",
   initialAssessmentId = "",
   onOrganizationChange,
+  onAssessmentChange,
   participantName,
   canReviewAnswerProposals = false,
   answerProposalRoleLoading = false,
@@ -35,6 +37,7 @@ export default function InterviewWorkspace({
   const [organizationsLoaded, setOrganizationsLoaded] = useState(false);
   const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [assessments, setAssessments] = useState([]);
+  const [assessmentsOrgId, setAssessmentsOrgId] = useState("");
   const [assessmentsLoaded, setAssessmentsLoaded] = useState(false);
   const [assessmentId, setAssessmentId] = useState(initialAssessmentId);
   const [interview, setInterview] = useState(null);
@@ -99,6 +102,7 @@ export default function InterviewWorkspace({
     setAssessmentsError("");
     if (!organizationId) {
       setAssessments([]);
+      setAssessmentsOrgId("");
       setAssessmentsLoaded(false);
       return undefined;
     }
@@ -110,17 +114,19 @@ export default function InterviewWorkspace({
           return;
         }
         setAssessments(items);
+        setAssessmentsOrgId(organizationId);
+        const saved = readAssessment(sessionId, "interview", organizationId);
         setAssessmentId((current) =>
           items.some((item) => item.id === current)
             ? current
-            : items.length === 1
-              ? items[0].id
-              : "",
+            : items.find((item) => item.id === saved)?.id ||
+              (items.length === 1 ? items[0].id : ""),
         );
       })
       .catch((caught) => {
         if (active) {
           setAssessments([]);
+          setAssessmentsOrgId("");
           setAssessmentId("");
           setAssessmentsError(describeReadError(caught));
         }
@@ -142,7 +148,22 @@ export default function InterviewWorkspace({
     setProposalReviewState(null);
   }, [organizationId, assessmentId]);
 
-  const selectedAssessment = assessments.find((item) => item.id === assessmentId);
+  const selectedAssessment =
+    assessmentsOrgId === organizationId
+      ? assessments.find((item) => item.id === assessmentId)
+      : null;
+  useEffect(() => {
+    if (!assessmentsLoaded || !organizationId) return;
+    if (selectedAssessment) saveAssessment(sessionId, "interview", organizationId, assessmentId);
+    onAssessmentChange?.(selectedAssessment ? assessmentId : "");
+  }, [
+    sessionId,
+    organizationId,
+    assessmentId,
+    assessmentsLoaded,
+    selectedAssessment,
+    onAssessmentChange,
+  ]);
   const selectionKey = JSON.stringify([sessionId, organizationId, assessmentId]);
   const selectedSession = kickoffStatus?.key === selectionKey ? kickoffStatus : null;
   const proposalReviewRequired = Boolean(

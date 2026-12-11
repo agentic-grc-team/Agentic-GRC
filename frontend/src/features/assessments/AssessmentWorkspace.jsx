@@ -16,6 +16,7 @@ import AssessmentScope from "./AssessmentScope.jsx";
 import AssessmentTenantEvidence from "./AssessmentTenantEvidence.jsx";
 import { acceptsInterviews, assessmentStatusLabel } from "./statusLabels.js";
 import "./AssessmentWorkspace.css";
+import { readAssessment, saveAssessment } from "../workspaceSelection.js";
 
 // The backend lets administrators and consultants start an assessment (HU-04); every member can see its scope.
 const CREATOR_ROLES = ["administrator", "consultant"];
@@ -156,7 +157,10 @@ export default function AssessmentWorkspace({
         setAssessments(list);
         const created = list.find((item) => item.id === createdAssessmentIdRef.current);
         createdAssessmentIdRef.current = "";
-        setSelectedAssessmentId(created ? created.id : list[0]?.id || "");
+        const saved = list.find(
+          (item) => item.id === readAssessment(sessionKey, "assessments", selectedOrganizationId),
+        );
+        setSelectedAssessmentId(created?.id || saved?.id || list[0]?.id || "");
       })
       .catch((error) => {
         if (!active) return;
@@ -223,6 +227,11 @@ export default function AssessmentWorkspace({
   );
   const selectedAssessment =
     visibleAssessments.find((item) => item.id === selectedAssessmentId) || null;
+  useEffect(() => {
+    if (selectedAssessment) {
+      saveAssessment(sessionKey, "assessments", selectedOrganizationId, selectedAssessment.id);
+    }
+  }, [sessionKey, selectedOrganizationId, selectedAssessment]);
   const visibleScope =
     scope?.organization_id === selectedOrganizationId &&
     scope?.assessment?.id === selectedAssessmentId
