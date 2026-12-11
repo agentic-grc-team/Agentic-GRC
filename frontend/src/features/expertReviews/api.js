@@ -23,8 +23,10 @@ export async function openReviewDocument(resultId, documentId, filename, accessT
     return response.blob();
   });
   const url = URL.createObjectURL(blob);
-  const opened = window.open(url, "_blank", "noopener,noreferrer");
-  if (!opened) {
+  const opened = window.open(url, "_blank");
+  if (opened) {
+    opened.opener = null;
+  } else {
     const link = document.createElement("a");
     link.href = url;
     link.download = filename;
