@@ -16,7 +16,7 @@ from app.db.models import (
 )
 from app.schemas.report import PartialAssessment
 from app.schemas.decision_trace import DecisionTrace
-from app.schemas.expert_review import ReviewDecision, ReviewItem
+from app.schemas.expert_review import ReviewDecision, ReviewItem, ReviewedItem
 from app.security.expert_reviews import require_expert_review_access
 from app.services.partial_coverage import partial_coverage
 from app.services.assessment_status import refresh_assessment_status
@@ -416,4 +416,66 @@ def list_pending_reviews(
             )
         )
 
+    return items
+
+
+def list_reviewed_results(db: Session, user: User) -> list[ReviewedItem]:
+    """Past decisions visible to the same consultants who can review this organization."""
+    resulting = aliased(ControlResult)
+    statement = (
+        select(ControlResult, AssessmentControl, Assessment, ControlResultReview, resulting)
+        .join(ControlResultReview, ControlResultReview.control_result_id == ControlResult.id)
+        .join(
+            AssessmentControl,
+            (AssessmentControl.id == ControlResult.assessment_control_id)
+            & (AssessmentControl.organization_id == ControlResult.organization_id)
+            & (AssessmentControl.assessment_id == ControlResult.assessment_id),
+        )
+        .join(
+            Assessment,
+            (Assessment.id == ControlResult.assessment_id)
+            & (Assessment.organization_id == ControlResult.organization_id),
+        )
+        .outerjoin(resulting, resulting.id == ControlResultReview.resulting_result_id)
+        .where(AssessmentControl.in_scope.is_(True))
+        .order_by(ControlResultReview.reviewed_at.desc(), ControlResultReview.id.desc())
+    )
+    if not user.is_platform_admin:
+        membership = (
+            select(OrganizationMembership.id)
+            .where(
+                OrganizationMembership.organization_id == ControlResult.organization_id,
+                OrganizationMembership.user_id == user.id,
+                OrganizationMembership.status == "active",
+                OrganizationMembership.role.in_(("administrator", "consultant")),
+            )
+            .correlate(ControlResult)
+            .exists()
+        )
+        statement = statement.where(membership)
+
+    items = []
+    for result, control, assessment, review, final in db.execute(statement).all():
+        partial = partial_coverage(assessment.kb_version, control.control_code, result.control_status)
+        items.append(
+            ReviewedItem(
+                result_id=str(result.id), organization_id=str(result.organization_id),
+                assessment_id=str(result.assessment_id), assessment_title=assessment.title,
+                control_code=control.control_code, control_title=control.control_title,
+                control_status=result.control_status, maturity_current=result.maturity_current,
+                maturity_target=result.maturity_target, confidence=result.confidence,
+                explanation=result.explanation, evidence_summary=result.evidence_summary or "",
+                requires_human_review=result.requires_human_review,
+                justification=result.justification, not_assessed_reason=result.not_assessed_reason,
+                partial_assessment=(
+                    PartialAssessment(questions=list(partial.questions), covered=partial.covered,
+                                      left_out=list(partial.left_out)) if partial is not None else None
+                ),
+                outcome=review.outcome, review_comment=review.comment,
+                reviewed_at=review.reviewed_at,
+                resulting_result_id=str(review.resulting_result_id) if review.resulting_result_id else None,
+                final_status=final.control_status if final else result.control_status,
+                final_explanation=final.explanation if final else result.explanation,
+            )
+        )
     return items

@@ -1,12 +1,16 @@
 import logging
+import mimetypes
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db_session
-from app.db.models import User
+from app.db.models import EvidenceFile, User
+from app.api.v1.endpoints.evidence import UPLOAD_DIR
 from app.schemas.expert_review import (
     EvidenceVerificationRequest,
     EvidenceVerificationResponse,
@@ -14,11 +18,13 @@ from app.schemas.expert_review import (
     ReviewDecisionResponse,
     ReviewEvidence,
     ReviewItem,
+    ReviewedItem,
 )
 from app.schemas.review_trace import ResultTraceRead
 from app.security.auth import get_current_user
 from app.services.expert_reviews import (
     list_pending_reviews,
+    list_reviewed_results,
     save_review_decision,
 )
 from app.services.evidence_verification import (
@@ -42,6 +48,40 @@ def get_pending_reviews(
     db: Session = Depends(get_db_session),
 ):
     return list_pending_reviews(db, user)
+
+
+@router.get("/reviewed", response_model=list[ReviewedItem])
+def get_reviewed_results(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+):
+    return list_reviewed_results(db, user)
+
+
+@router.get("/{result_id}/evidence/{evidence_file_id}/file")
+def open_review_document(
+    result_id: UUID,
+    evidence_file_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+):
+    evidence = get_review_evidence(db, result_id, user)
+    if not any(document.id == evidence_file_id for document in evidence.linked_documents):
+        raise HTTPException(status_code=404, detail="Linked document not found.")
+    document = db.get(EvidenceFile, evidence_file_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Linked document not found.")
+    # Stored names are generated UUIDs, never filenames supplied by an uploader.
+    if Path(document.stored_filename).name != document.stored_filename:
+        raise HTTPException(status_code=404, detail="Linked document not found.")
+    path = Path(UPLOAD_DIR) / document.stored_filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Document file is unavailable.")
+    return FileResponse(
+        path, media_type=mimetypes.types_map.get(document.file_extension, "application/octet-stream"),
+        filename=document.original_filename, content_disposition_type="inline",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
 
 
 @router.get(

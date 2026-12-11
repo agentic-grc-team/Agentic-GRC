@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ExpertReviewWorkspace from "./ExpertReviewWorkspace.jsx";
 import {
   listPendingReviews,
+  listReviewedResults,
   getReviewEvidence,
   getReviewTrace,
   submitReviewDecision,
@@ -11,6 +12,7 @@ import {
 
 vi.mock("./api.js", () => ({
   listPendingReviews: vi.fn(),
+  listReviewedResults: vi.fn(),
   getReviewEvidence: vi.fn(),
   getReviewTrace: vi.fn(),
   submitReviewDecision: vi.fn(),
@@ -37,6 +39,7 @@ describe("ExpertReviewWorkspace", () => {
     vi.resetAllMocks();
 
     listPendingReviews.mockResolvedValue([pendingReview]);
+    listReviewedResults.mockResolvedValue([]);
 
     getReviewEvidence.mockResolvedValue({
       sources: [],
@@ -84,6 +87,25 @@ describe("ExpertReviewWorkspace", () => {
     ).toBeInTheDocument();
 
     expect(listPendingReviews).toHaveBeenCalledWith("test-token");
+  });
+
+  it("shows a completed decision in a read-only reviewed view", async () => {
+    listPendingReviews.mockResolvedValue([]);
+    listReviewedResults.mockResolvedValue([
+      {
+        ...pendingReview,
+        outcome: "modified",
+        final_status: "implemented",
+        final_explanation: "The consultant confirmed the policy.",
+        review_comment: "Verified the configuration.",
+        reviewed_at: "2026-12-10T18:00:00Z",
+      },
+    ]);
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Reviewed (1)" }));
+    expect(screen.getByText(/Final status:/).parentElement).toHaveTextContent("implemented");
+    expect(screen.getByText(/Verified the configuration/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept result/i })).not.toBeInTheDocument();
   });
 
   it("selects a result in another assessment and submits only that result", async () => {
