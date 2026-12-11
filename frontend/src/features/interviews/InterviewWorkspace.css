@@ -494,6 +494,22 @@
   color: #e5d39b;
 }
 
+.answer-proposal-tag--proposed {
+  border-color: #a58048;
+  color: #f0c98b;
+}
+
+.answer-proposal-tag--confirmed,
+.answer-proposal-tag--corrected {
+  border-color: #3a946c;
+  color: #a8f2c9;
+}
+
+.answer-proposal-tag--rejected {
+  border-color: #a06161;
+  color: #ffb4ad;
+}
+
 .answer-proposal-text {
   margin: 13px 0 10px;
   color: var(--text);

@@ -313,7 +313,7 @@ export default function AnswerProposalReview({
                   <div className="answer-proposal-tags">
                     <span className="answer-proposal-tag">Document-derived proposal</span>
                     <span className="answer-proposal-tag is-unverified">Unverified</span>
-                    <span className="answer-proposal-tag">
+                    <span className={`answer-proposal-tag answer-proposal-tag--${proposal.state}`}>
                       {STATE_LABELS[proposal.state] || proposal.state}
                     </span>
                   </div>
