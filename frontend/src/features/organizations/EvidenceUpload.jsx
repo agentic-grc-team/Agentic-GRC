@@ -49,6 +49,7 @@ export default function EvidenceUpload({
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const [result, setResult] = useState(null);
+  const [fileResults, setFileResults] = useState([]);
 
   const isUploading = status === "uploading";
   const isDisabled = disabled || !organizationId || !accessToken || isUploading;
@@ -61,6 +62,7 @@ export default function EvidenceUpload({
     setStatus("idle");
     setMessage("");
     setResult(null);
+    setFileResults([]);
     return () => {
       requestRef.current?.abort();
       requestRef.current = null;
@@ -68,49 +70,75 @@ export default function EvidenceUpload({
     };
   }, [organizationId, assessmentId, sessionId]);
 
-  async function uploadFile(file) {
+  async function uploadFiles(files) {
     if (isDisabled || uploadingRef.current) {
       return;
     }
-    const validationError = validateFile(file);
-    if (validationError) {
-      setStatus("error");
-      setMessage(validationError);
-      setResult(null);
-      return;
-    }
+    const selected = Array.from(files || []);
+    if (!selected.length) return;
 
     const controller = new AbortController();
     requestRef.current = controller;
     uploadingRef.current = true;
-
     setStatus("uploading");
-    setMessage(`Uploading ${file.name}...`);
-    setResult(null);
-
+    const entries = selected.map((file, index) => ({
+      id: index,
+      name: file.name,
+      status: "waiting",
+      message: "Waiting",
+    }));
+    setFileResults(entries);
+    let successes = 0;
+    let failures = 0;
     try {
-      const body = await uploadEvidence(
-        organizationId,
-        file,
-        tokenRef.current,
-        controller.signal,
-        assessmentId,
-        interviewContext,
-      );
-      if (controller.signal.aborted) {
-        return;
+      for (const [index, file] of selected.entries()) {
+        if (controller.signal.aborted) return;
+        const validationError = validateFile(file);
+        if (validationError) {
+          failures += 1;
+          entries[index] = { ...entries[index], status: "error", message: validationError };
+          setFileResults([...entries]);
+          if (selected.length === 1) setMessage(validationError);
+          continue;
+        }
+        entries[index] = { ...entries[index], status: "uploading", message: "Uploading…" };
+        setFileResults([...entries]);
+        setMessage(`Uploading ${file.name}...`);
+        try {
+          const body = await uploadEvidence(
+            organizationId,
+            file,
+            tokenRef.current,
+            controller.signal,
+            assessmentId,
+            interviewContext,
+          );
+          if (controller.signal.aborted) return;
+          successes += 1;
+          entries[index] = {
+            ...entries[index],
+            status: "success",
+            message: "Uploaded",
+            result: body,
+          };
+          setResult(body);
+          setFileResults([...entries]);
+          onUploaded?.(body);
+          if (selected.length === 1)
+            setMessage(body.info || "File uploaded and parsed successfully.");
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          failures += 1;
+          const detail = describeError(error?.status, error?.message);
+          entries[index] = { ...entries[index], status: "error", message: detail };
+          setFileResults([...entries]);
+          if (selected.length === 1) setMessage(detail);
+        }
       }
-
-      setStatus("success");
-      setMessage(body.info || "File uploaded and parsed successfully.");
-      setResult(body);
-      onUploaded?.(body);
-    } catch (error) {
-      if (controller.signal.aborted) {
-        return;
+      setStatus(failures ? "error" : "success");
+      if (selected.length > 1) {
+        setMessage(`${successes} uploaded · ${failures} failed`);
       }
-      setStatus("error");
-      setMessage(describeError(error?.status, error?.message));
     } finally {
       if (requestRef.current === controller) {
         requestRef.current = null;
@@ -120,9 +148,8 @@ export default function EvidenceUpload({
   }
 
   function handleFiles(files) {
-    const file = files?.[0];
-    if (file && !isDisabled) {
-      void uploadFile(file);
+    if (files?.length && !isDisabled) {
+      void uploadFiles(files);
     }
   }
 
@@ -152,12 +179,16 @@ export default function EvidenceUpload({
         <span className="step-indicator">EV</span>
         <div>
           <h2>{title}</h2>
-          <p className="muted-copy">PDF, DOCX, TXT, CSV or XLSX, up to 10MB.</p>
+          <p className="muted-copy">
+            Select one or more PDF, DOCX, TXT, CSV or XLSX files, up to 10MB each.
+          </p>
         </div>
       </div>
 
       {example && (
-        <p id={exampleId} className="evidence-example"><strong>Example evidence.</strong> {example}</p>
+        <p id={exampleId} className="evidence-example">
+          <strong>Example evidence.</strong> {example}
+        </p>
       )}
       <div
         className={`evidence-dropzone${isDragging ? " is-dragging" : ""}${isUploading ? " is-busy" : ""}${isDisabled ? " is-disabled" : ""}`}
@@ -171,11 +202,12 @@ export default function EvidenceUpload({
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
       >
-        <strong>{isDragging ? "Drop the file to upload" : "Drag and drop a file here"}</strong>
+        <strong>{isDragging ? "Drop files to upload" : "Drag and drop files here"}</strong>
         <span>or click to browse</span>
         <input
           ref={inputRef}
           type="file"
+          multiple
           hidden
           disabled={isDisabled}
           accept={ALLOWED_EXTENSIONS.join(",")}
@@ -195,7 +227,17 @@ export default function EvidenceUpload({
         </p>
       )}
 
-      {status === "success" && result?.extracted_content_preview && (
+      {fileResults.length > 1 && (
+        <ul className="evidence-upload-results" aria-label="Upload results">
+          {fileResults.map((file) => (
+            <li key={file.id}>
+              <strong>{file.name}</strong> · {file.message}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {result?.extracted_content_preview && (
         <div className="evidence-preview">
           <span className="muted-copy">{result.original_filename}</span>
           <pre>{result.extracted_content_preview}</pre>

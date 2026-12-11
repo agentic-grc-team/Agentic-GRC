@@ -4,6 +4,7 @@ import ReadRecovery from "../../components/ReadRecovery.jsx";
 
 import { listAssessments } from "../assessments/api.js";
 import { listOrganizations } from "../organizations/api.js";
+import { readAssessment, saveAssessment } from "../workspaceSelection.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
@@ -268,7 +269,8 @@ export default function ReportWorkspace({
         setAssessments(list);
         setIsLoadingAssessments(false);
         if (list.length > 0) {
-          setSelectedAssessmentId(list[0].id);
+          const saved = readAssessment(sessionId, "reports", selectedOrgId);
+          setSelectedAssessmentId(list.find((item) => item.id === saved)?.id || list[0].id);
         } else {
           setSelectedAssessmentId(null);
         }
@@ -282,6 +284,15 @@ export default function ReportWorkspace({
         setIsLoadingAssessments(false);
       });
   }, [selectedOrgId, sessionId, assessmentsRetryCounter]);
+
+  useEffect(() => {
+    if (
+      assessmentsOrgIdRef.current === selectedOrgId &&
+      assessments.some((item) => item.id === selectedAssessmentId)
+    ) {
+      saveAssessment(sessionId, "reports", selectedOrgId, selectedAssessmentId);
+    }
+  }, [sessionId, selectedOrgId, selectedAssessmentId, assessments]);
 
   useEffect(() => {
     if (

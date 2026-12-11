@@ -3332,3 +3332,14 @@ body {
     transition: none;
   }
 }
+.evidence-upload-results {
+  margin: 12px 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.evidence-upload-results li {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}

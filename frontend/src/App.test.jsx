@@ -21,6 +21,10 @@ vi.mock("./auth/AuthProvider.jsx", () => ({
   useAuth: () => authMock,
 }));
 
+vi.mock("./features/reports/ReportWorkspace.jsx", () => ({
+  default: () => <div>Report workspace</div>,
+}));
+
 vi.mock("./api/client.js", () => ({
   checkApiHealth: vi.fn().mockResolvedValue({}),
 }));
@@ -39,6 +43,7 @@ vi.mock("./features/organizations/api.js", () => ({
 
 describe("App sign-in options", () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     Object.assign(authMock, {
       user: null,
       isLoading: false,
@@ -52,6 +57,30 @@ describe("App sign-in options", () => {
       { id: "alpha", name: "Alpha", sector: "Other", size: "Unknown", role: "consultant" },
       { id: "beta", name: "Beta", sector: "Other", size: "Unknown", role: "consultant" },
     ]);
+  });
+
+  it("restores the signed-in user's workspace after refresh and clears it on sign-out", async () => {
+    window.sessionStorage.setItem(
+      "agrc.workspace-selection:member",
+      JSON.stringify({
+        view: "reports",
+        organizationId: "alpha",
+        interviewAssessmentId: "",
+      }),
+    );
+    authMock.user = {
+      id: "member",
+      accessToken: "token",
+      email: "member@example.com",
+      is_platform_admin: true,
+    };
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Reports" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(window.sessionStorage.getItem("agrc.workspace-selection:member")).toBeNull();
   });
 
   it("refreshes the API indicator periodically and recovers without reloading", async () => {
@@ -248,7 +277,7 @@ describe("App sign-in options", () => {
     authMock.user = { accessToken: "token", email: "member@example.com" };
     render(<App />);
     expect(await screen.findByRole("combobox")).toHaveValue("");
-    expect(screen.getByRole("button", { name: /Drag and drop a file here/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /Drag and drop files here/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
