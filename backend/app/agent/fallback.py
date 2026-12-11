@@ -20,6 +20,36 @@ _PATTERNS: list[tuple[AnswerCategory, str]] = [
 ]
 
 
+def _readable_excerpt(message: str, limit: int) -> str:
+    """Keep the fallback excerpt readable without changing its source words."""
+    normalized = " ".join(message.split())
+    if len(normalized) <= limit:
+        return normalized
+    prefix = normalized[: limit - 1]
+    sentence_ends = [match.end() for match in re.finditer(r"[.!?](?=\s|$)", prefix)]
+    if sentence_ends and sentence_ends[-1] >= limit // 2:
+        return prefix[: sentence_ends[-1]] + "…"
+    last_space = prefix.rfind(" ")
+    if last_space > 0:
+        prefix = prefix[:last_space]
+    return prefix.rstrip(" ,;:") + "…"
+
+
+def _literal_quote(message: str, limit: int) -> str:
+    """Take a complete-word fragment directly from the participant's message."""
+    source = message.strip()
+    if len(source) <= limit:
+        return source
+    prefix = source[:limit]
+    sentence_ends = [match.end() for match in re.finditer(r"[.!?](?=\s|$)", prefix)]
+    if sentence_ends and sentence_ends[-1] >= limit // 2:
+        return prefix[: sentence_ends[-1]]
+    last_boundary = list(re.finditer(r"\s+", prefix))
+    if last_boundary:
+        prefix = prefix[: last_boundary[-1].start()]
+    return prefix.rstrip(" ,;:")
+
+
 def heuristic_interpret(last_message: str) -> AnswerInterpretation:
     text = last_message.lower()
     if text.strip().endswith("?") or re.search(r"\bwhat does .* mean\b|\bi don'?t understand\b|\bwhat do you mean\b", text):
@@ -31,8 +61,8 @@ def heuristic_interpret(last_message: str) -> AnswerInterpretation:
         intent=intent,
         category=category,
         specificity=Specificity.vague,  # the heuristic never claims detail
-        summary=last_message[:200],
-        key_quote=last_message[:80],
+        summary=_readable_excerpt(last_message, 200),
+        key_quote=_literal_quote(last_message, 80),
         rationale="Keyword interpretation: the language model was unavailable.",
         confidence=0.3,
     )
