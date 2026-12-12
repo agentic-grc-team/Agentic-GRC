@@ -87,6 +87,7 @@ class _FinalVersion:
 
     row: ControlResult
     agent_trace: DecisionTraceRecord | None
+    agent_requires_human_review: bool
 
 
 def build_cynomi_export(
@@ -120,6 +121,7 @@ def build_cynomi_export(
     not_assessed: list[dict[str, str | None]] = []
     unverified: list[dict[str, Any]] = []
     control_statuses: dict[str, str] = {}
+    evidence_pending: dict[str, bool] = {}
     conditions: list[dict[str, str]] = []
 
     linked_by_code = {control.code: control.linked_evidence for control in data.controls}
@@ -162,6 +164,7 @@ def build_cynomi_export(
             )
             findings.append(finding)
             control_statuses[finding["id"]] = result.control_status
+            evidence_pending[finding["id"]] = result.evidence_pending
             if condition is not None:
                 conditions.append(
                     {
@@ -211,6 +214,7 @@ def build_cynomi_export(
                 # Cynomi's status is remediation progress, so "Not started" covers both partially and not
                 # implemented. The control status of each finding is kept here, so they stay apart.
                 "control_status_by_finding": control_statuses,
+                "evidence_pending_by_finding": evidence_pending,
                 # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
                 "aligo_conditions": conditions,
                 # Final results that rest on a question covering only part of the subcategory (AGRC-277,
@@ -361,8 +365,8 @@ def _finding(
         "evidence": _evidence(result, final, question, code in requested),
         "sources": sources,
         "confidence": confidence,
-        # A person still has to look at it when its status rests on evidence nobody validated.
-        "requires_human_review": result.evidence_pending,
+        # Keep the agent's original flag even after consultant review or evidence verification.
+        "requires_human_review": final.agent_requires_human_review,
         "review": {
             "reviewed_by_role": "aligo_consultant",
             "outcome": "modified" if consultant_version or changed else "accepted",
@@ -394,17 +398,29 @@ def _final_versions(db: Session, organization_id: UUID, assessment_id: UUID) -> 
         .order_by(AssessmentControl.control_code, ControlResult.version_no)
     ).all()
     latest: dict[str, ControlResult] = {}
+    by_id = {row.id: row for row, _ in rows}
     for row, code in rows:
         latest[code] = row
 
     finals = {}
     for code, row in latest.items():
+        agent_row = row
+        seen = set()
+        while agent_row.author_actor != "agent" and agent_row.based_on_result_id in by_id:
+            if agent_row.id in seen:
+                break
+            seen.add(agent_row.id)
+            agent_row = by_id[agent_row.based_on_result_id]
         trace = _trace(db, organization_id, assessment_id, row.trace_id)
         if trace is not None and trace.decision_type == "human_review":
             trace = _trace(db, organization_id, assessment_id, trace.reviews_trace_id)
         if trace is not None and trace.decision_type != "status_assessed":
             trace = None
-        finals[code] = _FinalVersion(row=row, agent_trace=trace)
+        finals[code] = _FinalVersion(
+            row=row, agent_trace=trace,
+            agent_requires_human_review=bool(agent_row.requires_human_review)
+            if agent_row.author_actor == "agent" else False,
+        )
     return finals
 
 
