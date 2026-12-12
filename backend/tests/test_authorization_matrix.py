@@ -113,6 +113,8 @@ MATRIX = [
     Route("GET", f"{AP}/gaps", f"{ASSESSMENT}/gaps", MEMBERS),
     Route("GET", f"{AP}/gaps/runs", f"{ASSESSMENT}/gaps/runs", MEMBERS),
     Route("POST", f"{AP}/gaps/regenerate", f"{ASSESSMENT}/gaps/regenerate", EXPERTS),
+    Route("PUT", f"{AP}/gaps/{{control_code}}/priority", f"{ASSESSMENT}/gaps/PR.AA-01/priority", EXPERTS,
+          json={"priority": "High", "reason": "Authorization matrix"}),
     # Document answers (HU-12, HU-13): only the representative decides
     Route("GET", f"{AP}/passage-matches", f"{ASSESSMENT}/passage-matches", MEMBERS),
     Route("POST", f"{AP}/answer-proposals:generate", f"{ASSESSMENT}/answer-proposals:generate", GENERATORS),

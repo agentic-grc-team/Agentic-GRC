@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db_session
 from app.api.v1.report_access import load_report_input
 from app.db.models import Assessment, User
-from app.schemas.gaps import GapAnalysisRunRead, GapList
+from app.schemas.gaps import Gap, GapAnalysisRunRead, GapList, GapPriorityReviewRequest
 from app.security.auth import get_current_user
 from app.security.expert_reviews import require_expert_review_access
+from app.services.gap_priority import review_gap_priority
 from app.services.gaps import build_gap_list
 from app.services.gap_analysis_runs import list_gap_analysis_runs, record_gap_analysis_run, run_gap_list
 from app.services.reports.source import ReportDataSource, get_report_source
@@ -90,3 +91,23 @@ def regenerate_gap_analysis(
     response = _read_run(run, user)
     db.commit()
     return response
+
+
+@router.put(
+    "/{organization_id}/assessments/{assessment_id}/gaps/{control_code}/priority",
+    response_model=Gap,
+)
+def review_gap_priority_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    control_code: str,
+    request: GapPriorityReviewRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+) -> Gap:
+    """AGRC-276: a consultant changes the priority of a gap, with a reason, or confirms it.
+
+    Severity is not part of the request: the risks and their severities always come from the rule.
+    """
+    return review_gap_priority(db, source, organization_id, assessment_id, control_code, request, user)

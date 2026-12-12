@@ -27,6 +27,7 @@ from app.schemas.report import (
     AssessmentInfo,
     ControlInScope,
     EvidenceReference,
+    GapPriorityReview,
     LINKED_EVIDENCE_VERIFICATION_LABELS,
     LinkedEvidenceFile,
     OrganizationInfo,
@@ -419,7 +420,51 @@ class DbReportSource:
             tenant_evidence=_tenant_evidence(db, organization_id, assessment_id),
             maturity_evidence=maturity_evidence(db, organization_id, assessment_id) if controls else {},
             question_statuses=_question_statuses(db, organization_id, assessment_id, controls, results),
+            priority_reviews=priority_reviews(db, organization_id, assessment_id),
         )
+
+
+# AGRC-276: the trace output of a consultant's priority review (a finding_generated trace).
+PRIORITY_REVIEW_KIND = "priority_review"
+
+
+def priority_reviews(
+    db: Session, organization_id: UUID, assessment_id: UUID
+) -> dict[str, GapPriorityReview]:
+    """The newest priority review of each control in the assessment (AGRC-276).
+
+    The trace is the record: each review is a finding_generated trace by a consultant, so the
+    history of changes and confirmations stays in the trace, and the newest one counts. The report
+    names the reviewer as "Aligo consultant", like the result reviews.
+    """
+    rows = db.execute(
+        select(DecisionTraceRecord.control_ids, DecisionTraceRecord.output, DecisionTraceRecord.created_at)
+        .where(
+            DecisionTraceRecord.organization_id == organization_id,
+            DecisionTraceRecord.assessment_id == assessment_id,
+            DecisionTraceRecord.decision_type == "finding_generated",
+            DecisionTraceRecord.actor_type == "aligo_consultant",
+            DecisionTraceRecord.output["kind"].astext == PRIORITY_REVIEW_KIND,
+        )
+        .order_by(DecisionTraceRecord.created_at, DecisionTraceRecord.id)
+    ).all()
+    reviews: dict[str, GapPriorityReview] = {}
+    for control_ids, output, created_at in rows:
+        if len(control_ids) != 1:
+            continue
+        try:
+            reviews[control_ids[0]] = GapPriorityReview(
+                action=output["action"],
+                rule_priority=output["rule_priority"],
+                priority=output["priority"],
+                reason=output.get("reason"),
+                result_version=output["result_version"],
+                reviewed_by=CONSULTANT_DISPLAY_NAME,
+                reviewed_at=created_at,
+            )
+        except (KeyError, TypeError, ValidationError):
+            logger.warning("Skipping a malformed priority review trace for %s", control_ids[0])
+    return reviews
 
 
 def _tenant_evidence(db: Session, organization_id: UUID, assessment_id: UUID) -> TenantEvidence | None:

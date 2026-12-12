@@ -416,7 +416,8 @@ model, and the model's accuracy and latency are measured separately with the ben
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
   (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them. Risks that
   Aligo has not rated yet are shown without a severity (AGRC-202). Of Aligo's conditions on the
-  rules (Q3), only the PR.AA-03 MFA one is applied (AGRC-278).
+  rules (Q3), the PR.AA-03 MFA one is applied (AGRC-278), and a consultant can change a gap's
+  priority with a written reason or confirm it (AGRC-276, below in the acceptance notes).
 - **Passage matching.** Lexical only, and only the three demo controls have terms. Text inside DOCX
   tables is not extracted, and files without page breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no
   page, only a section and a character range.

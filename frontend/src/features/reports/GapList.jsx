@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import "./GapList.css";
 
 const BASIS_LABELS = {
@@ -132,12 +134,107 @@ function RecommendationsByRisk({ plan, gapsByCode, suffix }) {
   );
 }
 
+const PRIORITIES = ["Critical", "High", "Medium", "Low"];
+
+function PriorityReviewNote({ review }) {
+  if (!review) return null;
+  if (review.action === "changed") {
+    return (
+      <span className="gap-priority-review">
+        {/* The consultant's reason is in the "Why" column, which leads with it (AGRC-276). */}
+        {`Changed by a consultant from ${review.rule_priority}`}
+      </span>
+    );
+  }
+  return <span className="gap-priority-review">Confirmed by a consultant</span>;
+}
+
+// AGRC-276: change the priority with a written reason, or keep the rule's priority to confirm it.
+// Only the priority: the risks and their severities always come from the rule.
+function PriorityReviewForm({ gap, onSubmit, onCancel }) {
+  const rulePriority = gap.priority_review?.rule_priority ?? gap.priority;
+  const [priority, setPriority] = useState(gap.priority);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const isChange = priority !== rulePriority;
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (isChange && !reason.trim()) {
+      setError("Write why the priority changes.");
+      return;
+    }
+    setIsSaving(true);
+    setError("");
+    try {
+      await onSubmit(gap, { priority, reason: reason.trim() || undefined });
+    } catch (caught) {
+      setError(caught?.message || "The priority could not be saved.");
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <form
+      className="gap-priority-form"
+      aria-label={`Review the priority of ${gap.control_code}`}
+      onSubmit={handleSubmit}
+    >
+      <label>
+        Priority
+        <select
+          value={priority}
+          onChange={(event) => setPriority(event.target.value)}
+          disabled={isSaving}
+        >
+          {PRIORITIES.map((value) => (
+            <option key={value} value={value}>
+              {value === rulePriority ? `${value} (rule)` : value}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {isChange ? "Reason (required)" : "Reason (optional)"}
+        <textarea
+          value={reason}
+          maxLength={1000}
+          rows={2}
+          onChange={(event) => setReason(event.target.value)}
+          disabled={isSaving}
+        />
+      </label>
+      <p className="gap-priority-form-hint">
+        {isChange
+          ? `Changes the rule's priority (${rulePriority}) for this assessment. Severity stays as the rule sets it.`
+          : `Confirms the rule's priority (${rulePriority}) for this assessment.`}
+      </p>
+      {error && (
+        <p role="alert" className="report-download-error">
+          {error}
+        </p>
+      )}
+      <div className="gap-priority-form-actions">
+        <button className="primary-button" type="submit" disabled={isSaving}>
+          {isSaving ? "Saving…" : isChange ? "Change priority" : "Confirm priority"}
+        </button>
+        <button className="secondary-button" type="button" onClick={onCancel} disabled={isSaving}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function GapList({
   gapList,
   heading = "Gaps by criticality",
   children = null,
   remediationByRisk = null,
+  onReviewPriority = null,
 }) {
+  const [reviewing, setReviewing] = useState(null);
   if (!gapList) return null;
   const suffix = heading === "Gaps by criticality" ? "" : ` (${heading})`;
 
@@ -153,6 +250,12 @@ export default function GapList({
       {gapList.rules_provisional && (
         <p className="gap-list-provisional">
           {`Priorities and risks follow Aligo's classification guide and are provisional until Aligo confirms them (rules ${gapList.rules_version}).`}
+        </p>
+      )}
+      {gapList.gaps.some((gap) => gap.priority_review) && (
+        <p className="gap-list-provisional">
+          A consultant reviewed the priorities marked &quot;Changed&quot; or &quot;Confirmed&quot;
+          for this assessment; the others are still provisional.
         </p>
       )}
       {gapList.remediation_rules_provisional && gapList.gaps.length > 0 && (
@@ -206,6 +309,28 @@ export default function GapList({
                     ) : (
                       <span className="gap-priority gap-priority--none">Not classified</span>
                     )}
+                    <PriorityReviewNote review={gap.priority_review} />
+                    {onReviewPriority &&
+                      gap.classified &&
+                      (reviewing === gap.control_code ? (
+                        <PriorityReviewForm
+                          gap={gap}
+                          onSubmit={async (...args) => {
+                            await onReviewPriority(...args);
+                            setReviewing(null);
+                          }}
+                          onCancel={() => setReviewing(null)}
+                        />
+                      ) : (
+                        <button
+                          className="link-button gap-priority-review-button"
+                          type="button"
+                          onClick={() => setReviewing(gap.control_code)}
+                          aria-label={`Review the priority of ${gap.control_code}`}
+                        >
+                          Review priority
+                        </button>
+                      ))}
                   </td>
                   <td>
                     {gap.risks.length === 0 ? (
