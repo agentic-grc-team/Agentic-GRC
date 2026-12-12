@@ -330,9 +330,7 @@ describe("GapList priority review (AGRC-276)", () => {
       />,
     );
 
-    expect(
-      screen.getByText("Changed by a consultant from High: Only two test accounts are affected."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Changed by a consultant from High")).toBeInTheDocument();
     expect(screen.getByText("Confirmed by a consultant")).toBeInTheDocument();
     expect(screen.getByText(/the others are still provisional/)).toBeInTheDocument();
     // Without a handler (a representative, or the demo), there is nothing to edit.

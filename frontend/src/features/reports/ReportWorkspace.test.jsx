@@ -2032,11 +2032,7 @@ describe("ReportWorkspace", () => {
     });
     fireEvent.click(within(form).getByRole("button", { name: "Change priority" }));
 
-    expect(
-      await screen.findByText(
-        "Changed by a consultant from High: Legacy systems are being retired.",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Changed by a consultant from High")).toBeInTheDocument();
     expect(reviewGapPriority).toHaveBeenCalledWith(
       "org-1",
       "assess-1",

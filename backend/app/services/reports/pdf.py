@@ -786,16 +786,9 @@ def render_report_pdf(
                 gap_heading.append(
                     Paragraph(f"Priority rationale: {_escape(gap.reason)}", body_style)
                 )
+            # A changed priority's reason is already in the rationale above (AGRC-276).
             review = gap.priority_review
-            if review is not None and review.action == "changed":
-                gap_heading.append(
-                    Paragraph(
-                        f"Priority changed by a consultant from {_escape(review.rule_priority)} "
-                        f"to {_escape(review.priority)}. Reason: {_escape(review.reason or '')}",
-                        body_style,
-                    )
-                )
-            elif review is not None:
+            if review is not None and review.action == "confirmed":
                 gap_heading.append(
                     Paragraph("Priority confirmed by a consultant for this assessment.", body_style)
                 )

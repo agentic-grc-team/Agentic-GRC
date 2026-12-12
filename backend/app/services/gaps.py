@@ -140,7 +140,15 @@ def build_gap_list(
         )
         if review is not None:
             reviews[result.code] = review
-            classification = replace(classification, priority=review.priority)
+            # A changed priority carries the consultant's reason, so the rationale and the
+            # recommendation's justification never pair the new priority with the rule's reason.
+            reason = (
+                f"Changed by a consultant from {review.rule_priority} to {review.priority}: "
+                f"{review.reason} Rule: {classification.reason}"
+                if review.action == "changed"
+                else classification.reason
+            )
+            classification = replace(classification, priority=review.priority, reason=reason)
         classified.append(classification)
 
     def gap(

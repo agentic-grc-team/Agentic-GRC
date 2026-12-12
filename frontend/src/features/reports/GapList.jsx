@@ -90,7 +90,8 @@ function PriorityReviewNote({ review }) {
   if (review.action === "changed") {
     return (
       <span className="gap-priority-review">
-        {`Changed by a consultant from ${review.rule_priority}: ${review.reason}`}
+        {/* The consultant's reason is in the "Why" column, which leads with it (AGRC-276). */}
+        {`Changed by a consultant from ${review.rule_priority}`}
       </span>
     );
   }

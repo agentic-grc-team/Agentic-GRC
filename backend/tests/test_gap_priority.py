@@ -141,8 +141,81 @@ def test_a_consultant_changes_the_priority_with_a_reason_kept_in_the_trace(db, p
     exported = context["client"].get(context["base"] + "/report.json").json()
     assert exported["gap_list"]["gaps"][0]["priority_review"]["action"] == "changed"
     pdf_text = extract_pdf_text(context["client"].get(context["base"] + "/report.pdf").content)
-    assert "Priority changed by a consultant from High to Medium" in pdf_text
+    assert "Changed by a consultant from High to Medium" in pdf_text
+    # The rationale and the recommendation's justification carry the consultant's reason, so the
+    # new priority is never paired with the rule's own reason alone (review of #168).
+    assert listed["reason"].startswith(
+        "Changed by a consultant from High to Medium: Only the test tenant's two admin accounts are affected."
+    )
+    assert "Rule: " in listed["reason"]
+    assert "Priority Medium: Changed by a consultant from High to Medium" in listed["remediation"]["justification"]
     assert "the other priorities are still provisional" in pdf_text
+
+
+def test_a_confirmation_keeps_the_rule_reason(db, priority_context):
+    rule_reason = _review(priority_context, "High").json()["reason"]
+
+    assert not rule_reason.startswith("Changed by a consultant")
+
+
+def test_the_demo_report_priorities_cannot_be_changed():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+
+    from app.schemas.gaps import GapPriorityReviewRequest
+    from app.services.gap_priority import review_gap_priority
+
+    data = report_input(**{"PR.AA-03": [consultant_version("not_implemented")]})
+    data.is_demo_data = True
+    source = SimpleNamespace(load=lambda *args: data)
+    admin = SimpleNamespace(id=uuid4(), is_platform_admin=True)
+    db = Mock()
+
+    with pytest.raises(HTTPException) as raised:
+        review_gap_priority(
+            db, source, data.organization.id, data.assessment.id, "PR.AA-03",
+            GapPriorityReviewRequest(priority="Low", reason="Demo."), admin,
+        )
+
+    assert raised.value.status_code == 409
+    db.commit.assert_not_called()
+
+
+def test_only_consultant_priority_review_traces_count(db, priority_context):
+    from app.schemas.decision_trace import DecisionTrace
+    from app.services.decision_traces import record_trace
+
+    context = priority_context
+    common = {
+        "organization_id": context["org"].id,
+        "assessment_id": context["assessment"].id,
+        "decision_type": "finding_generated",
+        "control_ids": ["PR.AA-03"],
+        "kb_version": context["assessment"].kb_version,
+        "rationale": "Not a priority review.",
+    }
+    review_output = {
+        "kind": "priority_review", "action": "changed", "rule_priority": "High",
+        "priority": "Low", "reason": "Fake.", "result_version": 1,
+    }
+    # An agent trace shaped like a review, and a consultant trace of another kind.
+    record_trace(db, DecisionTrace(
+        **common, actor_type="agent", prompt_id="rule:risk-classification", prompt_version="0.3",
+        sources=[{"type": "interview_turn", "ref": "interview_turn:1"}], output=review_output,
+    ))
+    record_trace(db, DecisionTrace(
+        **common, actor_type="aligo_consultant", actor_user_id=context["consultant"].id,
+        output={**review_output, "kind": "other"},
+    ))
+    db.commit()
+
+    gap = context["client"].get(context["base"] + "/gaps").json()["gaps"][0]
+
+    assert gap["priority"] == "High"
+    assert "priority_review" not in gap
 
 
 def test_changing_a_priority_needs_a_reason(db, priority_context):
@@ -278,7 +351,8 @@ def test_the_gaps_are_ordered_by_the_consultant_priority():
 
     assert gaps[0].control_code == last
     assert gaps[0].priority == "Critical"
-    assert gaps[0].reason == build_gap_list(report_input(**{last: [consultant_version("not_implemented")]}), NOW).gaps[0].reason
+    rule_reason = build_gap_list(report_input(**{last: [consultant_version("not_implemented")]}), NOW).gaps[0].reason
+    assert gaps[0].reason == f"Changed by a consultant from {rule_priority} to Critical: Reason. Rule: {rule_reason}"
 
 
 def test_a_review_of_another_rule_priority_does_not_apply():
