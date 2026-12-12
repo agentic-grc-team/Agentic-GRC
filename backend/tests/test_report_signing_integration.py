@@ -422,6 +422,10 @@ def test_a_signed_pdf_stays_available_in_each_language(db, signing_context):
     english_state = client.get(base + "/signature").json()
     assert english_state["active"]["report_id"] == english["report_id"]
     assert english_state["signed_languages"] == ["en", "es"]
+    # Review of #160: the same content cannot be signed again in either language, even though the
+    # newest version overall is in the other language.
+    assert client.post(base + "/finalize?language=es").status_code == 409
+    assert client.post(base + "/finalize").status_code == 409
     spanish_state = client.get(base + "/signature?language=es").json()
     assert spanish_state["active"]["report_id"] == spanish["report_id"]
     assert spanish_state["latest"]["report_id"] == spanish["report_id"]

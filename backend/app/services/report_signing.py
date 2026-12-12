@@ -238,7 +238,10 @@ def finalize_signed_report(
         verification_url=verification_url,
     )
     snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list, language)
-    previous = latest_signed_report(db, view.organization.id, view.assessment.id)
+    # Compared with the newest version in the language being signed: the digests of two languages
+    # never match, so the newest version in the other language would let the same content be
+    # signed again (review of #160).
+    previous = latest_signed_report(db, view.organization.id, view.assessment.id, language)
     if (
         previous is not None
         and previous.status == "active"

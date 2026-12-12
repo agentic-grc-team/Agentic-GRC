@@ -157,6 +157,7 @@ def get_report_pdf_endpoint(
         if compare_with is None
         else None
     )
+    # The default lookup already filters by language; this also covers a lookup overridden in tests.
     if signed is not None and signed_language(signed) != language:
         signed = None
     if signed is not None and compare_with is None:
