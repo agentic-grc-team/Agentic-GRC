@@ -212,18 +212,21 @@ def test_another_organization_gets_not_found(api, setup):
     assert client.get(url(setup, f"/{snapshot['id']}")).status_code == 404
 
 
-def test_a_collection_stores_the_three_checks_as_evidence_for_their_subcategories(api, setup, db):
+def test_a_collection_stores_the_checks_as_evidence_for_their_subcategories(api, setup, db):
     mfa = make_control(db, setup.organization, setup.assessment, control_code="PR.AA-03")
 
     body = api(setup.consultant).post(url(setup)).json()
 
     checks = {check["check_id"]: check for check in body["checks"]}
-    assert set(checks) == {"mfa_required", "global_admin_count", "inactive_accounts"}
+    assert set(checks) == {"mfa_required", "global_admin_count", "inactive_accounts", "mfa_registration"}
     assert checks["mfa_required"]["outcome"] == "fail"
     assert checks["mfa_required"]["assessment_control_id"] == str(mfa.id)
     assert checks["global_admin_count"]["outcome"] == "pass"
     assert checks["global_admin_count"]["assessment_control_id"] is None  # no PR.AA-05 in this assessment
     assert checks["inactive_accounts"]["outcome"] == "fail"
+    # The sample's legacy administrator never registered a method; it is evidence for PR.AA-03 too.
+    assert checks["mfa_registration"]["outcome"] == "fail"
+    assert checks["mfa_registration"]["assessment_control_id"] == str(mfa.id)
     for check in checks.values():
         assert check["snapshot_id"] == body["id"]
         assert check["evaluated_at"] == body["collected_at"]
