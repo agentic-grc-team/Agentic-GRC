@@ -27,6 +27,12 @@ from app.schemas.report import (
     SignedReportSummary,
 )
 from app.services.reports.pdf import render_report_pdf
+from app.services.report_certificate_signing import (
+    ReportCertificate,
+    load_report_certificate,
+    sign_report_json,
+    sign_report_pdf,
+)
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,25 @@ def load_signing_key(value: SecretStr | str | None) -> SigningKey | None:
         private_key=private_key,
         public_key_bytes=public_bytes,
         key_id=hashlib.sha256(public_bytes).hexdigest()[:16],
+    )
+
+
+def certificate_signing_enabled(settings: Settings) -> bool:
+    return (
+        settings.report_certificate_signing_required
+        or settings.report_certificate_path is not None
+        or settings.report_certificate_password is not None
+    )
+
+
+def configured_certificate(settings: Settings) -> ReportCertificate | None:
+    if not certificate_signing_enabled(settings):
+        return None
+    if settings.report_certificate_path is None or settings.report_certificate_password is None:
+        raise ValueError("Report certificate signing is not fully configured.")
+    return load_report_certificate(
+        settings.report_certificate_path,
+        settings.report_certificate_password.get_secret_value().encode("utf-8"),
     )
 
 
@@ -116,6 +141,7 @@ def signed_report_summary(report: SignedReport) -> SignedReportSummary:
         verification_url=report.verification_url,
         revoked_at=report.revoked_at,
         revocation_reason=report.revocation_reason,
+        certificate_sha256=report.certificate_sha256,
     )
 
 
@@ -154,7 +180,11 @@ def finalize_signed_report(
     user: User,
     settings: Settings,
     gap_list: GapList | None = None,
+    approval_name: str | None = None,
 ) -> SignedReport:
+    certificate = configured_certificate(settings)
+    if certificate is not None and not approval_name:
+        raise ValueError("The approving consultant's name is required.")
     key = load_signing_key(settings.report_signing_private_key)
     if key is None:
         raise ValueError("Report signing is not configured.")
@@ -189,6 +219,7 @@ def finalize_signed_report(
         signed_at=signed_at,
         key_id=key.key_id,
         verification_url=verification_url,
+        approval_name=approval_name if certificate is not None else None,
     )
     snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list)
     previous = latest_signed_report(db, view.organization.id, view.assessment.id)
@@ -196,11 +227,28 @@ def finalize_signed_report(
         previous is not None
         and previous.status == "active"
         and previous.snapshot_sha256 == snapshot_digest
+        and (certificate is None or previous.certificate_sha256 is not None)
     ):
         raise ValueError(
             "The report content already matches the latest signed version."
         )
     pdf_bytes = render_report_pdf(view, signature_stamp=stamp, gap_list=gap_list)
+    signed_json = None
+    json_signature = None
+    if certificate is not None:
+        # Approval metadata is signed, but is excluded from the content-change digest.
+        snapshot["approval"] = {
+            "consultant_name": approval_name,
+            "consultant_email": user.email,
+            "approved_at": signed_at.isoformat(),
+            "report_id": str(report_id),
+            "version_no": version_no,
+            "signer": "Aligo",
+            "certificate_sha256": certificate.fingerprint,
+        }
+        signed_json = json.dumps(snapshot, ensure_ascii=False, indent=2).encode("utf-8")
+        pdf_bytes = sign_report_pdf(pdf_bytes, certificate)
+        json_signature = sign_report_json(signed_json, certificate)
     pdf_digest, signature = sign_pdf_digest(pdf_bytes, key)
     record = SignedReport(
         id=report_id,
@@ -213,6 +261,9 @@ def finalize_signed_report(
         report_snapshot=snapshot,
         snapshot_sha256=snapshot_digest,
         pdf_bytes=pdf_bytes,
+        signed_json_bytes=signed_json,
+        json_cms_signature=json_signature,
+        certificate_sha256=certificate.fingerprint if certificate is not None else None,
         pdf_sha256=pdf_digest,
         signature=signature,
         public_key=key.public_key_bytes,

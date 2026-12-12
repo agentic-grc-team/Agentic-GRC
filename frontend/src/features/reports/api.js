@@ -14,9 +14,12 @@ export function getReportSignatureState(organizationId, assessmentId, accessToke
   return apiRequest(`${reportPath(organizationId, assessmentId)}/signature`, { accessToken });
 }
 
-export function finalizeReport(organizationId, assessmentId, accessToken) {
+export function finalizeReport(organizationId, assessmentId, accessToken, approvalName) {
   return apiRequest(`${reportPath(organizationId, assessmentId)}/finalize`, {
     method: "POST",
+    ...(approvalName === undefined
+      ? {}
+      : { body: JSON.stringify({ approval_name: approvalName }) }),
     accessToken,
   });
 }
@@ -116,12 +119,12 @@ function downloadReportFile(
   organizationId,
   assessmentId,
   accessToken,
-  { extension, accept, name = "report" },
+  { extension, accept, name = "report", fallbackName = name },
 ) {
   // Goes through the same 401 retry as apiRequest, so a download after the tab was in the
   // background does not fail on a token that expired meanwhile.
   return withAccessTokenRetry(accessToken, (token) =>
-    fetchReportFile(organizationId, assessmentId, token, { extension, accept, name }),
+    fetchReportFile(organizationId, assessmentId, token, { extension, accept, name, fallbackName }),
   );
 }
 
@@ -129,7 +132,7 @@ async function fetchReportFile(
   organizationId,
   assessmentId,
   accessToken,
-  { extension, accept, name },
+  { extension, accept, name, fallbackName },
 ) {
   const headers = new Headers();
   headers.set("Accept", accept);
@@ -158,7 +161,7 @@ async function fetchReportFile(
   const disposition = response.headers?.get?.("Content-Disposition");
   const match =
     typeof disposition === "string" ? disposition.match(/filename="?([^";]+)"?/i) : null;
-  const filename = match ? match[1] : `agentic-grc-${name}-${assessmentId}.${extension}`;
+  const filename = match ? match[1] : `agentic-grc-${fallbackName}-${assessmentId}.${extension}`;
 
   return { blob, filename };
 }
@@ -182,6 +185,15 @@ export function downloadReportJson(organizationId, assessmentId, accessToken) {
   return downloadReportFile(organizationId, assessmentId, accessToken, {
     extension: "json",
     accept: "application/json",
+  });
+}
+
+export function downloadSignedJsonBundle(organizationId, assessmentId, reportId, accessToken) {
+  return downloadReportFile(organizationId, assessmentId, accessToken, {
+    extension: "zip",
+    accept: "application/zip",
+    name: `report/signature/${encodeURIComponent(reportId)}/json`,
+    fallbackName: `signed-json-${reportId}`,
   });
 }
 
