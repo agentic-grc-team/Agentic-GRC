@@ -125,6 +125,25 @@ Policies keep control matrices and RACI tables in Word tables. Extraction reads 
 
 The splitting rule changed, so the matcher is now `lexical-0.5`. Files uploaded before keep the text extracted at upload; only new uploads get the row-by-row text. Tests: `tests/test_docx_tables.py` (Spanish and English tables).
 
+## Aligo's Spanish test documents (Q8)
+
+On 11 December 2026 Aligo sent three Spanish documents of one fictional organization, written in the style of the policies its clients send, with 13 expected judgments, one per document and subcategory (Q8). At Aligo's request the documents and their labels stay out of this repository, so this section gives only the result and quotes none of their text. They were matched with `lexical-0.5` against the 22 csf-0.3 subcategories, on the text an upload extracts:
+
+| Document | Expected subcategories | Subcategories with a proposed passage |
+| :-- | :-- | :-- |
+| Access-control policy, approved | GV.PO-01, GV.PO-02, PR.AA-01, PR.AA-03, PR.AA-05 | PR.AA-03, PR.AA-05; also PR.AA-02, which Aligo does not expect |
+| Backup and restore procedure with its test records, approved | RC.RP-02, RC.RP-05, PR.DS-11, ID.AM-05 | RC.RP-02, RC.RP-05, PR.DS-11 |
+| Incident procedure, unapproved draft | RS.MA-02, RS.MA-03, RS.MA-04, GV.PO-01 | none |
+
+Five of the 13 expected subcategories get a proposed passage, and for each of them the proposals include a passage Aligo quotes. One proposal is not expected: a passage on unique, named accounts matches PR.AA-02 through its supporting term for shared accounts, while Aligo places it under PR.AA-01. A match is not a judgment (see "A match is not evidence"): whether a document is sufficient, partial or insufficient, which is what Aligo's labels give, is decided in HU-13 and by the consultant. This measures only which passages reach them.
+
+The eight misses have four causes. Each was checked with sentences of our own, not Aligo's:
+
+- **A verb form the terms do not list.** The terms have the infinitive and the form with "se" ("deshabilitar la cuenta", "se deshabilita la cuenta"), not the third person without "se", so a sentence saying which team disables the accounts of people who leave matches no PR.AA-01 term.
+- **A word inside a term.** Terms are whole phrases, so an adverb between "se escalan" and "a" leaves RS.MA-04 without a match.
+- **Security context only from the passage and its section.** RS.MA-02 and GV.PO-02 need a security word in the passage or in its section heading, not in the document title. In a document whose title says what it is about, a paragraph on telling a false positive from an incident, or on reviewing "this policy" once a year, therefore gets no match.
+- **No terms for what the passage shows.** A severity table (RS.MA-03), the approval line of a document control table (GV.PO-01) and recovery tiers by business impact (ID.AM-05, which they match as RC.RP-02) use none of the terms of those subcategories.
+
 ## Not in this version
 
 - Tables nested inside a table cell, and text in headers, footers and text boxes, are not extracted.

@@ -263,7 +263,9 @@ base, and what is still open:
   `backend/app/services/passage_matching.py`) has English and Spanish terms for all 22
   subcategories, so documents get proposed passages and answer proposals for them. A passage that
   describes a practice without naming any of its terms is not found (see
-  `docs/design/hu12-passage-matching.md`).
+  `docs/design/hu12-passage-matching.md`). On Aligo's three Spanish test documents (Q8, kept out of
+  this repository) it proposes passages for 5 of the 13 expected subcategories, none for the draft
+  incident procedure; the design document gives the result and its causes.
 - **Microsoft 365 checks** cover PR.AA-01, PR.AA-03 and PR.AA-05 only.
 - **Questions from YAML only.** There is no loader for the knowledge-base tables, so a csf-0.3
   interview uses the YAML questions, which is allowed only in `synthetic` data mode. Block interviews
