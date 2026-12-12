@@ -24,24 +24,41 @@ from app.services.report_certificate_signing import (
 )
 
 
-@pytest.fixture
-def bundle(tmp_path):
-    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Aligo Test")])
+def _make_bundle(
+    tmp_path,
+    *,
+    key_size=3072,
+    valid_from=-1,
+    valid_until=30,
+    digital_signature=True,
+    content_commitment=True,
+    include_key_usage=True,
+):
+    key = rsa.generate_private_key(
+        public_exponent=65537, key_size=key_size
+    )
+    name = x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, "Aligo Test")]
+    )
     now = datetime.now(timezone.utc)
-    cert = (
+    builder = (
         x509.CertificateBuilder()
         .subject_name(name)
         .issuer_name(name)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now - timedelta(days=1))
-        .not_valid_after(now + timedelta(days=30))
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .not_valid_before(now + timedelta(days=valid_from))
+        .not_valid_after(now + timedelta(days=valid_until))
         .add_extension(
+            x509.BasicConstraints(ca=False, path_length=None),
+            critical=True,
+        )
+    )
+    if include_key_usage:
+        builder = builder.add_extension(
             x509.KeyUsage(
-                digital_signature=True,
-                content_commitment=True,
+                digital_signature=digital_signature,
+                content_commitment=content_commitment,
                 key_encipherment=False,
                 data_encipherment=False,
                 key_agreement=False,
@@ -52,8 +69,7 @@ def bundle(tmp_path):
             ),
             critical=True,
         )
-        .sign(key, hashes.SHA256())
-    )
+    cert = builder.sign(key, hashes.SHA256())
     password = b"fixture-only-password"
     path = tmp_path / "aligo-test.p12"
     path.write_bytes(
@@ -63,6 +79,11 @@ def bundle(tmp_path):
         )
     )
     return path, password
+
+
+@pytest.fixture
+def bundle(tmp_path):
+    return _make_bundle(tmp_path)
 
 
 def _trust(material):
@@ -100,6 +121,20 @@ def test_pades_covers_pdf_and_detects_single_byte_change(bundle):
     status = _pdf_status(signed, material)
     assert status.bottom_line
     assert status.coverage == SignatureCoverageLevel.ENTIRE_FILE
+
+    # A valid approval signature is insufficient: require PDF certification
+    # with a DocMDP transform that explicitly prohibits all modifications.
+    reader = PdfFileReader(BytesIO(signed))
+    certification = reader.root["/Perms"]["/DocMDP"]
+    assert str(certification["/SubFilter"]) == "/ETSI.CAdES.detached"
+    references = certification["/Reference"]
+    docmdp = [
+        ref.get_object()
+        for ref in references
+        if str(ref.get_object()["/TransformMethod"]) == "/DocMDP"
+    ]
+    assert len(docmdp) == 1
+    assert docmdp[0]["/TransformParams"]["/P"] == 1
     assert status.signing_cert.dump() == material.certificate.public_bytes(serialization.Encoding.DER)
     assert b"APPROVAL_MARKER" in signed
     changed = signed.replace(b"APPROVAL_MARKER", b"BPPROVAL_MARKER", 1)
@@ -127,3 +162,61 @@ def test_wrong_password_and_missing_file_fail_closed(bundle):
         load_report_certificate(path.with_name("missing.p12"), password)
     with pytest.raises(ValueError, match="must not be empty"):
         load_report_certificate(path, b"")
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        pytest.param(
+            {"valid_from": -30, "valid_until": -1},
+            "not currently valid",
+            id="expired-certificate",
+        ),
+        pytest.param(
+            {"valid_from": 1, "valid_until": 30},
+            "not currently valid",
+            id="not-yet-valid-certificate",
+        ),
+        pytest.param(
+            {"key_size": 1024},
+            "at least 2048 bits",
+            id="weak-rsa-key",
+        ),
+        pytest.param(
+            {"content_commitment": False},
+            "digital signature and content commitment",
+            id="missing-content-commitment",
+        ),
+        pytest.param(
+            {"digital_signature": False},
+            "digital signature and content commitment",
+            id="missing-digital-signature-usage",
+        ),
+        pytest.param(
+            {"include_key_usage": False},
+            "must declare signing key usage",
+            id="missing-key-usage-extension",
+        ),
+    ],
+)
+def test_invalid_certificate_fails_closed(tmp_path, options, message):
+    bundle = _make_bundle(tmp_path, **options)
+    with pytest.raises(ValueError, match=message):
+        load_report_certificate(*bundle)
+
+
+def test_certificate_private_key_mismatch_fails_closed(bundle, monkeypatch):
+    material = load_report_certificate(*bundle)
+    unrelated_key = rsa.generate_private_key(
+        public_exponent=65537, key_size=3072
+    )
+
+    # Exercise our own defensive validation independently of PKCS#12 parsing.
+    monkeypatch.setattr(
+        pkcs12,
+        "load_key_and_certificates",
+        lambda *_: (unrelated_key, material.certificate, []),
+    )
+
+    with pytest.raises(ValueError, match="private key do not match"):
+        load_report_certificate(*bundle)

@@ -439,3 +439,43 @@ def test_certificate_signed_report_round_trip(db, signing_context, bundle):
     assert client.get(base + ".json").content == json_bytes
     assert client.post(base + f"/signature/{report_id}/revoke", json={"reason": "Test revocation"}).status_code == 200
     assert client.get(bundle_url).status_code == 404
+
+
+def test_administrator_cannot_finalize_certificate_report(
+    db, signing_context, bundle
+):
+    client, base, assessment, actor, _, _, settings, _ = signing_context
+    administrator = make_user(db)
+    db.add(
+        OrganizationMembership(
+            organization_id=assessment.organization_id,
+            user_id=administrator.id,
+            role="administrator",
+        )
+    )
+    db.commit()
+
+    path, password = bundle
+    settings.report_certificate_signing_required = True
+    settings.report_certificate_path = path
+    settings.report_certificate_password = SecretStr(password.decode())
+
+    actor[0] = administrator
+
+    state = client.get(base + "/signature")
+    assert state.status_code == 200
+    assert state.json()["certificate_signing"] is True
+    assert state.json()["signing_available"] is True
+    assert state.json()["can_finalize"] is False
+
+    response = client.post(
+        base + "/finalize",
+        json={"approval_name": "Administrator"},
+    )
+    assert response.status_code == 403, response.text
+
+    assert db.scalar(
+        select(SignedReport.id).where(
+            SignedReport.assessment_id == assessment.id
+        )
+    ) is None
