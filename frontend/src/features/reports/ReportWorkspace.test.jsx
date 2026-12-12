@@ -6,6 +6,7 @@ import { listOrganizations } from "../organizations/api.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadSignedJsonBundle,
   downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
@@ -32,6 +33,7 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  downloadSignedJsonBundle: vi.fn(),
   downloadCynomiJson: vi.fn(),
   getPostureTrend: vi.fn(),
   downloadRoadmapCsv: vi.fn(),
@@ -288,6 +290,7 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    downloadSignedJsonBundle.mockReset();
     downloadCynomiJson.mockReset();
     getPostureTrend.mockReset();
     getPostureTrend.mockResolvedValue({ points: [] });
@@ -454,6 +457,112 @@ describe("ReportWorkspace", () => {
       assessment: { ...mockReportView.assessment, status: "completed" },
     });
   }
+
+  it("requires the consultant name for certificate approval and downloads the matching ZIP", async () => {
+    mockCompletedReport();
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      certificate_signing: true,
+      latest: null,
+    });
+    const signed = { ...signedVersion(1), certificate_sha256: "a".repeat(64) };
+    finalizeReport.mockResolvedValue(signed);
+    const prompt = vi
+      .spyOn(window, "prompt")
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce("  ")
+      .mockReturnValue("  Consultant Alice  ");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    URL.createObjectURL = vi.fn(() => "blob:signed-json");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    downloadSignedJsonBundle.mockResolvedValue({ blob: new Blob(["zip"]), filename: "signed.zip" });
+    render(<ReportWorkspace accessToken="test-token" />);
+    const finalize = await screen.findByRole("button", { name: "Finalize and sign report" });
+    fireEvent.click(finalize);
+    expect(finalizeReport).not.toHaveBeenCalled();
+    fireEvent.click(finalize);
+    expect(finalizeReport).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter your full name/)).toBeInTheDocument();
+    fireEvent.click(finalize);
+    expect(prompt).toHaveBeenCalledTimes(3);
+    expect(finalizeReport).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      "test-token",
+      "Consultant Alice",
+    );
+    const download = await screen.findByRole("button", {
+      name: "Download signed JSON + signature",
+    });
+    fireEvent.click(download);
+    expect(downloadSignedJsonBundle).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      signed.report_id,
+      "test-token",
+    );
+    expect(
+      await screen.findByText("Signed JSON and detached signature downloaded."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign new version" }));
+    expect(finalizeReport).toHaveBeenCalledTimes(2);
+    expect(finalizeReport).toHaveBeenLastCalledWith(
+      "org-1",
+      "assess-1",
+      "test-token",
+      "Consultant Alice",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Sign new version" })).toBeEnabled(),
+    );
+  });
+
+  it("uses the active certificate version for ZIP downloads, even when the latest is revoked", async () => {
+    mockCompletedReport();
+    const active = { ...signedVersion(1), certificate_sha256: "a".repeat(64) };
+    const latest = { ...signedVersion(2, "revoked"), certificate_sha256: "b".repeat(64) };
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: false,
+      latest,
+      active,
+    });
+    URL.createObjectURL = vi.fn(() => "blob:active-json");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    downloadSignedJsonBundle.mockResolvedValue({ blob: new Blob(["zip"]), filename: "active.zip" });
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Download signed JSON + signature" }),
+    );
+    expect(downloadSignedJsonBundle).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      active.report_id,
+      "test-token",
+    );
+    expect(
+      await screen.findByText("Signed JSON and detached signature downloaded."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not offer a signed JSON bundle for a legacy signature", async () => {
+    mockCompletedReport();
+    const active = signedVersion(1);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: active,
+      active,
+    });
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Report version 1" });
+    expect(
+      screen.queryByRole("button", { name: "Download signed JSON + signature" }),
+    ).not.toBeInTheDocument();
+  });
 
   it("warns when the active signed report is out of date", async () => {
     mockCompletedReport();

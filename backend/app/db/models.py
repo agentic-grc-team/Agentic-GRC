@@ -1334,6 +1334,12 @@ class SignedReport(Base):
         CheckConstraint("length(pdf_sha256) = 64", name="pdf_sha256_length"),
         CheckConstraint("length(snapshot_sha256) = 64", name="snapshot_sha256_length"),
         CheckConstraint(
+            "(signed_json_bytes IS NULL AND json_cms_signature IS NULL AND certificate_sha256 IS NULL) OR "
+            "(signed_json_bytes IS NOT NULL AND json_cms_signature IS NOT NULL AND "
+            "certificate_sha256 IS NOT NULL AND length(certificate_sha256) = 64)",
+            name="certificate_artifacts_complete",
+        ),
+        CheckConstraint(
             "(status = 'revoked') = (revoked_at IS NOT NULL)",
             name="revocation_complete",
         ),
@@ -1356,6 +1362,9 @@ class SignedReport(Base):
     report_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
     snapshot_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     pdf_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    signed_json_bytes: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    json_cms_signature: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    certificate_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     pdf_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     signature: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     public_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
