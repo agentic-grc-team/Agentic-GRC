@@ -227,6 +227,7 @@
 }
 
 .gap-mitigates,
+.gap-risk-categories,
 .gap-cross-cutting {
   margin: 4px 0;
   font-size: 12px;
@@ -234,4 +235,8 @@
 
 .gap-cross-cutting {
   font-weight: 600;
+}
+
+.gap-risk-categories {
+  color: var(--muted);
 }

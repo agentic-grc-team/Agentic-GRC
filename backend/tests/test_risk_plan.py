@@ -48,6 +48,30 @@ def test_each_recommendation_names_the_risks_of_its_gap_and_sits_under_the_worst
     assert [group.label for group in plan.levels][-2:] == ["Risk severity pending Aligo", "No risk named"]
 
 
+def test_each_recommendation_names_the_specific_risk_of_its_gap():
+    # Review of #169: PR.AA-01 and PR.AA-05 share the category "Unauthorized access", but each
+    # recommendation mitigates a different, specific risk.
+    _, gap_list = gap_list_of(**{"PR.AA-01": "not_implemented", "PR.AA-05": "not_implemented"})
+
+    found = items(build_remediation_by_risk(gap_list, "csf-0.3"))
+
+    offboarding, review = found["PR.AA-01"][1], found["PR.AA-05"][1]
+    assert offboarding.specific_risk == remediation.REMEDIATION_TEMPLATES["PR.AA-01"].issue
+    assert review.specific_risk == remediation.REMEDIATION_TEMPLATES["PR.AA-05"].issue
+    assert offboarding.specific_risk != review.specific_risk
+    shared = {risk.name for risk in offboarding.mitigates} & {risk.name for risk in review.mitigates}
+    assert "Unauthorized access" in shared
+
+
+def test_a_gap_with_risks_of_different_severity_goes_under_the_most_severe():
+    # DE.CM-03: Unauthorized access (Extreme) and Privilege escalation (High).
+    rule = risk_classification.classify_gap("DE.CM-03", "not_implemented")
+    assert {severity for _, severity in rule.risks} == {"Extreme", "High"}
+    _, gap_list = gap_list_of(**{"DE.CM-03": "not_implemented"})
+
+    assert items(build_remediation_by_risk(gap_list, "csf-0.3"))["DE.CM-03"][0] == "Extreme"
+
+
 def test_inside_a_level_the_gap_list_order_is_kept():
     _, gap_list = gap_list_of(**{"RS.MA-02": "partially_implemented", "RS.MA-03": "not_implemented", "DE.CM-01": "not_implemented"})
 
@@ -66,8 +90,8 @@ def test_a_recommendation_whose_question_also_maps_to_another_gap_is_cross_cutti
     plan = build_remediation_by_risk(gap_list, "csf-0.3")
     found = items(plan)
 
-    assert found["PR.AA-01"][1].also_addresses == ["PR.AA-05"]
-    assert found["PR.AA-05"][1].also_addresses == []
+    assert found["PR.AA-01"][1].also_relevant_to == ["PR.AA-05"]
+    assert found["PR.AA-05"][1].also_relevant_to == []
     assert plan.cross_cutting == 1
 
 
@@ -76,7 +100,7 @@ def test_a_mapped_subcategory_that_is_not_a_gap_is_not_named():
 
     plan = build_remediation_by_risk(gap_list, "csf-0.3")
 
-    assert items(plan)["PR.AA-01"][1].also_addresses == []
+    assert items(plan)["PR.AA-01"][1].also_relevant_to == []
     assert plan.cross_cutting == 0
 
 
@@ -116,7 +140,10 @@ def test_the_pdf_groups_the_recommendations_by_risk_level():
     text = extract_pdf_text(render_report_pdf(view, gap_list=gap_list))
 
     assert "Recommendations by risk level" in text
-    assert "Cross-cutting: also helps close PR.AA-05" in text
+    assert "Cross-cutting: also relevant to PR.AA-05" in text
+    # The specific risk comes first in the "Mitigates" column, then the category that sets the level.
+    plan_text = text[text.index("Recommendations by risk level"):]
+    assert " ".join(remediation.REMEDIATION_TEMPLATES["PR.AA-01"].issue.split()[:3]) in plan_text
     assert "Extreme risk" in text
 
 

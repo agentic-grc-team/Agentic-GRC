@@ -18,15 +18,17 @@ class RiskRecommendation(BaseModel):
     priority: str | None = None
     task: str
     time_horizon: str
-    # The specific risks the recommendation mitigates: the risks the rule names for its gap.
+    # The specific risk the recommendation mitigates: the consequence of this gap, from the
+    # remediation template's `issue` (review of #169: Aligo asked for the specific risk, not a
+    # generic one).
+    specific_risk: str
+    # The risk categories from Aligo's list that the rule names for the gap, with their severity.
+    # The most severe one decides the level.
     mitigates: list[MitigatedRisk]
-    # Other gaps of this assessment the recommendation also helps close: its knowledge-base
-    # question is mapped to their subcategories too. Empty when it addresses only its own gap.
-    also_addresses: list[str] = []
-
-    @property
-    def cross_cutting(self) -> bool:
-        return bool(self.also_addresses)
+    # Other gaps of this assessment the recommendation is also relevant to: its knowledge-base
+    # question is mapped to their subcategories too (often a secondary, provisional mapping).
+    # Empty when it is relevant only to its own gap.
+    also_relevant_to: list[str] = []
 
 
 class RiskLevelGroup(BaseModel):

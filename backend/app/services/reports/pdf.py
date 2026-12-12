@@ -32,7 +32,7 @@ from app.schemas.report import (
 from app.schemas.gaps import GapList
 from app.schemas.risk_plan import RemediationByRisk
 from app.schemas.roadmap import RemediationRoadmap
-from app.services.risk_plan import build_remediation_by_risk
+from app.services.risk_plan import NO_RISK_NAMED, build_remediation_by_risk
 from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
@@ -1048,14 +1048,14 @@ def _risk_plan_story(
     ]
     for group in plan.levels:
         for index, item in enumerate(group.recommendations):
-            mitigates = "; ".join(
+            categories = "; ".join(
                 f"{risk.name} ({risk.severity or 'severity pending'})" for risk in item.mitigates
-            ) or "No risk named"
+            ) or NO_RISK_NAMED
             recommendation = _escape(item.task)
-            if item.also_addresses:
+            if item.also_relevant_to:
                 recommendation += (
-                    "<br/><i>Cross-cutting: also helps close "
-                    + _escape(", ".join(item.also_addresses))
+                    "<br/><i>Cross-cutting: also relevant to "
+                    + _escape(", ".join(item.also_relevant_to))
                     + "</i>"
                 )
             rows.append(
@@ -1063,15 +1063,19 @@ def _risk_plan_story(
                     Paragraph(_escape(group.label) if index == 0 else "", table_cell_bold),
                     Paragraph(_escape(item.control_code), table_cell_bold),
                     Paragraph(recommendation, table_cell_style),
-                    Paragraph(_escape(mitigates), table_cell_style),
+                    Paragraph(
+                        f"{_escape(item.specific_risk)}<br/><i>{_escape(categories)}</i>",
+                        table_cell_style,
+                    ),
                 ]
             )
     table = Table(rows, colWidths=[2.6 * cm, 2.0 * cm, 7.6 * cm, 4.8 * cm], repeatRows=1)
     table.setStyle(grid_table_style)
     notes = [
-        "Each recommendation is listed under the most severe risk of its gap and names the risks it "
-        "mitigates. Cross-cutting: its knowledge-base question also maps to another gap of this "
-        "assessment."
+        "Each recommendation is listed under the most severe risk of its gap. Mitigates: the specific "
+        "risk of the gap, then the risk categories from Aligo's list that decide the level. "
+        "Cross-cutting: its knowledge-base question also maps to another gap of this assessment "
+        "(provisional mappings)."
     ]
     if plan.without_recommendation:
         notes.append(

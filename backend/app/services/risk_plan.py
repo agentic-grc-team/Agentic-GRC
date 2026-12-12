@@ -11,12 +11,16 @@ the signed snapshot does not change):
   Medium, Low. A gap whose risks Aligo has not rated yet goes under "severity pending", and a gap
   whose rule names no risk (RC.RP-02) under "no risk named". Inside a level the gap list's order
   (most critical first) is kept.
-* A recommendation names the risks it mitigates: the risks the classification rule names for its
-  gap, with their severity. Nothing else is inferred.
-* A recommendation cuts across several gaps when its knowledge-base question, which the
-  recommendation answers, is also mapped to another subcategory that is a gap in this assessment
-  (for example IAM-03, the offboarding question, maps to PR.AA-01 and PR.AA-05). It then names
-  those gaps. Without the knowledge base no recommendation is marked.
+* A recommendation names the specific risk it mitigates: the consequence of its gap, from its
+  remediation template's `issue` (for offboarding: former employees' accounts stay active and can
+  still be used to sign in). Next to it are the risk categories the classification rule names for
+  the gap, with their severity, which decide the level. Nothing else is inferred.
+* A recommendation is cross-cutting when its knowledge-base question, which the recommendation
+  answers, is also mapped to another subcategory that is a gap in this assessment (for example
+  IAM-03, the offboarding question, maps to PR.AA-01 and PR.AA-05). It is then marked as also
+  relevant to those gaps. Most of these are secondary csf-0.3 mappings (below the 0.75 "direct"
+  threshold) and all are provisional, so it says "relevant to", not "closes". Without the
+  knowledge base no recommendation is marked.
 * A gap without a recommendation is listed apart: a person decides what to do about it.
 """
 
@@ -38,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 RULES_ID = "rule:remediation-by-risk-0.1"
 LEVEL_ORDER = ("Extreme", "High", "Medium", "Low", "pending", "none")
+# Same wording in the preview and the PDF (review of #169).
+NO_RISK_NAMED = "No risk from Aligo's list fits this gap"
 LEVEL_LABELS = {
     "Extreme": "Extreme risk",
     "High": "High risk",
@@ -107,8 +113,9 @@ def build_remediation_by_risk(gap_list: GapList, kb_version: str | None) -> Reme
                 priority=gap.priority,
                 task=gap.remediation.task,
                 time_horizon=gap.remediation.time_horizon,
+                specific_risk=gap.remediation.issue,
                 mitigates=[MitigatedRisk(name=risk.name, severity=risk.severity) for risk in gap.risks],
-                also_addresses=sorted((mapped & gap_codes) - {gap.control_code}),
+                also_relevant_to=sorted((mapped & gap_codes) - {gap.control_code}),
             )
         )
 
@@ -124,6 +131,6 @@ def build_remediation_by_risk(gap_list: GapList, kb_version: str | None) -> Reme
         levels=levels,
         without_recommendation=without,
         cross_cutting=sum(
-            1 for group in levels for item in group.recommendations if item.also_addresses
+            1 for group in levels for item in group.recommendations if item.also_relevant_to
         ),
     )

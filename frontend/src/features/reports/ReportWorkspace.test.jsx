@@ -2019,8 +2019,9 @@ describe("ReportWorkspace", () => {
                 priority: gap.priority,
                 task: "Enforce MFA",
                 time_horizon: "Short term",
+                specific_risk: "Administrator accounts can be taken over with a password alone.",
                 mitigates: gap.risks,
-                also_addresses: [],
+                also_relevant_to: [],
               },
             ],
           },
@@ -2032,7 +2033,12 @@ describe("ReportWorkspace", () => {
 
     const extreme = await screen.findByRole("region", { name: "Extreme risk" });
     expect(
-      within(extreme).getByText("Mitigates: Unauthorized access (Extreme)"),
+      within(extreme).getByText(
+        "Mitigates: Administrator accounts can be taken over with a password alone.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(extreme).getByText("Risk category: Unauthorized access (Extreme)"),
     ).toBeInTheDocument();
   });
 

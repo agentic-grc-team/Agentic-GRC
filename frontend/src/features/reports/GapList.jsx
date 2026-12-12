@@ -81,7 +81,7 @@ function GapRemediation({ gap, suffix = "" }) {
 // HU-17: the gaps of an assessment, ordered by criticality, so the security officer knows where to start.
 // The list comes with the report preview and is built from the same report view, so the two always agree.
 // AGRC-272: a saved run reuses this list with its own heading, so its labels stay unique on the page.
-function mitigatedRisks(risks) {
+function riskCategories(risks) {
   if (risks.length === 0) return "No risk from Aligo's list fits this gap";
   return risks
     .map((risk) => `${risk.name} (${risk.severity ?? "severity pending Aligo"})`)
@@ -94,8 +94,10 @@ function RecommendationsByRisk({ plan, gapsByCode, suffix }) {
   return (
     <>
       <p className="gap-list-intro">
-        Grouped by the most severe risk of each gap. A cross-cutting recommendation also helps close
-        other gaps of this assessment: its knowledge-base question maps to them too.
+        Grouped by the most severe risk of each gap. Each recommendation names the specific risk it
+        mitigates, then the risk categories from Aligo&apos;s list that set its level. A
+        cross-cutting recommendation is also relevant to other gaps of this assessment: its
+        knowledge-base question maps to them too (provisional mappings).
       </p>
       {plan.levels.map((group) => (
         <section
@@ -108,10 +110,11 @@ function RecommendationsByRisk({ plan, gapsByCode, suffix }) {
             {group.recommendations.map((item) => (
               <li key={item.control_code}>
                 <strong>{item.control_code}</strong>
-                <p className="gap-mitigates">{`Mitigates: ${mitigatedRisks(item.mitigates)}`}</p>
-                {item.also_addresses.length > 0 && (
+                <p className="gap-mitigates">{`Mitigates: ${item.specific_risk}`}</p>
+                <p className="gap-risk-categories">{`Risk category: ${riskCategories(item.mitigates)}`}</p>
+                {item.also_relevant_to.length > 0 && (
                   <p className="gap-cross-cutting">
-                    {`Cross-cutting: also helps close ${item.also_addresses.join(", ")}`}
+                    {`Cross-cutting: also relevant to ${item.also_relevant_to.join(", ")}`}
                   </p>
                 )}
                 <GapRemediation gap={gapsByCode[item.control_code]} suffix={suffix} />

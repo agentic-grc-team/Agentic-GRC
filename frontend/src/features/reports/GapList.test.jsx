@@ -309,8 +309,9 @@ describe("GapList recommendations by risk level (AGRC-281)", () => {
             priority: "High",
             task: mfaGap.remediation.task,
             time_horizon: "Short term",
+            specific_risk: mfaGap.remediation.issue,
             mitigates: mfaGap.risks,
-            also_addresses: [],
+            also_relevant_to: [],
           },
         ],
       },
@@ -324,8 +325,10 @@ describe("GapList recommendations by risk level (AGRC-281)", () => {
             priority: identityGap.priority,
             task: "Define and enforce an offboarding procedure",
             time_horizon: "Short term",
+            specific_risk:
+              "Former employees' accounts stay active and can still be used to sign in.",
             mitigates: [{ name: "Lack of individual accountability", severity: null }],
-            also_addresses: ["PR.AA-05"],
+            also_relevant_to: ["PR.AA-05"],
           },
         ],
       },
@@ -339,7 +342,7 @@ describe("GapList recommendations by risk level (AGRC-281)", () => {
     expect(within(extreme).getByRole("heading", { name: "Extreme risk (1)" })).toBeInTheDocument();
     expect(
       within(extreme).getByText(
-        "Mitigates: Unauthorized access (Extreme); System compromise (Extreme)",
+        "Risk category: Unauthorized access (Extreme); System compromise (Extreme)",
       ),
     ).toBeInTheDocument();
     expect(
@@ -350,11 +353,16 @@ describe("GapList recommendations by risk level (AGRC-281)", () => {
     const pending = screen.getByRole("region", { name: "Risk severity pending Aligo" });
     expect(
       within(pending).getByText(
-        "Mitigates: Lack of individual accountability (severity pending Aligo)",
+        "Mitigates: Former employees' accounts stay active and can still be used to sign in.",
       ),
     ).toBeInTheDocument();
     expect(
-      within(pending).getByText("Cross-cutting: also helps close PR.AA-05"),
+      within(pending).getByText(
+        "Risk category: Lack of individual accountability (severity pending Aligo)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(pending).getByText("Cross-cutting: also relevant to PR.AA-05"),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Without a recommendation (a consultant decides what to do): GV.OC-01."),
