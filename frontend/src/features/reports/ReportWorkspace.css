@@ -475,3 +475,21 @@
 .report-partial ul {
   padding-left: 16px;
 }
+
+/* AGRC-275: language of the downloaded and signed PDF. */
+.report-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b8c1c8;
+  font-size: 11px;
+}
+
+.report-language select {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}

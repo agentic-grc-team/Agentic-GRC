@@ -366,3 +366,83 @@ def test_signed_reports_has_row_level_security(db):
         )
     )
     assert enabled is True
+
+
+def test_a_report_signed_in_spanish_records_its_language(db, signing_context):
+    # AGRC-275: the language is part of the signed content; signing and verification are unchanged.
+    client, base, *_ = signing_context
+    response = client.post(base + "/finalize?language=es")
+    assert response.status_code == 201, response.text
+    signed = response.json()
+    assert signed["language"] == "es"
+
+    record = db.get(SignedReport, UUID(signed["report_id"]))
+    assert record.report_snapshot["language"] == "es"
+    with pdfplumber.open(BytesIO(record.pdf_bytes)) as pdf:
+        content = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert "Informe de evaluación NIST CSF 2.0" in content
+    assert "Firmado digitalmente por Agentic GRC" in content
+
+    spanish_state = client.get(base + "/signature?language=es").json()
+    assert spanish_state["language"] == "es"
+    assert spanish_state["active"]["report_id"] == signed["report_id"]
+    assert spanish_state["is_outdated"] is False
+    # The English PDF has no signature yet, so its state shows none (review of #160).
+    english_state = client.get(base + "/signature").json()
+    assert english_state["language"] == "en"
+    assert english_state["latest"] is None
+    assert english_state["active"] is None
+    assert english_state["signed_languages"] == ["es"]
+    assert client.get(base + ".pdf?language=es").content == record.pdf_bytes
+    english_draft = client.get(base + ".pdf").content
+    assert english_draft != record.pdf_bytes
+
+    valid = _verify(client, signed["report_id"], record.pdf_bytes)
+    assert valid.json()["result"] == "valid"
+    assert valid.json()["language"] == "es"
+    assert _verify(client, signed["report_id"], record.pdf_bytes + b"x").json()["result"] == "modified"
+
+    # The same content in English is a different signed document, so it can be signed too.
+    english = _finalize(client, base)
+    assert english["version_no"] == 2
+    assert english["language"] == "en"
+
+
+def test_a_signed_pdf_stays_available_in_each_language(db, signing_context):
+    # Review of #160: signing in English after Spanish must not hide the signed Spanish PDF.
+    client, base, *_ = signing_context
+    spanish = client.post(base + "/finalize?language=es").json()
+    english = _finalize(client, base)
+    spanish_pdf = db.get(SignedReport, UUID(spanish["report_id"])).pdf_bytes
+    english_pdf = db.get(SignedReport, UUID(english["report_id"])).pdf_bytes
+
+    assert client.get(base + ".pdf?language=es").content == spanish_pdf
+    assert client.get(base + ".pdf").content == english_pdf
+
+    english_state = client.get(base + "/signature").json()
+    assert english_state["active"]["report_id"] == english["report_id"]
+    assert english_state["signed_languages"] == ["en", "es"]
+    # Review of #160: the same content cannot be signed again in either language, even though the
+    # newest version overall is in the other language.
+    assert client.post(base + "/finalize?language=es").status_code == 409
+    assert client.post(base + "/finalize").status_code == 409
+    spanish_state = client.get(base + "/signature?language=es").json()
+    assert spanish_state["active"]["report_id"] == spanish["report_id"]
+    assert spanish_state["latest"]["report_id"] == spanish["report_id"]
+
+    # Revoking the Spanish signature leaves the English one, and Spanish becomes a draft again.
+    revoke = base + f"/signature/{spanish['report_id']}/revoke"
+    assert client.post(revoke, json={"reason": "Wrong language"}).status_code == 200
+    spanish_state = client.get(base + "/signature?language=es").json()
+    assert spanish_state["active"] is None
+    assert spanish_state["latest"]["status"] == "revoked"
+    assert spanish_state["signed_languages"] == ["en"]
+    assert client.get(base + ".pdf?language=es").content != spanish_pdf
+    assert client.get(base + ".pdf").content == english_pdf
+
+
+def test_an_unknown_report_language_is_rejected(signing_context):
+    client, base, *_ = signing_context
+    assert client.get(base + ".pdf?language=fr").status_code == 422
+    assert client.post(base + "/finalize?language=fr").status_code == 422
+    assert client.get(base + "/signature?language=fr").status_code == 422

@@ -32,6 +32,10 @@ import "./ReportWorkspace.css";
 // The backend decides who may regenerate gaps; the button is only shown to these roles.
 const EXPERT_ROLES = ["administrator", "consultant"];
 
+const REPORT_LANGUAGES = { en: "English", es: "Español" };
+// Names used in the signature messages, which are in English.
+const REPORT_LANGUAGE_NAMES = { en: "English", es: "Spanish" };
+
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
   in_progress: "In progress",
@@ -90,6 +94,8 @@ export default function ReportWorkspace({
   const [signatureState, setSignatureState] = useState(null);
   const [signatureError, setSignatureError] = useState("");
   const [isFinalizing, setIsFinalizing] = useState(false);
+  // AGRC-275: language of the downloaded and signed PDF. The preview stays in English.
+  const [reportLanguage, setReportLanguage] = useState("en");
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState(null);
@@ -336,7 +342,14 @@ export default function ReportWorkspace({
       return;
     }
     const requestId = ++signatureRequestRef.current;
-    getReportSignatureState(selectedOrgId, selectedAssessmentId, tokenRef.current)
+    // AGRC-275: the card describes the PDF in the selected language, so it reloads when that changes.
+    setSignatureState(null);
+    getReportSignatureState(
+      selectedOrgId,
+      selectedAssessmentId,
+      tokenRef.current,
+      ...(reportLanguage !== "en" ? [reportLanguage] : []),
+    )
       .then((data) => {
         if (!isMountedRef.current || requestId !== signatureRequestRef.current) return;
         setSignatureState(data);
@@ -347,7 +360,7 @@ export default function ReportWorkspace({
         setSignatureState(null);
         setSignatureError(describeReportError(error));
       });
-  }, [selectedOrgId, selectedAssessmentId, sessionId, retryCounter]);
+  }, [selectedOrgId, selectedAssessmentId, sessionId, retryCounter, reportLanguage]);
 
   async function handleFinalize() {
     if (!selectedOrgId || !selectedAssessmentId || isFinalizing || isDownloading) return;
@@ -362,16 +375,29 @@ export default function ReportWorkspace({
     setDownloadStatus(null);
     setDownloadError(null);
     try {
-      const latest = await finalizeReport(selectedOrgId, selectedAssessmentId, tokenRef.current);
+      const latest = await finalizeReport(
+        selectedOrgId,
+        selectedAssessmentId,
+        tokenRef.current,
+        ...(reportLanguage !== "en" ? [reportLanguage] : []),
+      );
       if (!isMountedRef.current) return;
       setSignatureState((current) => ({
         signing_available: true,
         can_finalize: current?.can_finalize ?? true,
+        language: latest.language ?? reportLanguage,
         latest,
         active: latest,
         is_outdated: false,
+        signed_languages: Array.from(
+          new Set([...(current?.signed_languages ?? []), latest.language ?? reportLanguage]),
+        ),
       }));
-      setDownloadStatus(`Report version ${latest.version_no} was finalized and signed.`);
+      setDownloadStatus(
+        `Report version ${latest.version_no} was finalized and signed${
+          latest.language === "es" ? " in Spanish" : ""
+        }.`,
+      );
     } catch (error) {
       if (isMountedRef.current) setSignatureError(describeReportError(error));
     } finally {
@@ -434,6 +460,7 @@ export default function ReportWorkspace({
         selectedOrgId,
         selectedAssessmentId,
         tokenRef.current,
+        ...(reportLanguage !== "en" ? [reportLanguage] : []),
       );
       if (!isMountedRef.current) return;
       setSignatureState(refreshed);
@@ -468,7 +495,9 @@ export default function ReportWorkspace({
     setDownloadError(null);
 
     try {
-      const { blob, filename } = await download(orgId, assessmentId, token);
+      // AGRC-275: the PDF in the chosen language; English is the default and needs no argument.
+      const languageArgs = format === "pdf" && reportLanguage !== "en" ? [reportLanguage] : [];
+      const { blob, filename } = await download(orgId, assessmentId, token, ...languageArgs);
 
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
 
@@ -635,6 +664,20 @@ export default function ReportWorkspace({
               </p>
             </div>
             <div className="report-download-actions">
+              <label className="report-language">
+                PDF language
+                <select
+                  value={reportLanguage}
+                  onChange={(event) => setReportLanguage(event.target.value)}
+                  disabled={isDownloading || isFinalizing}
+                >
+                  {Object.entries(REPORT_LANGUAGES).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 className="primary-button"
                 type="button"
@@ -679,6 +722,20 @@ export default function ReportWorkspace({
             </p>
           )}
 
+          {signatureState &&
+            !signatureState.active &&
+            (signatureState.signed_languages ?? []).some(
+              (language) => language !== reportLanguage,
+            ) && (
+              <p className="report-notice report-unsigned-language">
+                {`There is no signed ${REPORT_LANGUAGE_NAMES[reportLanguage]} PDF. Download PDF gives an unsigned ${REPORT_LANGUAGE_NAMES[reportLanguage]} draft. Signed PDF available in: ${(
+                  signatureState.signed_languages ?? []
+                )
+                  .map((language) => REPORT_LANGUAGE_NAMES[language] ?? language)
+                  .join(", ")}.`}
+              </p>
+            )}
+
           {signatureState?.latest?.status === "revoked" && (
             <p className="report-notice">
               {signatureState.active
@@ -697,6 +754,7 @@ export default function ReportWorkspace({
                   {signatureState.latest.status === "revoked"
                     ? "SIGNATURE REVOKED"
                     : "DIGITALLY SIGNED"}
+                  {` · ${(REPORT_LANGUAGE_NAMES[signatureState.latest.language] ?? "English").toUpperCase()} PDF`}
                 </p>
                 <h3>Report version {signatureState.latest.version_no}</h3>
                 <p>
@@ -762,7 +820,11 @@ export default function ReportWorkspace({
             <section className="report-signature-card is-ready" aria-label="Digital signature">
               <div>
                 <p className="eyebrow">READY TO FINALIZE</p>
-                <h3>Create the first signed report version</h3>
+                <h3>
+                  {(signatureState.signed_languages ?? []).length > 0
+                    ? `Sign the ${REPORT_LANGUAGE_NAMES[reportLanguage]} PDF`
+                    : "Create the first signed report version"}
+                </h3>
                 <p>
                   The exact PDF will be stored and any later modification will invalidate its
                   signature.

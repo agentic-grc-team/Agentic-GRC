@@ -10,15 +10,27 @@ export function getReportPreview(organizationId, assessmentId, accessToken) {
   return apiRequest(reportPath(organizationId, assessmentId), { accessToken });
 }
 
-export function getReportSignatureState(organizationId, assessmentId, accessToken) {
-  return apiRequest(`${reportPath(organizationId, assessmentId)}/signature`, { accessToken });
+// AGRC-275: the signature of the PDF in `language`; English is the default and adds no query.
+export function getReportSignatureState(
+  organizationId,
+  assessmentId,
+  accessToken,
+  language = "en",
+) {
+  return apiRequest(
+    `${reportPath(organizationId, assessmentId)}/signature${languageQuery(language)}`,
+    { accessToken },
+  );
 }
 
-export function finalizeReport(organizationId, assessmentId, accessToken) {
-  return apiRequest(`${reportPath(organizationId, assessmentId)}/finalize`, {
-    method: "POST",
-    accessToken,
-  });
+export function finalizeReport(organizationId, assessmentId, accessToken, language = "en") {
+  return apiRequest(
+    `${reportPath(organizationId, assessmentId)}/finalize${languageQuery(language)}`,
+    {
+      method: "POST",
+      accessToken,
+    },
+  );
 }
 
 export function revokeReportSignature(organizationId, assessmentId, reportId, reason, accessToken) {
@@ -116,12 +128,12 @@ function downloadReportFile(
   organizationId,
   assessmentId,
   accessToken,
-  { extension, accept, name = "report" },
+  { extension, accept, name = "report", query = "" },
 ) {
   // Goes through the same 401 retry as apiRequest, so a download after the tab was in the
   // background does not fail on a token that expired meanwhile.
   return withAccessTokenRetry(accessToken, (token) =>
-    fetchReportFile(organizationId, assessmentId, token, { extension, accept, name }),
+    fetchReportFile(organizationId, assessmentId, token, { extension, accept, name, query }),
   );
 }
 
@@ -129,7 +141,7 @@ async function fetchReportFile(
   organizationId,
   assessmentId,
   accessToken,
-  { extension, accept, name },
+  { extension, accept, name, query = "" },
 ) {
   const headers = new Headers();
   headers.set("Accept", accept);
@@ -139,7 +151,7 @@ async function fetchReportFile(
 
   // report.pdf, report.json, or roadmap.csv (AGRC-274) next to it.
   const url = apiUrl(
-    `${reportPath(organizationId, assessmentId).replace(/report$/, name)}.${extension}`,
+    `${reportPath(organizationId, assessmentId).replace(/report$/, name)}.${extension}${query}`,
   );
 
   let response;
@@ -163,10 +175,16 @@ async function fetchReportFile(
   return { blob, filename };
 }
 
-export function downloadReportPdf(organizationId, assessmentId, accessToken) {
+// AGRC-275: the PDF in English (default) or Spanish. Only the fixed text changes.
+function languageQuery(language) {
+  return language && language !== "en" ? `?language=${encodeURIComponent(language)}` : "";
+}
+
+export function downloadReportPdf(organizationId, assessmentId, accessToken, language = "en") {
   return downloadReportFile(organizationId, assessmentId, accessToken, {
     extension: "pdf",
     accept: "application/pdf",
+    query: languageQuery(language),
   });
 }
 

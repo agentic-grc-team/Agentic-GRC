@@ -15,6 +15,7 @@ from app.schemas.report import (
     AssessmentComparison,
     ComparisonCandidate,
     ReportExport,
+    ReportLanguage,
     ReportView,
     RevokeSignedReportRequest,
     SignedReportState,
@@ -30,11 +31,13 @@ from app.services.reports.posture import build_posture_trend
 from app.services.reports.pdf import render_report_pdf
 from app.services.reports.source import ReportDataSource, get_report_source
 from app.services.report_signing import (
+    active_signed_languages,
     canonical_snapshot,
     finalize_signed_report,
     latest_active_signed_report,
     latest_signed_report,
     load_signing_key,
+    signed_language,
     signed_report_summary,
 )
 
@@ -45,6 +48,10 @@ def get_signed_report_lookup():
     return latest_active_signed_report
 
 
+LANGUAGE_QUERY = Query(
+    default="en",
+    description="Language of the PDF: en or es (AGRC-275). Only the fixed text changes; the data is the same.",
+)
 COMPARE_WITH_QUERY = Query(
     default=None,
     description="Id of an earlier completed assessment of the same organization to compare with.",
@@ -145,13 +152,18 @@ def get_report_pdf_endpoint(
     source: ReportDataSource = Depends(get_report_source),
     compare_with: UUID | None = COMPARE_WITH_QUERY,
     signed_report_lookup=Depends(get_signed_report_lookup),
+    language: ReportLanguage = LANGUAGE_QUERY,
 ) -> Response:
     data = load_report_input(organization_id, assessment_id, user, db, source)
+    # The newest active signed PDF in the requested language; without one, an unsigned draft.
     signed = (
-        signed_report_lookup(db, organization_id, assessment_id)
+        signed_report_lookup(db, organization_id, assessment_id, language)
         if compare_with is None
         else None
     )
+    # The default lookup already filters by language; this also covers a lookup overridden in tests.
+    if signed is not None and signed_language(signed) != language:
+        signed = None
     if signed is not None and compare_with is None:
         return Response(
             content=signed.pdf_bytes,
@@ -175,10 +187,12 @@ def get_report_pdf_endpoint(
         view,
         comparison=comparison,
         gap_list=build_gap_list(data, generated_at, view=view),
+        language=language,
     )
 
+    suffix = "" if language == "en" else f"-{language}"
     headers = {
-        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}.pdf"'
+        "Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}{suffix}.pdf"'
     }
     return Response(
         content=pdf_bytes,
@@ -316,13 +330,18 @@ def get_report_signature_state_endpoint(
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     settings: Settings = Depends(get_settings),
+    language: ReportLanguage = LANGUAGE_QUERY,
 ) -> SignedReportState:
     data = load_report_input(organization_id, assessment_id, user, db, source)
-    latest = latest_signed_report(db, organization_id, assessment_id)
-    active = latest_active_signed_report(db, organization_id, assessment_id)
+    # Everything is about the PDF in `language` (AGRC-275): the card must not show a signature
+    # that the download in this language would not carry.
+    latest = latest_signed_report(db, organization_id, assessment_id, language)
+    active = latest_active_signed_report(db, organization_id, assessment_id, language)
     view = build_report_view(data, datetime.now(timezone.utc))
     _, _, current_digest = canonical_snapshot(
-        view, build_gap_list(data, view.generated_at, view=view)
+        view,
+        build_gap_list(data, view.generated_at, view=view),
+        language,
     )
     try:
         signing_available = (
@@ -338,9 +357,11 @@ def get_report_signature_state_endpoint(
             and data.assessment.status == "completed"
             and _can_finalize_report(db, organization_id, user)
         ),
+        language=language,
         latest=signed_report_summary(latest) if latest is not None else None,
         active=signed_report_summary(active) if active is not None else None,
         is_outdated=(active is not None and active.snapshot_sha256 != current_digest),
+        signed_languages=active_signed_languages(db, organization_id, assessment_id),
     )
 
 
@@ -356,6 +377,7 @@ def finalize_report_endpoint(
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     settings: Settings = Depends(get_settings),
+    language: ReportLanguage = LANGUAGE_QUERY,
 ) -> SignedReportSummary:
     data = load_report_input(organization_id, assessment_id, user, db, source)
     if not _can_finalize_report(db, organization_id, user):
@@ -376,6 +398,7 @@ def finalize_report_endpoint(
             user,
             settings,
             gap_list=build_gap_list(data, view.generated_at, view=view),
+            language=language,
         )
         db.commit()
         db.refresh(signed)

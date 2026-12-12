@@ -393,6 +393,9 @@ class ReportView(BaseModel):
 
 REPORT_EXPORT_FORMAT = "agentic-grc.assessment-report"
 # 1.5 added the reviewed gap, risk and remediation list; 1.6 adds verified linked files (AGRC-269).
+# AGRC-275: languages the PDF can be rendered and signed in. The data is the same in both.
+ReportLanguage = Literal["en", "es"]
+
 REPORT_EXPORT_VERSION = "1.7"  # 1.7 adds partially assessed results (AGRC-277)
 
 
@@ -490,6 +493,7 @@ class SignedReportSummary(BaseModel):
     verification_url: str
     revoked_at: datetime | None = None
     revocation_reason: str | None = None
+    language: ReportLanguage = "en"  # AGRC-275: the language the PDF was signed in
 
 
 class RevokeSignedReportRequest(BaseModel):
@@ -505,11 +509,20 @@ class RevokeSignedReportRequest(BaseModel):
 
 
 class SignedReportState(BaseModel):
+    """The signature of the report in one PDF language (AGRC-275).
+
+    `latest` and `active` are the newest signed and newest active versions in `language`, so the
+    PDF downloaded in that language is the active signed one, or an unsigned draft when `active`
+    is empty. `signed_languages` lists every language that has an active signed PDF.
+    """
+
     signing_available: bool
     can_finalize: bool
+    language: ReportLanguage = "en"
     latest: SignedReportSummary | None = None
     active: SignedReportSummary | None = None
     is_outdated: bool = False
+    signed_languages: list[ReportLanguage] = Field(default_factory=list)
 
 
 class ReportSignatureStamp(BaseModel):
@@ -524,6 +537,7 @@ class ReportSignatureStamp(BaseModel):
 class ReportVerification(BaseModel):
     report_id: UUID
     version_no: int = Field(ge=1)
+    language: ReportLanguage = "en"
     status: SignedReportStatus
     signed_at: datetime
     key_id: str

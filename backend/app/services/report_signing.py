@@ -26,6 +26,7 @@ from app.schemas.report import (
     ReportView,
     SignedReportSummary,
 )
+from app.services.reports.i18n import REPORT_LANGUAGES
 from app.services.reports.pdf import render_report_pdf
 
 
@@ -59,11 +60,15 @@ def load_signing_key(value: SecretStr | str | None) -> SigningKey | None:
 
 
 def canonical_snapshot(
-    view: ReportView, gap_list: GapList | None = None
+    view: ReportView, gap_list: GapList | None = None, language: str = "en"
 ) -> tuple[dict, bytes, str]:
     snapshot = ReportExport(
         report=view, gap_list=gap_list.model_dump(mode="json") if gap_list else None
     ).model_dump(mode="json")
+    # AGRC-275: a report signed in another language records it, and its digest differs from the
+    # same content signed in English. English adds nothing, so reports signed before keep their digest.
+    if language != "en":
+        snapshot["language"] = language
     content_snapshot = json.loads(json.dumps(snapshot))
     content_snapshot["report"].pop("generated_at", None)
     if content_snapshot["gap_list"] is not None:
@@ -116,36 +121,77 @@ def signed_report_summary(report: SignedReport) -> SignedReportSummary:
         verification_url=report.verification_url,
         revoked_at=report.revoked_at,
         revocation_reason=report.revocation_reason,
+        language=signed_language(report),
     )
 
 
-def latest_signed_report(
-    db: Session, organization_id: UUID, assessment_id: UUID
+def signed_language(report: SignedReport) -> str:
+    """The language a report was signed in (AGRC-275); reports signed before it are English."""
+    return (getattr(report, "report_snapshot", None) or {}).get("language", "en")
+
+
+def _signed_reports(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    *,
+    active_only: bool,
+    language: str | None,
 ) -> SignedReport | None:
-    return db.scalar(
-        select(SignedReport)
-        .where(
-            SignedReport.organization_id == organization_id,
-            SignedReport.assessment_id == assessment_id,
-        )
-        .order_by(SignedReport.version_no.desc())
-        .limit(1)
+    statement = select(SignedReport).where(
+        SignedReport.organization_id == organization_id,
+        SignedReport.assessment_id == assessment_id,
+    )
+    if active_only:
+        statement = statement.where(SignedReport.status == "active")
+    statement = statement.order_by(SignedReport.version_no.desc())
+    if language is None:
+        return db.scalar(statement.limit(1))
+    # The language lives in the snapshot (absent means English), and an assessment has only a
+    # few signed versions, so they are filtered here rather than in SQL.
+    for report in db.scalars(statement):
+        if signed_language(report) == language:
+            return report
+    return None
+
+
+def latest_signed_report(
+    db: Session, organization_id: UUID, assessment_id: UUID, language: str | None = None
+) -> SignedReport | None:
+    """The newest signed version, active or revoked; with `language`, the newest in it."""
+    return _signed_reports(
+        db, organization_id, assessment_id, active_only=False, language=language
     )
 
 
 def latest_active_signed_report(
-    db: Session, organization_id: UUID, assessment_id: UUID
+    db: Session, organization_id: UUID, assessment_id: UUID, language: str | None = None
 ) -> SignedReport | None:
-    return db.scalar(
-        select(SignedReport)
-        .where(
-            SignedReport.organization_id == organization_id,
-            SignedReport.assessment_id == assessment_id,
-            SignedReport.status == "active",
-        )
-        .order_by(SignedReport.version_no.desc())
-        .limit(1)
+    """The newest active signed version; with `language`, the newest active one in it.
+
+    Signing in one language does not revoke the other (AGRC-275), so a Spanish and an English
+    signed PDF can both stay active and downloadable.
+    """
+    return _signed_reports(
+        db, organization_id, assessment_id, active_only=True, language=language
     )
+
+
+def active_signed_languages(
+    db: Session, organization_id: UUID, assessment_id: UUID
+) -> list[str]:
+    """The languages that have an active signed PDF, in REPORT_LANGUAGES order."""
+    found = {
+        signed_language(report)
+        for report in db.scalars(
+            select(SignedReport).where(
+                SignedReport.organization_id == organization_id,
+                SignedReport.assessment_id == assessment_id,
+                SignedReport.status == "active",
+            )
+        )
+    }
+    return [language for language in REPORT_LANGUAGES if language in found]
 
 
 def finalize_signed_report(
@@ -154,6 +200,7 @@ def finalize_signed_report(
     user: User,
     settings: Settings,
     gap_list: GapList | None = None,
+    language: str = "en",
 ) -> SignedReport:
     key = load_signing_key(settings.report_signing_private_key)
     if key is None:
@@ -190,8 +237,11 @@ def finalize_signed_report(
         key_id=key.key_id,
         verification_url=verification_url,
     )
-    snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list)
-    previous = latest_signed_report(db, view.organization.id, view.assessment.id)
+    snapshot, _, snapshot_digest = canonical_snapshot(view, gap_list, language)
+    # Compared with the newest version in the language being signed: the digests of two languages
+    # never match, so the newest version in the other language would let the same content be
+    # signed again (review of #160).
+    previous = latest_signed_report(db, view.organization.id, view.assessment.id, language)
     if (
         previous is not None
         and previous.status == "active"
@@ -200,7 +250,7 @@ def finalize_signed_report(
         raise ValueError(
             "The report content already matches the latest signed version."
         )
-    pdf_bytes = render_report_pdf(view, signature_stamp=stamp, gap_list=gap_list)
+    pdf_bytes = render_report_pdf(view, signature_stamp=stamp, gap_list=gap_list, language=language)
     pdf_digest, signature = sign_pdf_digest(pdf_bytes, key)
     record = SignedReport(
         id=report_id,

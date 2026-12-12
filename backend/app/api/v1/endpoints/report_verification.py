@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db_session
 from app.db.models import SignedReport
 from app.schemas.report import ReportVerification
-from app.services.report_signing import format_fingerprint, verify_pdf_signature
+from app.services.report_signing import format_fingerprint, signed_language, verify_pdf_signature
 
 
 router = APIRouter(prefix="/reports/verify", tags=["report verification"])
@@ -27,6 +27,7 @@ def _metadata(report: SignedReport) -> ReportVerification:
     return ReportVerification(
         report_id=report.id,
         version_no=report.version_no,
+        language=signed_language(report),
         status=report.status,
         signed_at=report.signed_at,
         key_id=report.key_id,
