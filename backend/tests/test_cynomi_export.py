@@ -622,3 +622,28 @@ def test_a_partially_assessed_subcategory_is_listed_with_what_was_left_out(db, a
     assert partial["finding_id"] == finding["id"]
     assert partial["questions"] == ["INC-02"]
     assert partial["left_out"]
+
+
+def test_a_priority_the_consultant_changed_is_the_finding_priority(api, demo):
+    # AGRC-276: as in the gap list, with the reason in the review note and the risks unchanged.
+    before = {
+        finding["framework_mapping"][0]["subcategory"]: finding
+        for finding in api.get(url(demo.organization.id, demo.assessment.id)).json()["findings"]
+    }["PR.AA-05"]
+    new_priority = "Low" if before["priority"] != "Low" else "Critical"
+    response = api.put(
+        f"/api/v1/organizations/{demo.organization.id}/assessments/{demo.assessment.id}/gaps/PR.AA-05/priority",
+        json={"priority": new_priority, "reason": "Only the test tenant is affected."},
+    )
+    assert response.status_code == 200, response.text
+
+    export = api.get(url(demo.organization.id, demo.assessment.id)).json()
+    assert validate_payload(export) == []
+    finding = {f["framework_mapping"][0]["subcategory"]: f for f in export["findings"]}["PR.AA-05"]
+    assert finding["priority"] == new_priority
+    assert finding["risks"] == before["risks"]
+    assert finding["review"]["outcome"] == "modified"
+    assert finding["review"]["note"].endswith(
+        f"Priority changed by the consultant from {before['priority']} to {new_priority}: "
+        "Only the test tenant is affected."
+    )

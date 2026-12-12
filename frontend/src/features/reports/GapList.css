@@ -197,3 +197,48 @@
   background: #201d17;
   color: #e8dcc3;
 }
+
+/* AGRC-276: the consultant's priority review. */
+.gap-priority-review {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 220px;
+}
+
+.gap-priority-review-button {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gap-priority-form {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  min-width: 200px;
+  font-size: 12px;
+}
+
+.gap-priority-form label {
+  display: grid;
+  gap: 2px;
+}
+
+.gap-priority-form-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.gap-priority-form-actions {
+  display: flex;
+  gap: 6px;
+}
