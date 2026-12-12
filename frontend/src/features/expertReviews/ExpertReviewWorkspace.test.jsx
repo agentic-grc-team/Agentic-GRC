@@ -145,7 +145,8 @@ describe("ExpertReviewWorkspace", () => {
     expect(
       screen.queryByRole("heading", { name: "Proposed passages for PR.AA-03" }),
     ).not.toBeInTheDocument();
-    expect(onOrganizationChange).toHaveBeenLastCalledWith("org-demo");
+    // The workspace reports its organization from an effect after the queue loads.
+    await waitFor(() => expect(onOrganizationChange).toHaveBeenLastCalledWith("org-demo"));
     expect(screen.getByLabelText("Review comment")).toHaveValue("");
     expect(getReviewEvidence).toHaveBeenLastCalledWith(otherResult.result_id, "test-token");
     expect(submitReviewDecision).not.toHaveBeenCalled();
@@ -195,7 +196,8 @@ describe("ExpertReviewWorkspace", () => {
     expect(screen.getByRole("option", { name: "QA Test Org (1 pending)" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "QA regression" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Pending (1)" })).toBeInTheDocument();
-    expect(onOrganizationChange).toHaveBeenLastCalledWith("org-demo");
+    // The workspace reports its organization from an effect after the queue loads.
+    await waitFor(() => expect(onOrganizationChange).toHaveBeenLastCalledWith("org-demo"));
 
     fireEvent.change(organization, { target: { value: "org-qa" } });
 

@@ -85,5 +85,5 @@ In expert review, a consultant or administrator can **verify** a file linked to 
 ## Known limitations
 
 - "Documented" still relies on a person: the representative confirming a document answer, or a member attaching the file to the subcategory. Nobody checks that the document is a formal, approved and current policy. The evidence rubric says approval and currency matter, and the system can't check either.
-- Independent verification is a passing Microsoft 365 check (three checks so far) or a linked file a consultant verified. Verification applies to a whole linked file; a passage or an interview answer cannot be verified on its own yet.
+- Independent verification is a passing Microsoft 365 check (four checks so far) or a linked file a consultant verified. Verification applies to a whole linked file; a passage or an interview answer cannot be verified on its own yet.
 - Findings that explain the gap (classification guide §7) are not linked yet.
