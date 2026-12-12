@@ -210,6 +210,8 @@ ES: dict[str, str] = {
     "Documented": "Documentado",
     "Draft": "Borrador",
     "Extreme": "Extrema",
+    # AGRC-162 (#156): the fourth Microsoft 365 check.
+    "Accounts without an MFA method": "Cuentas sin método de MFA",
     # AGRC-279: the certificate signature stamp.
     "<b>Digitally signed on behalf of Aligo</b>": "<b>Firmado digitalmente en nombre de Aligo</b>",
     "Approved by: {name}": "Aprobado por: {name}",
