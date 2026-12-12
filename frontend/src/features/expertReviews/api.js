@@ -1,9 +1,38 @@
-import { apiRequest } from "../../api/client.js";
+import { ApiError, apiRequest, apiUrl, withAccessTokenRetry } from "../../api/client.js";
 
 export function listPendingReviews(accessToken) {
   return apiRequest("/expert-reviews/pending", {
     accessToken: accessToken,
   });
+}
+
+export function listReviewedResults(accessToken) {
+  return apiRequest("/expert-reviews/reviewed", { accessToken });
+}
+
+export async function openReviewDocument(resultId, documentId, filename, accessToken) {
+  const path = `/expert-reviews/${encodeURIComponent(resultId)}/evidence/${encodeURIComponent(documentId)}/file`;
+  const blob = await withAccessTokenRetry(accessToken, async (token) => {
+    const response = await fetch(apiUrl(path), {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "omit",
+    });
+    if (!response.ok) {
+      throw new ApiError(response.status, await response.json().catch(() => ({})));
+    }
+    return response.blob();
+  });
+  const url = URL.createObjectURL(blob);
+  const opened = window.open(url, "_blank");
+  if (opened) {
+    opened.opener = null;
+  } else {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function submitReviewDecision(

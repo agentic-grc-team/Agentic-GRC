@@ -30,7 +30,9 @@ from app.schemas.report import (
     ReportView,
 )
 from app.schemas.gaps import GapList
+from app.schemas.risk_plan import RemediationByRisk
 from app.schemas.roadmap import RemediationRoadmap
+from app.services.risk_plan import NO_RISK_NAMED, build_remediation_by_risk
 from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
@@ -256,8 +258,13 @@ def render_report_pdf(
 
     if signature_stamp is not None:
         verification_text = Paragraph(
-            "<b>Digitally signed by Agentic GRC</b><br/>"
-            f"Finalized by: {_escape(signature_stamp.finalized_by)}<br/>"
+            (
+                "<b>Digitally signed on behalf of Aligo</b><br/>"
+                f"Approved by: {_escape(signature_stamp.approval_name)}<br/>"
+                if signature_stamp.approval_name is not None
+                else "<b>Digitally signed by Agentic GRC</b><br/>"
+            )
+            + f"Finalized by: {_escape(signature_stamp.finalized_by)}<br/>"
             f"Report version: {signature_stamp.version_no}<br/>"
             f"Signed: {_fmt_timestamp(signature_stamp.signed_at)}<br/>"
             f"Verification ID: {_escape(str(signature_stamp.report_id))}<br/>"
@@ -752,6 +759,14 @@ def render_report_pdf(
                     italic_style,
                 )
             )
+        if any(gap.priority_review is not None for gap in gap_list.gaps):
+            story.append(
+                Paragraph(
+                    "A consultant reviewed the priority of the gaps marked below for this assessment; "
+                    "the other priorities are still provisional.",
+                    italic_style,
+                )
+            )
         if not gap_list.gaps:
             story.append(Paragraph("No reviewed gaps are available.", body_style))
         for gap in gap_list.gaps:
@@ -777,6 +792,12 @@ def render_report_pdf(
             if gap.reason:
                 gap_heading.append(
                     Paragraph(f"Priority rationale: {_escape(gap.reason)}", body_style)
+                )
+            # A changed priority's reason is already in the rationale above (AGRC-276).
+            review = gap.priority_review
+            if review is not None and review.action == "confirmed":
+                gap_heading.append(
+                    Paragraph("Priority confirmed by a consultant for this assessment.", body_style)
                 )
             story.append(KeepTogether(gap_heading))
             if gap.remediation is None:
@@ -804,6 +825,17 @@ def render_report_pdf(
                     )
                 )
         if gap_list.gaps:
+            story.extend(
+                _risk_plan_story(
+                    build_remediation_by_risk(gap_list, view.assessment.kb_version),
+                    body_style,
+                    italic_style,
+                    table_cell_style,
+                    table_cell_bold,
+                    table_header_style,
+                    grid_table_style,
+                )
+            )
             story.extend(
                 _roadmap_story(
                     build_roadmap(gap_list),
@@ -1010,6 +1042,75 @@ def _function_posture(
         _function_chart(by_function),
         table,
         Spacer(1, 6),
+    ]
+
+
+def _risk_plan_story(
+    plan: RemediationByRisk,
+    body_style,
+    italic_style,
+    table_cell_style,
+    table_cell_bold,
+    table_header_style,
+    grid_table_style,
+) -> list:
+    """AGRC-281: the recommendations grouped by risk level, with the risks each one mitigates."""
+    if not plan.levels:
+        return []
+    rows = [
+        [
+            Paragraph("Risk level", table_header_style),
+            Paragraph("Control", table_header_style),
+            Paragraph("Recommendation", table_header_style),
+            Paragraph("Mitigates", table_header_style),
+        ]
+    ]
+    for group in plan.levels:
+        for index, item in enumerate(group.recommendations):
+            categories = "; ".join(
+                f"{risk.name} ({risk.severity or 'severity pending'})" for risk in item.mitigates
+            ) or NO_RISK_NAMED
+            recommendation = _escape(item.task)
+            if item.also_relevant_to:
+                recommendation += (
+                    "<br/><i>Cross-cutting: also relevant to "
+                    + _escape(", ".join(item.also_relevant_to))
+                    + "</i>"
+                )
+            rows.append(
+                [
+                    Paragraph(_escape(group.label) if index == 0 else "", table_cell_bold),
+                    Paragraph(_escape(item.control_code), table_cell_bold),
+                    Paragraph(recommendation, table_cell_style),
+                    Paragraph(
+                        f"{_escape(item.specific_risk)}<br/><i>{_escape(categories)}</i>",
+                        table_cell_style,
+                    ),
+                ]
+            )
+    table = Table(rows, colWidths=[2.6 * cm, 2.0 * cm, 7.6 * cm, 4.8 * cm], repeatRows=1)
+    table.setStyle(grid_table_style)
+    notes = [
+        "Each recommendation is listed under the most severe risk of its gap. Mitigates: the specific "
+        "risk of the gap, then the risk categories from Aligo's list that decide the level. "
+        "Cross-cutting: its knowledge-base question also maps to another gap of this assessment "
+        "(provisional mappings)."
+    ]
+    if plan.without_recommendation:
+        notes.append(
+            "Without a recommendation (a consultant decides): "
+            + ", ".join(plan.without_recommendation)
+            + "."
+        )
+    return [
+        Spacer(1, 8),
+        KeepTogether(
+            [
+                Paragraph("<b>Recommendations by risk level</b>", body_style),
+                Paragraph(_escape(" ".join(notes)), italic_style),
+                table,
+            ]
+        ),
     ]
 
 

@@ -21,6 +21,7 @@ ControlStatus = Literal[
 class ReviewItem(BaseModel):
     result_id: str
     organization_id: str
+    organization_name: str | None = None
     assessment_id: str
     assessment_title: str | None = None
     control_code: str
@@ -39,6 +40,15 @@ class ReviewItem(BaseModel):
     rejection_comment: str | None = None
     # AGRC-277: the knowledge base asks about only part of this subcategory (Aligo's Q1 condition).
     partial_assessment: PartialAssessment | None = None
+
+
+class ReviewedItem(ReviewItem):
+    outcome: Literal["accepted", "modified", "rejected"]
+    review_comment: str
+    reviewed_at: datetime
+    resulting_result_id: str | None = None
+    final_status: str | None = None
+    final_explanation: str | None = None
 
 
 class ReviewEvidenceSource(BaseModel):

@@ -6,10 +6,17 @@ import { listOrganizations, uploadEvidence } from "./api.js";
 
 vi.mock("./api.js", () => ({ listOrganizations: vi.fn(), uploadEvidence: vi.fn() }));
 
-const organizations = [{ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta" }];
-const result = { organization_id: "alpha", original_filename: "alpha.txt", extracted_content_preview: "Alpha document" };
+const organizations = [
+  { id: "alpha", name: "Alpha" },
+  { id: "beta", name: "Beta" },
+];
+const result = {
+  organization_id: "alpha",
+  original_filename: "alpha.txt",
+  extracted_content_preview: "Alpha document",
+};
 const file = () => new File(["Alpha document"], "alpha.txt", { type: "text/plain" });
-const dropzone = () => screen.getByRole("button", { name: /Drag and drop a file here/ });
+const dropzone = () => screen.getByRole("button", { name: /Drag and drop files here/ });
 const drop = async () => {
   // Complete pending mount effects before simulating a user drop.
   await act(async () => {});
@@ -40,7 +47,16 @@ describe("EvidencePage organization context", () => {
     expect(screen.getByRole("combobox")).toHaveValue("beta");
     expect(screen.getByText("Beta", { selector: "strong" })).toBeInTheDocument();
     await drop();
-    await waitFor(() => expect(uploadEvidence).toHaveBeenCalledWith("beta", expect.any(File), "token", expect.any(AbortSignal), "", undefined));
+    await waitFor(() =>
+      expect(uploadEvidence).toHaveBeenCalledWith(
+        "beta",
+        expect.any(File),
+        "token",
+        expect.any(AbortSignal),
+        "",
+        undefined,
+      ),
+    );
   });
 
   it("requires an explicit selection without URL context", async () => {
@@ -75,17 +91,28 @@ describe("EvidencePage organization context", () => {
 
   it("ignores a previous organization's late response while allowing a new upload", async () => {
     let resolveAlpha;
-    uploadEvidence.mockImplementationOnce(() => new Promise((resolve) => { resolveAlpha = resolve; }));
+    uploadEvidence.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAlpha = resolve;
+        }),
+    );
     await page();
     await drop();
     await screen.findByText("Uploading alpha.txt...");
     const alphaSignal = uploadEvidence.mock.calls[0][3];
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "beta" } });
     expect(alphaSignal.aborted).toBe(true);
-    uploadEvidence.mockResolvedValueOnce({ ...result, organization_id: "beta", extracted_content_preview: "Beta document" });
+    uploadEvidence.mockResolvedValueOnce({
+      ...result,
+      organization_id: "beta",
+      extracted_content_preview: "Beta document",
+    });
     await drop();
     await screen.findByText("Beta document");
-    await act(async () => { resolveAlpha(result); });
+    await act(async () => {
+      resolveAlpha(result);
+    });
     expect(screen.queryByText("Alpha document")).not.toBeInTheDocument();
     expect(screen.getByText("Beta document")).toBeInTheDocument();
   });
@@ -119,7 +146,12 @@ describe("EvidencePage session changes", () => {
     await screen.findByText("Alpha document");
 
     let resolveNext;
-    listOrganizations.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
+    listOrganizations.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveNext = resolve;
+        }),
+    );
     view.rerender(<EvidencePage accessToken="token-b" sessionId="user-b" onNavigate={vi.fn()} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading your organizations");
@@ -127,7 +159,9 @@ describe("EvidencePage session changes", () => {
     expect(screen.queryByText("Alpha document")).not.toBeInTheDocument();
     expect(screen.queryByText("Upload evidence")).not.toBeInTheDocument();
 
-    await act(async () => { resolveNext([{ id: "gamma", name: "Gamma" }]); });
+    await act(async () => {
+      resolveNext([{ id: "gamma", name: "Gamma" }]);
+    });
     expect(screen.getByRole("option", { name: "Gamma" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Alpha" })).not.toBeInTheDocument();
     expect(listOrganizations).toHaveBeenLastCalledWith("token-b", { activeMembershipsOnly: true });
@@ -150,7 +184,12 @@ describe("EvidencePage session changes", () => {
 
   it("ignores a pending upload when the session changes and the same organization is returned", async () => {
     let resolveUpload;
-    uploadEvidence.mockImplementationOnce(() => new Promise((resolve) => { resolveUpload = resolve; }));
+    uploadEvidence.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
     const view = renderPage({ accessToken: "token-a", sessionId: "user-a" });
     await screen.findByRole("combobox");
     await drop();
@@ -162,7 +201,9 @@ describe("EvidencePage session changes", () => {
     await screen.findByRole("combobox");
     expect(screen.getByRole("combobox")).toHaveValue("alpha");
 
-    await act(async () => { resolveUpload(result); });
+    await act(async () => {
+      resolveUpload(result);
+    });
     expect(screen.queryByText("Alpha document")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -170,13 +211,20 @@ describe("EvidencePage session changes", () => {
 
   it("ignores a late organization response from the previous session", async () => {
     let resolveFirst;
-    listOrganizations.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+    listOrganizations.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
     const view = renderPage({ accessToken: "token-a", sessionId: "user-a" });
     listOrganizations.mockResolvedValueOnce([{ id: "gamma", name: "Gamma" }]);
     view.rerender(<EvidencePage accessToken="token-b" sessionId="user-b" onNavigate={vi.fn()} />);
     await screen.findByRole("option", { name: "Gamma" });
 
-    await act(async () => { resolveFirst(organizations); });
+    await act(async () => {
+      resolveFirst(organizations);
+    });
     expect(screen.getByRole("option", { name: "Gamma" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Alpha" })).not.toBeInTheDocument();
   });
@@ -194,6 +242,15 @@ describe("EvidencePage session changes", () => {
 
     uploadEvidence.mockClear();
     await drop();
-    await waitFor(() => expect(uploadEvidence).toHaveBeenCalledWith("alpha", expect.any(File), "token-2", expect.any(AbortSignal), "", undefined));
+    await waitFor(() =>
+      expect(uploadEvidence).toHaveBeenCalledWith(
+        "alpha",
+        expect.any(File),
+        "token-2",
+        expect.any(AbortSignal),
+        "",
+        undefined,
+      ),
+    );
   });
 });

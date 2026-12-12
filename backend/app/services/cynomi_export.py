@@ -14,7 +14,7 @@ by the Product Owner:
   "Fulfilled" and not applicable is "Not applicable".
 - Not assessed controls and controls still pending review are not findings: Cynomi has no status for
   "we could not determine this", and Aligo asks not to mix it with non-compliance. They are listed
-  in the `x_agentic_grc` extension block, with the reason.
+  in the `extensions.x_agentic_grc` block, with the reason.
 - Priority and recommendation follow the gap list: the HU-17 rule of the control, with Aligo's
   conditions on the rules applied the same way (AGRC-278: a PR.AA-03 MFA gap that only
   non-privileged users have is Medium, with the staff MFA recommendation).
@@ -42,10 +42,11 @@ from sqlalchemy.orm import Session
 
 from app.agent.schemas import Question
 from app.db.models import Assessment, AssessmentControl, ControlResult, DecisionTraceRecord
-from app.schemas.report import FinalResult, LinkedEvidenceFile, ReportInput, ResultVersion
+from app.schemas.report import FinalResult, GapPriorityReview, LinkedEvidenceFile, ReportInput, ResultVersion
 from app.services import remediation, risk_classification
 from app.services.contradictions import detect_contradictions
 from app.services.evidence_links import document_reference
+from app.services.gaps import applicable_priority_review
 from app.services.knowledge_bases import load_knowledge_base
 from app.services.reports.builder import build_report_view
 
@@ -157,6 +158,7 @@ def build_cynomi_export(
                 consistency.get(result.code),
                 assessment_id,
                 condition,
+                data.priority_reviews.get(result.code),
             )
             findings.append(finding)
             control_statuses[finding["id"]] = result.control_status
@@ -185,54 +187,56 @@ def build_cynomi_export(
             "status": data.assessment.status,
         },
         "findings": findings,
-        "x_agentic_grc": {
-            "export_format": EXPORT_FORMAT,
-            "export_version": EXPORT_VERSION,
-            "generated_at": generated_at.isoformat(),
-            "kb_version": data.assessment.kb_version,
-            "is_demo_data": data.is_demo_data,
-            "assessment_title": data.assessment.title,
-            "rules": {
-                "classification": {
-                    "id": risk_classification.RULE_ID,
-                    "version": risk_classification.RULE_VERSION,
-                    "provisional": risk_classification.RULES_PROVISIONAL,
+        "extensions": {
+            "x_agentic_grc": {
+                "export_format": EXPORT_FORMAT,
+                "export_version": EXPORT_VERSION,
+                "generated_at": generated_at.isoformat(),
+                "kb_version": data.assessment.kb_version,
+                "is_demo_data": data.is_demo_data,
+                "assessment_title": data.assessment.title,
+                "rules": {
+                    "classification": {
+                        "id": risk_classification.RULE_ID,
+                        "version": risk_classification.RULE_VERSION,
+                        "provisional": risk_classification.RULES_PROVISIONAL,
+                    },
+                    "remediation": {
+                        "id": remediation.RULE_ID,
+                        "version": remediation.RULE_VERSION,
+                        "provisional": remediation.RULES_PROVISIONAL,
+                    },
                 },
-                "remediation": {
-                    "id": remediation.RULE_ID,
-                    "version": remediation.RULE_VERSION,
-                    "provisional": remediation.RULES_PROVISIONAL,
-                },
+                "status_mapping": FINDING_STATUS,
+                # Cynomi's status is remediation progress, so "Not started" covers both partially and not
+                # implemented. The control status of each finding is kept here, so they stay apart.
+                "control_status_by_finding": control_statuses,
+                # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
+                "aligo_conditions": conditions,
+                # Final results that rest on a question covering only part of the subcategory (AGRC-277,
+                # Aligo's Q1 condition), with what was left out.
+                "partially_assessed": [
+                    {
+                        "control_code": result.code,
+                        "finding_id": f"{assessment_id}/{result.code}"
+                        if f"{assessment_id}/{result.code}" in control_statuses
+                        else None,
+                        "questions": result.partial_assessment.questions,
+                        "covered": result.partial_assessment.covered,
+                        "left_out": result.partial_assessment.left_out,
+                    }
+                    for result in view.results
+                    if result.partial_assessment is not None
+                ],
+                "pending": [
+                    {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
+                    for item in view.pending
+                ],
+                "not_assessed": not_assessed,
+                "not_exported": not_exported,
+                "unverified_evidence": unverified,
+                "omitted_fields": OMITTED_FIELDS,
             },
-            "status_mapping": FINDING_STATUS,
-            # Cynomi's status is remediation progress, so "Not started" covers both partially and not
-            # implemented. The control status of each finding is kept here, so they stay apart.
-            "control_status_by_finding": control_statuses,
-            # Aligo's conditions that changed a finding's priority and recommendation (AGRC-278).
-            "aligo_conditions": conditions,
-            # Final results that rest on a question covering only part of the subcategory (AGRC-277,
-            # Aligo's Q1 condition), with what was left out.
-            "partially_assessed": [
-                {
-                    "control_code": result.code,
-                    "finding_id": f"{assessment_id}/{result.code}"
-                    if f"{assessment_id}/{result.code}" in control_statuses
-                    else None,
-                    "questions": result.partial_assessment.questions,
-                    "covered": result.partial_assessment.covered,
-                    "left_out": result.partial_assessment.left_out,
-                }
-                for result in view.results
-                if result.partial_assessment is not None
-            ],
-            "pending": [
-                {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
-                for item in view.pending
-            ],
-            "not_assessed": not_assessed,
-            "not_exported": not_exported,
-            "unverified_evidence": unverified,
-            "omitted_fields": OMITTED_FIELDS,
         },
     }
     return export
@@ -272,6 +276,7 @@ def _finding(
     consistency,
     assessment_id: UUID,
     condition: risk_classification.GapClassification | None = None,
+    priority_review: GapPriorityReview | None = None,
 ) -> dict[str, Any]:
     code = result.code
     template = remediation.REMEDIATION_TEMPLATES.get(code)
@@ -302,6 +307,27 @@ def _finding(
     if confidence is None:
         raise _NotExportable("The agent result has no confidence.")
 
+    # AGRC-276: a consultant's priority for the gap, while it applies, as in the gap list.
+    rule_priority = condition.priority if condition is not None else rule.priority
+    review = (
+        applicable_priority_review(
+            priority_review,
+            result_version=max((version.version_no for version in versions), default=0),
+            rule_priority=rule_priority,
+        )
+        if result.control_status in risk_classification.GAP_STATUS_ORDER
+        else None
+    )
+    priority = review.priority if review is not None else rule_priority
+    changed = review is not None and review.action == "changed"
+    note = _review_comment(versions, consultant_version)
+    if changed:
+        priority_note = (
+            f"Priority changed by the consultant from {review.rule_priority} to {review.priority}: "
+            f"{review.reason}"
+        )
+        note = f"{note} {priority_note}".strip()
+
     partial = result.control_status == "partially_implemented"
     finding: dict[str, Any] = {
         "id": f"{assessment_id}/{code}",
@@ -319,7 +345,7 @@ def _finding(
             "how_to": list(template.partial_how_to if partial else template.how_to),
             "dependency": template.dependency,
         },
-        "priority": condition.priority if condition is not None else rule.priority,
+        "priority": priority,
         "status": FINDING_STATUS[result.control_status],
         "risks": [
             {"name": name, "severity": severity} if severity is not None else {"name": name}
@@ -339,8 +365,8 @@ def _finding(
         "requires_human_review": result.evidence_pending,
         "review": {
             "reviewed_by_role": "aligo_consultant",
-            "outcome": "modified" if consultant_version else "accepted",
-            "note": _review_comment(versions, consultant_version),
+            "outcome": "modified" if consultant_version or changed else "accepted",
+            "note": note,
         },
         "contradictions": _contradictions(consistency),
     }

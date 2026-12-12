@@ -4,6 +4,7 @@ import { ApiError, setAccessTokenRefresher } from "../../api/client.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
   getAssessmentComparison,
@@ -11,6 +12,7 @@ import {
   finalizeReport,
   getReportPreview,
   getReportSignatureState,
+  reviewGapPriority,
   getReportVerification,
   revokeReportSignature,
   verifyReportFile,
@@ -104,6 +106,25 @@ describe("reports api", () => {
       "/api/v1/organizations/org-1/assessments/assess-1/roadmap.csv",
     );
     expect(fetch.mock.calls[0][1].headers.get("Accept")).toBe("text/csv");
+  });
+
+  it("downloads the Cynomi JSON from its own endpoint with consultant credentials", async () => {
+    const blob = new Blob(["{}"], { type: "application/json" });
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      headers: new Headers({
+        "Content-Disposition": 'attachment; filename="agentic-grc-cynomi-assess-1.json"',
+      }),
+      blob: async () => blob,
+    });
+
+    const result = await downloadCynomiJson("org-1", "assess-1", "token-xyz");
+    expect(result).toEqual({ blob, filename: "agentic-grc-cynomi-assess-1.json" });
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/export/cynomi.json",
+    );
+    expect(fetch.mock.calls[0][1].headers.get("Authorization")).toBe("Bearer token-xyz");
   });
 
   it("falls back to default filename when Content-Disposition is missing", async () => {
@@ -256,6 +277,32 @@ describe("reports api", () => {
     expect(fetch.mock.calls[1][1]).toEqual(
       expect.objectContaining({ method: "POST", credentials: "omit" }),
     );
+  });
+
+  it("sends a gap's priority review with only the priority and the reason", async () => {
+    fetch
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ priority: "Low" }) })
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ priority: "High" }) });
+
+    await reviewGapPriority(
+      "org-1",
+      "assess-1",
+      "PR.AA-03",
+      { priority: "Low", reason: "Test only." },
+      "token",
+    );
+    await reviewGapPriority("org-1", "assess-1", "PR.AA-03", { priority: "High" }, "token");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/gaps/PR.AA-03/priority",
+    );
+    expect(fetch.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ priority: "Low", reason: "Test only." }),
+      }),
+    );
+    expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ priority: "High" }));
   });
 
   it("loads public metadata and sends the selected PDF for verification", async () => {

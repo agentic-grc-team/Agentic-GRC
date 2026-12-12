@@ -4,15 +4,19 @@ import ReadRecovery from "../../components/ReadRecovery.jsx";
 
 import { listAssessments } from "../assessments/api.js";
 import { listOrganizations } from "../organizations/api.js";
+import { readAssessment, saveAssessment } from "../workspaceSelection.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadSignedJsonBundle,
+  downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
   finalizeReport,
   getControlTrace,
   getReportPreview,
   getReportSignatureState,
+  reviewGapPriority,
   revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
@@ -267,7 +271,8 @@ export default function ReportWorkspace({
         setAssessments(list);
         setIsLoadingAssessments(false);
         if (list.length > 0) {
-          setSelectedAssessmentId(list[0].id);
+          const saved = readAssessment(sessionId, "reports", selectedOrgId);
+          setSelectedAssessmentId(list.find((item) => item.id === saved)?.id || list[0].id);
         } else {
           setSelectedAssessmentId(null);
         }
@@ -281,6 +286,15 @@ export default function ReportWorkspace({
         setIsLoadingAssessments(false);
       });
   }, [selectedOrgId, sessionId, assessmentsRetryCounter]);
+
+  useEffect(() => {
+    if (
+      assessmentsOrgIdRef.current === selectedOrgId &&
+      assessments.some((item) => item.id === selectedAssessmentId)
+    ) {
+      saveAssessment(sessionId, "reports", selectedOrgId, selectedAssessmentId);
+    }
+  }, [sessionId, selectedOrgId, selectedAssessmentId, assessments]);
 
   useEffect(() => {
     if (
@@ -338,9 +352,22 @@ export default function ReportWorkspace({
 
   async function handleFinalize() {
     if (!selectedOrgId || !selectedAssessmentId || isFinalizing || isDownloading) return;
+    const certificateMode = signatureState?.certificate_signing === true;
+    let approvalName;
+    if (certificateMode) {
+      const entered = window.prompt("Enter your full name as the approving consultant:");
+      if (entered === null) return;
+      approvalName = entered.trim();
+      if (!approvalName || [...approvalName].length > 200) {
+        setSignatureError("Enter your full name (1–200 characters) to approve the report.");
+        return;
+      }
+    }
     if (
       !window.confirm(
-        "Finalize and digitally sign this report? The signed version will be immutable.",
+        certificateMode
+          ? "Approve and sign this report on behalf of Aligo? The signed PDF and JSON will be immutable."
+          : "Finalize and digitally sign this report? The signed version will be immutable.",
       )
     )
       return;
@@ -349,9 +376,12 @@ export default function ReportWorkspace({
     setDownloadStatus(null);
     setDownloadError(null);
     try {
-      const latest = await finalizeReport(selectedOrgId, selectedAssessmentId, tokenRef.current);
+      const latest = certificateMode
+        ? await finalizeReport(selectedOrgId, selectedAssessmentId, tokenRef.current, approvalName)
+        : await finalizeReport(selectedOrgId, selectedAssessmentId, tokenRef.current);
       if (!isMountedRef.current) return;
       setSignatureState((current) => ({
+        ...current,
         signing_available: true,
         can_finalize: current?.can_finalize ?? true,
         latest,
@@ -364,6 +394,37 @@ export default function ReportWorkspace({
     } finally {
       if (isMountedRef.current) setIsFinalizing(false);
     }
+  }
+
+  // AGRC-276: save the consultant's priority, then reload the report so the gap list, the roadmap
+  // and the signature state (a signed report may now be out of date) all show it.
+  async function handleReviewPriority(gap, review) {
+    const saved = await reviewGapPriority(
+      selectedOrgId,
+      selectedAssessmentId,
+      gap.control_code,
+      review,
+      tokenRef.current,
+    );
+    if (!isMountedRef.current) return;
+    setDownloadStatus(
+      saved.priority_review?.action === "changed"
+        ? `Priority of ${saved.control_code} changed to ${saved.priority}.`
+        : `Priority of ${saved.control_code} confirmed.`,
+    );
+    // Reloaded in place, so the report does not flash a loading state.
+    const previewRequest = ++previewRequestRef.current;
+    const signatureRequest = ++signatureRequestRef.current;
+    const [refreshed, signature] = await Promise.all([
+      // The priority is saved; if the reload fails, the next reload shows it.
+      getReportPreview(selectedOrgId, selectedAssessmentId, tokenRef.current).catch(() => null),
+      getReportSignatureState(selectedOrgId, selectedAssessmentId, tokenRef.current).catch(
+        () => null,
+      ),
+    ]);
+    if (!isMountedRef.current) return;
+    if (refreshed && previewRequest === previewRequestRef.current) setPreview(refreshed);
+    if (signature && signatureRequest === signatureRequestRef.current) setSignatureState(signature);
   }
 
   async function handleRevoke() {
@@ -407,13 +468,20 @@ export default function ReportWorkspace({
     const orgId = selectedOrgId;
     const assessmentId = selectedAssessmentId;
     const token = tokenRef.current;
+    const active = signatureState?.active;
+    if (format === "signed-json" && !active?.certificate_sha256) return;
     const downloadId = ++downloadRequestRef.current;
     const download =
-      format === "json"
-        ? downloadReportJson
-        : format === "csv"
-          ? downloadRoadmapCsv
-          : downloadReportPdf;
+      format === "signed-json"
+        ? (org, assessment, access) =>
+            downloadSignedJsonBundle(org, assessment, active.report_id, access)
+        : format === "cynomi"
+          ? downloadCynomiJson
+          : format === "json"
+            ? downloadReportJson
+            : format === "csv"
+              ? downloadRoadmapCsv
+              : downloadReportPdf;
 
     setSignatureError("");
     setIsDownloading(true);
@@ -436,11 +504,15 @@ export default function ReportWorkspace({
       setTimeout(() => URL.revokeObjectURL(url), 0);
 
       setDownloadStatus(
-        format === "json"
-          ? "JSON export downloaded."
-          : format === "csv"
-            ? "Roadmap CSV downloaded."
-            : "Report downloaded.",
+        format === "signed-json"
+          ? "Signed JSON and detached signature downloaded."
+          : format === "cynomi"
+            ? "Cynomi JSON export downloaded."
+            : format === "json"
+              ? "JSON export downloaded."
+              : format === "csv"
+                ? "Roadmap CSV downloaded."
+                : "Report downloaded.",
       );
     } catch (err) {
       if (!isMountedRef.current || downloadId !== downloadRequestRef.current) return;
@@ -603,16 +675,47 @@ export default function ReportWorkspace({
               >
                 {downloadingFormat === "json" ? "Preparing JSON…" : "Download JSON"}
               </button>
+              {signatureState?.active?.certificate_sha256 && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={isDownloading || isFinalizing}
+                  onClick={() => handleDownload("signed-json")}
+                >
+                  {downloadingFormat === "signed-json"
+                    ? "Preparing signed JSON…"
+                    : "Download signed JSON + signature"}
+                </button>
+              )}
+              {EXPERT_ROLES.includes(selectedRole) &&
+                selectedAssessmentId !== DEMO_ASSESSMENT_ID && (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={
+                      isDownloading || isFinalizing || preview.assessment.status !== "completed"
+                    }
+                    onClick={() => handleDownload("cynomi")}
+                  >
+                    {downloadingFormat === "cynomi"
+                      ? "Preparing Cynomi JSON…"
+                      : "Download Cynomi JSON"}
+                  </button>
+                )}
             </div>
           </div>
 
           {signatureState?.is_outdated && (
             <p role="alert" className="report-notice">
               The signed report is out of date. The preview contains changes that are not included
-              in the signed PDF.
+              {signatureState.active?.certificate_sha256
+                ? "in the signed PDF or JSON."
+                : "in the signed PDF."}
               {signatureState.can_finalize
                 ? " Finalize a new version to include the latest assessment results."
-                : " An administrator or consultant must finalize a new version."}
+                : signatureState.certificate_signing
+                  ? " A consultant must finalize a new version."
+                  : " An administrator or consultant must finalize a new version."}
             </p>
           )}
 
@@ -643,6 +746,15 @@ export default function ReportWorkspace({
                 <p className="report-signature-fingerprint">
                   SHA-256: {signatureState.latest.fingerprint}
                 </p>
+                {signatureState.latest.certificate_sha256 && (
+                  <p>Aligo certificate signature (PAdES PDF and detached CMS JSON).</p>
+                )}
+                {signatureState.active?.certificate_sha256 && (
+                  <p>
+                    The signed JSON and its detached signature are available together for active
+                    version {signatureState.active.version_no}.
+                  </p>
+                )}
                 <p>
                   <a
                     href={signatureState.latest.verification_url}
@@ -701,8 +813,9 @@ export default function ReportWorkspace({
                 <p className="eyebrow">READY TO FINALIZE</p>
                 <h3>Create the first signed report version</h3>
                 <p>
-                  The exact PDF will be stored and any later modification will invalidate its
-                  signature.
+                  {signatureState.certificate_signing
+                    ? "Your approval name and time will be included in the signed PDF and JSON. Both artifacts will be stored unchanged."
+                    : "The exact PDF will be stored and any later modification will invalidate its signature."}
                 </p>
               </div>
               <button
@@ -792,7 +905,15 @@ export default function ReportWorkspace({
             accessToken={accessToken}
           />
 
-          <GapList gapList={preview.gap_list} />
+          <GapList
+            gapList={preview.gap_list}
+            remediationByRisk={preview.remediation_by_risk ?? null}
+            onReviewPriority={
+              EXPERT_ROLES.includes(selectedRole) && selectedAssessmentId !== DEMO_ASSESSMENT_ID
+                ? handleReviewPriority
+                : null
+            }
+          />
 
           <RemediationRoadmap
             roadmap={preview.roadmap}

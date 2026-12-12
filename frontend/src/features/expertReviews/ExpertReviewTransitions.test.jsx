@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ExpertReviewWorkspace from "./ExpertReviewWorkspace.jsx";
-import { listPendingReviews, submitReviewDecision } from "./api.js";
+import { listPendingReviews, listReviewedResults, submitReviewDecision } from "./api.js";
 
 vi.mock("./api.js", () => ({
   listPendingReviews: vi.fn(),
+  listReviewedResults: vi.fn(),
   submitReviewDecision: vi.fn(),
 }));
 vi.mock("./ReviewEvidence.jsx", () => ({ default: () => null }));
@@ -25,6 +26,7 @@ const firstResult = {
 describe("Expert Review transitions", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    listReviewedResults.mockResolvedValue([]);
     submitReviewDecision.mockResolvedValue({ outcome: "accepted" });
   });
 
@@ -33,7 +35,12 @@ describe("Expert Review transitions", () => {
   it("shows the next control and prevents a rapid second decision", async () => {
     listPendingReviews.mockResolvedValue([
       firstResult,
-      { ...firstResult, result_id: "result-2", control_code: "PR.AA-04", control_title: "Identity assertions are protected" },
+      {
+        ...firstResult,
+        result_id: "result-2",
+        control_code: "PR.AA-04",
+        control_title: "Identity assertions are protected",
+      },
     ]);
     const scrollIntoView = vi.fn();
     const previousScrollIntoView = Element.prototype.scrollIntoView;
@@ -49,7 +56,9 @@ describe("Expert Review transitions", () => {
       });
 
       expect(screen.getByRole("heading", { name: "PR.AA-04" })).toBeInTheDocument();
-      expect(screen.getByText("Beta assessment", { selector: ".review-context strong" })).toBeInTheDocument();
+      expect(
+        screen.getByText("Beta assessment", { selector: ".review-context strong" }),
+      ).toBeInTheDocument();
       expect(screen.getByText("PR.AA-04 · Identity assertions are protected")).toBeInTheDocument();
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
       expect(screen.getByRole("status")).toHaveTextContent("successfully accepted");
@@ -72,19 +81,30 @@ describe("Expert Review transitions", () => {
   it("stays on the completed assessment until the reviewer chooses another", async () => {
     listPendingReviews.mockResolvedValue([
       firstResult,
-      { ...firstResult, result_id: "result-other", assessment_id: "assessment-other", assessment_title: "Other assessment", control_code: "PR.AA-05" },
+      {
+        ...firstResult,
+        result_id: "result-other",
+        assessment_id: "assessment-other",
+        assessment_title: "Other assessment",
+        control_code: "PR.AA-05",
+      },
     ]);
     render(<ExpertReviewWorkspace accessToken="test-token" />);
     await screen.findByRole("heading", { name: "PR.AA-03" });
 
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
-    expect(await screen.findByRole("heading", { name: "Assessment review complete" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Assessment review complete" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Beta assessment" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "PR.AA-05" })).not.toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Review next assessment" })).toBeEnabled(), {
-      timeout: 1500,
-    });
+    await waitFor(
+      () => expect(screen.getByRole("button", { name: "Review next assessment" })).toBeEnabled(),
+      {
+        timeout: 1500,
+      },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Review next assessment" }));
     expect(screen.getByRole("heading", { name: "PR.AA-05" })).toBeInTheDocument();
   });

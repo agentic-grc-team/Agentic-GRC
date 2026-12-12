@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-import { getReviewEvidence, verifyLinkedEvidence, withdrawEvidenceVerification } from "./api.js";
+import {
+  getReviewEvidence,
+  openReviewDocument,
+  verifyLinkedEvidence,
+  withdrawEvidenceVerification,
+} from "./api.js";
 import ProposedPassages from "./ProposedPassages.jsx";
 
 function formatFileSize(bytes) {
@@ -91,7 +96,7 @@ function formatDate(value) {
 
 // AGRC-269: a consultant verifies a linked file after reading it. Only a verified file counts as
 // independent verification for maturity level 3; linking alone never does.
-function LinkedDocument({ document, resultId, accessToken, onVerificationChange }) {
+function LinkedDocument({ document, resultId, accessToken, onVerificationChange, readOnly }) {
   const [isVerifying, setIsVerifying] = useState(false);
   const [note, setNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -122,15 +127,32 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange 
       <span>
         ({formatFileSize(document.size_bytes)}
         {document.content_type && `, ${document.content_type}`})
-      </span>
+      </span>{" "}
+      <button
+        type="button"
+        className="review-file-button"
+        onClick={() =>
+          openReviewDocument(resultId, document.id, document.original_filename, accessToken).catch(
+            (openError) => {
+              setError(openError.message || "Unable to open the document.");
+            },
+          )
+        }
+      >
+        Open file
+      </button>
       {verification ? (
         <p className="review-verification is-verified">
           {verification.verified_by_you ? "Verified by you" : "Verified by an Aligo consultant"} on{" "}
           {formatDate(verification.verified_at)}.{verification.note && ` ${verification.note}`}{" "}
-          <button type="button" disabled={isSaving} onClick={() => save("withdraw")}>
-            Withdraw verification
-          </button>
+          {!readOnly && (
+            <button type="button" disabled={isSaving} onClick={() => save("withdraw")}>
+              Withdraw verification
+            </button>
+          )}
         </p>
+      ) : readOnly ? (
+        <p className="review-verification">Not yet verified.</p>
       ) : isVerifying ? (
         <div className="review-verification">
           <label className="review-comment">
@@ -175,6 +197,7 @@ export default function ReviewEvidence({
   controlCode,
   accessToken,
   sessionId,
+  readOnly = false,
 }) {
   const [response, setResponse] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -295,6 +318,7 @@ export default function ReviewEvidence({
               key={document.id}
               document={document}
               resultId={resultId}
+              readOnly={readOnly}
               accessToken={accessToken}
               onVerificationChange={updateVerification}
             />

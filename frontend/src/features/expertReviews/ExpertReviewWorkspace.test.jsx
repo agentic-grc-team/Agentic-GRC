@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ExpertReviewWorkspace from "./ExpertReviewWorkspace.jsx";
 import {
   listPendingReviews,
+  listReviewedResults,
   getReviewEvidence,
   getReviewTrace,
   submitReviewDecision,
@@ -11,6 +12,7 @@ import {
 
 vi.mock("./api.js", () => ({
   listPendingReviews: vi.fn(),
+  listReviewedResults: vi.fn(),
   getReviewEvidence: vi.fn(),
   getReviewTrace: vi.fn(),
   submitReviewDecision: vi.fn(),
@@ -37,6 +39,7 @@ describe("ExpertReviewWorkspace", () => {
     vi.resetAllMocks();
 
     listPendingReviews.mockResolvedValue([pendingReview]);
+    listReviewedResults.mockResolvedValue([]);
 
     getReviewEvidence.mockResolvedValue({
       sources: [],
@@ -86,12 +89,30 @@ describe("ExpertReviewWorkspace", () => {
     expect(listPendingReviews).toHaveBeenCalledWith("test-token");
   });
 
+  it("shows a completed decision in a read-only reviewed view", async () => {
+    listPendingReviews.mockResolvedValue([]);
+    listReviewedResults.mockResolvedValue([
+      {
+        ...pendingReview,
+        outcome: "modified",
+        final_status: "implemented",
+        final_explanation: "The consultant confirmed the policy.",
+        review_comment: "Verified the configuration.",
+        reviewed_at: "2026-12-10T18:00:00Z",
+      },
+    ]);
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Reviewed (1)" }));
+    expect(screen.getByText(/Final status:/).parentElement).toHaveTextContent("implemented");
+    expect(screen.getByText(/Verified the configuration/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept result/i })).not.toBeInTheDocument();
+  });
+
   it("selects a result in another assessment and submits only that result", async () => {
     const onOrganizationChange = vi.fn();
     const otherResult = {
       ...pendingReview,
       result_id: "result-other",
-      organization_id: "org-other",
       assessment_id: "assessment-other",
       assessment_title: "Control Label Test",
       control_code: "PR.AA-05",
@@ -124,7 +145,7 @@ describe("ExpertReviewWorkspace", () => {
     expect(
       screen.queryByRole("heading", { name: "Proposed passages for PR.AA-03" }),
     ).not.toBeInTheDocument();
-    expect(onOrganizationChange).toHaveBeenLastCalledWith(otherResult.organization_id);
+    expect(onOrganizationChange).toHaveBeenLastCalledWith("org-demo");
     expect(screen.getByLabelText("Review comment")).toHaveValue("");
     expect(getReviewEvidence).toHaveBeenLastCalledWith(otherResult.result_id, "test-token");
     expect(submitReviewDecision).not.toHaveBeenCalled();
@@ -140,6 +161,74 @@ describe("ExpertReviewWorkspace", () => {
       "",
       "test-token",
     );
+  });
+
+  it("opens on the active organization and lists only its pending results", async () => {
+    const onOrganizationChange = vi.fn();
+    const qaResult = {
+      ...pendingReview,
+      result_id: "result-qa",
+      organization_id: "org-qa",
+      organization_name: "QA Test Org",
+      assessment_id: "assessment-qa",
+      assessment_title: "QA regression",
+      control_code: "ID.AM-01",
+    };
+    const aligoResult = {
+      ...pendingReview,
+      organization_name: "Aligo Demo",
+      assessment_title: "Aligo review test",
+    };
+    listPendingReviews.mockResolvedValue([qaResult, aligoResult]);
+    render(
+      <ExpertReviewWorkspace
+        accessToken="test-token"
+        initialOrganizationId="org-demo"
+        onOrganizationChange={onOrganizationChange}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "PR.AA-03" })).toBeInTheDocument();
+    const organization = screen.getByLabelText("Organization");
+    expect(organization).toHaveValue("org-demo");
+    expect(screen.getByRole("option", { name: "Aligo Demo (1 pending)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "QA Test Org (1 pending)" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "QA regression" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Pending (1)" })).toBeInTheDocument();
+    expect(onOrganizationChange).toHaveBeenLastCalledWith("org-demo");
+
+    fireEvent.change(organization, { target: { value: "org-qa" } });
+
+    expect(screen.getByRole("heading", { name: "ID.AM-01" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "QA regression" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Aligo review test" })).not.toBeInTheDocument();
+    expect(onOrganizationChange).toHaveBeenLastCalledWith("org-qa");
+  });
+
+  it("opens on an organization with pending results when none is active", async () => {
+    listPendingReviews.mockResolvedValue([
+      {
+        ...pendingReview,
+        result_id: "result-qa",
+        organization_id: "org-qa",
+        organization_name: "QA Test Org",
+        control_code: "ID.AM-01",
+      },
+    ]);
+    listReviewedResults.mockResolvedValue([
+      {
+        ...pendingReview,
+        organization_name: "Aligo Demo",
+        outcome: "accepted",
+        review_comment: "",
+        reviewed_at: "2026-12-09T15:00:00Z",
+      },
+    ]);
+    render(<ExpertReviewWorkspace accessToken="test-token" />);
+
+    expect(await screen.findByRole("heading", { name: "ID.AM-01" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Organization")).toHaveValue("org-qa");
+    expect(screen.getByRole("tab", { name: "Reviewed (0)" })).toBeInTheDocument();
   });
 
   it("requires a comment when rejecting a result", async () => {

@@ -99,6 +99,8 @@ MATRIX = [
     Route("GET", f"{AP}/report", f"{ASSESSMENT}/report", MEMBERS),
     Route("GET", f"{AP}/report.pdf", f"{ASSESSMENT}/report.pdf", MEMBERS),
     Route("GET", f"{AP}/report.json", f"{ASSESSMENT}/report.json", MEMBERS),
+    Route("GET", f"{AP}/report/signature/{{report_id}}/json.zip",
+          f"{ASSESSMENT}/report/signature/{{any}}/json.zip", MEMBERS),
     Route("GET", f"{AP}/roadmap.csv", f"{ASSESSMENT}/roadmap.csv", MEMBERS),
     # Cynomi-shaped export (HU-22): a consultant tool for importing into Aligo's platform
     Route("GET", f"{AP}/export/cynomi.json", f"{ASSESSMENT}/export/cynomi.json", EXPERTS),
@@ -113,6 +115,8 @@ MATRIX = [
     Route("GET", f"{AP}/gaps", f"{ASSESSMENT}/gaps", MEMBERS),
     Route("GET", f"{AP}/gaps/runs", f"{ASSESSMENT}/gaps/runs", MEMBERS),
     Route("POST", f"{AP}/gaps/regenerate", f"{ASSESSMENT}/gaps/regenerate", EXPERTS),
+    Route("PUT", f"{AP}/gaps/{{control_code}}/priority", f"{ASSESSMENT}/gaps/PR.AA-01/priority", EXPERTS,
+          json={"priority": "High", "reason": "Authorization matrix"}),
     # Document answers (HU-12, HU-13): only the representative decides
     Route("GET", f"{AP}/passage-matches", f"{ASSESSMENT}/passage-matches", MEMBERS),
     Route("POST", f"{AP}/answer-proposals:generate", f"{ASSESSMENT}/answer-proposals:generate", GENERATORS),
@@ -138,6 +142,8 @@ MATRIX = [
     # Expert review of agent results: addressed by result id only
     Route("GET", "/api/v1/expert-reviews/{result_id}/trace", "/api/v1/expert-reviews/{result}/trace", EXPERTS),
     Route("GET", "/api/v1/expert-reviews/{result_id}/evidence", "/api/v1/expert-reviews/{result}/evidence", EXPERTS),
+    Route("GET", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/file",
+          "/api/v1/expert-reviews/{result}/evidence/{any}/file", EXPERTS),
     Route("PUT", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
           "/api/v1/expert-reviews/{result}/evidence/{any}/verification", EXPERTS, json={"note": "Matrix check"}),
     Route("DELETE", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
@@ -161,6 +167,7 @@ NOT_ORGANIZATION_SCOPED = {
     "POST /api/v1/organizations/invitations/{invitation_id}/accept": "invitation addressed to the caller's email",
     "POST /api/v1/evidence/": "multipart upload, covered in test_cross_organization_api and test_evidence_memberships",
     "GET /api/v1/expert-reviews/pending": "filtered to the caller's organizations (test_cross_organization_api)",
+    "GET /api/v1/expert-reviews/reviewed": "filtered to active expert memberships in list_reviewed_results",
     "GET /api/v1/reports/verify/{report_id}": "public verification of a signed report",
     "POST /api/v1/reports/verify/{report_id}": "public verification of a signed report",
 }

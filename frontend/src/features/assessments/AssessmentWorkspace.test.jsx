@@ -116,6 +116,7 @@ function renderWorkspace(props = {}) {
 
 describe("AssessmentWorkspace", () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     getReportPreview.mockReset();
     getReportPreview.mockResolvedValue({
       summary: {
@@ -223,6 +224,17 @@ describe("AssessmentWorkspace", () => {
     expect(screen.getAllByText("Halverston Community Bank").length).toBeGreaterThan(0);
     expect(screen.getByText("PR.AA-03")).toBeInTheDocument();
     expect(screen.getByText("demo-0.2")).toBeInTheDocument();
+  });
+
+  it("restores a saved assessment only when it belongs to the selected organization", async () => {
+    window.sessionStorage.setItem("agrc.workspace-selection:user-a:assessments:org-1", "assess-2");
+    listAssessments.mockResolvedValue([
+      assessment("assess-1", "Q3 baseline"),
+      assessment("assess-2", "Q4 review"),
+    ]);
+    renderWorkspace();
+    expect(await screen.findByTestId("assessment-evidence")).toHaveTextContent("org-1:assess-2");
+    expect(getAssessmentScope).toHaveBeenCalledWith("org-1", "assess-2", "token-a");
   });
 
   it("shows the selected assessment's compliance summary from the report preview", async () => {

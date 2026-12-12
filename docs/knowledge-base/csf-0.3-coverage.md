@@ -185,8 +185,9 @@ compliant or as non-compliant (rules 3 and 4 of "Combining the answers" in
 [csf-0.3.md](csf-0.3.md), section 3). Kept as they are: a second question changes the question set, which needs a new version
 (`csf-0.4`, versioning rule in csf-0.3.md section 5). Recorded as a coverage limitation (section 5).
 Aligo's condition on the scope asks that a subcategory covered only in part by one narrow question
-be reported as partially assessed, with what was left out (csf-0.3.md, section 8, Q1); that is not
-implemented yet.
+be reported as partially assessed, with what was left out (csf-0.3.md, section 8, Q1). Since
+AGRC-277 these four are marked "Partially assessed" (`backend/app/services/partial_coverage.py`,
+kept in step with these findings by `test_partial_coverage.py`).
 
 ### Justifications without an Implementation Example
 
@@ -265,9 +266,9 @@ because that changes the question set (new version); they are the first candidat
   justification that names another subcategory, but not a wrong example number.
 - **Coverage is counted in questions, not in examples.** A subcategory with a direct question can
   still have Implementation Examples that no question asks about.
-- **Four subcategories rest on one question** (section 3). Aligo's condition that such a
-  subcategory be reported as partially assessed when only part of it is covered is not implemented
-  (csf-0.3.md, section 8, Q1).
+- **Four subcategories rest on one question** (section 3). They are marked "Partially assessed",
+  as Aligo's condition asks (AGRC-277; csf-0.3.md, section 8, Q1), but they still get a status from
+  that one question.
 - **The text checks are lexical.** `compound_question` finds only a second question joined with
   "and"; a question that asks two things inside one clause, such as ACC-01 ("approve the request and
   confirm the person's identity"), is not flagged. `same_subcategories` finds identical sets only;
