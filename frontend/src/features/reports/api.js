@@ -23,11 +23,22 @@ export function getReportSignatureState(
   );
 }
 
-export function finalizeReport(organizationId, assessmentId, accessToken, language = "en") {
+// AGRC-279: the approving consultant's name in certificate mode; AGRC-275: the PDF language,
+// English by default (no query).
+export function finalizeReport(
+  organizationId,
+  assessmentId,
+  accessToken,
+  approvalName,
+  language = "en",
+) {
   return apiRequest(
     `${reportPath(organizationId, assessmentId)}/finalize${languageQuery(language)}`,
     {
       method: "POST",
+      ...(approvalName === undefined
+        ? {}
+        : { body: JSON.stringify({ approval_name: approvalName }) }),
       accessToken,
     },
   );
@@ -128,12 +139,18 @@ function downloadReportFile(
   organizationId,
   assessmentId,
   accessToken,
-  { extension, accept, name = "report", query = "" },
+  { extension, accept, name = "report", fallbackName = name, query = "" },
 ) {
   // Goes through the same 401 retry as apiRequest, so a download after the tab was in the
   // background does not fail on a token that expired meanwhile.
   return withAccessTokenRetry(accessToken, (token) =>
-    fetchReportFile(organizationId, assessmentId, token, { extension, accept, name, query }),
+    fetchReportFile(organizationId, assessmentId, token, {
+      extension,
+      accept,
+      name,
+      fallbackName,
+      query,
+    }),
   );
 }
 
@@ -141,7 +158,7 @@ async function fetchReportFile(
   organizationId,
   assessmentId,
   accessToken,
-  { extension, accept, name, query = "" },
+  { extension, accept, name, fallbackName, query = "" },
 ) {
   const headers = new Headers();
   headers.set("Accept", accept);
@@ -170,7 +187,7 @@ async function fetchReportFile(
   const disposition = response.headers?.get?.("Content-Disposition");
   const match =
     typeof disposition === "string" ? disposition.match(/filename="?([^";]+)"?/i) : null;
-  const filename = match ? match[1] : `agentic-grc-${name}-${assessmentId}.${extension}`;
+  const filename = match ? match[1] : `agentic-grc-${fallbackName}-${assessmentId}.${extension}`;
 
   return { blob, filename };
 }
@@ -200,6 +217,15 @@ export function downloadReportJson(organizationId, assessmentId, accessToken) {
   return downloadReportFile(organizationId, assessmentId, accessToken, {
     extension: "json",
     accept: "application/json",
+  });
+}
+
+export function downloadSignedJsonBundle(organizationId, assessmentId, reportId, accessToken) {
+  return downloadReportFile(organizationId, assessmentId, accessToken, {
+    extension: "zip",
+    accept: "application/zip",
+    name: `report/signature/${encodeURIComponent(reportId)}/json`,
+    fallbackName: `signed-json-${reportId}`,
   });
 }
 

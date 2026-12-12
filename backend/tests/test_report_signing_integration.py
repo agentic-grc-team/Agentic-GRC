@@ -32,6 +32,7 @@ from tests.test_report_db_source import (
     make_user,
 )
 from tests.test_report_signing import _encoded_private_key
+from tests.test_report_certificate_signing import bundle as bundle
 
 
 @pytest.fixture
@@ -446,3 +447,140 @@ def test_an_unknown_report_language_is_rejected(signing_context):
     assert client.get(base + ".pdf?language=fr").status_code == 422
     assert client.post(base + "/finalize?language=fr").status_code == 422
     assert client.get(base + "/signature?language=fr").status_code == 422
+
+def test_certificate_signed_report_round_trip(db, signing_context, bundle):
+    import json
+    from zipfile import ZipFile
+
+    from app.services.report_certificate_signing import load_report_certificate
+    from tests.test_report_certificate_signing import _json_status, _pdf_status
+
+    client, base, assessment, actor, representative, outsider, settings, _ = signing_context
+    legacy = _finalize(client, base)
+    legacy_pdf = client.get(base + ".pdf").content
+    assert legacy["certificate_sha256"] is None
+    settings.report_certificate_signing_required = True
+    assert client.get(base + "/signature").json()["signing_available"] is False
+    assert client.post(base + "/finalize").status_code == 409
+    path, password = bundle
+    settings.report_certificate_path = path
+    settings.report_certificate_password = SecretStr(password.decode())
+    assert client.get(base + "/signature").json()["certificate_signing"] is True
+    assert client.post(base + "/finalize").status_code == 409
+    response = client.post(base + "/finalize", json={"approval_name": "Consultant Alice"})
+    assert response.status_code == 201, response.text
+    signed = response.json()
+    report_id = signed["report_id"]
+    assert signed["version_no"] == 2
+    material = load_report_certificate(path, password)
+    assert signed["certificate_sha256"] == material.fingerprint
+    record = db.get(SignedReport, UUID(report_id))
+    pdf = client.get(base + ".pdf").content
+    assert pdf == record.pdf_bytes
+    assert _pdf_status(pdf, material).bottom_line
+    with pdfplumber.open(BytesIO(pdf)) as document:
+        content = " ".join(page.extract_text() or "" for page in document.pages)
+    assert "Approved by: Consultant Alice" in content
+    assert _verify(client, report_id, pdf).json()["result"] == "valid"
+    assert _verify(client, legacy["report_id"], legacy_pdf).json()["result"] == "valid"
+    bundle_url = base + f"/signature/{report_id}/json.zip"
+    response = client.get(bundle_url)
+    assert response.status_code == 200, response.text
+    with ZipFile(BytesIO(response.content)) as archive:
+        names = archive.namelist()
+        assert len(names) == 2
+        json_bytes = archive.read(next(name for name in names if name.endswith(".json")))
+        cms = archive.read(next(name for name in names if name.endswith(".p7s")))
+    assert client.get(base + ".json").content == json_bytes == record.signed_json_bytes
+    assert cms == record.json_cms_signature
+    approval = json.loads(json_bytes)["approval"]
+    assert approval["consultant_name"] == "Consultant Alice"
+    assert approval["consultant_email"] == actor[0].email
+    assert approval["report_id"] == report_id
+    assert datetime.fromisoformat(approval["approved_at"]) == record.signed_at
+    assert _json_status(json_bytes, cms, material).bottom_line
+    changed = json_bytes.replace(b"Consultant Alice", b"Consultant Blice", 1)
+    assert changed != json_bytes and len(changed) == len(json_bytes)
+    assert not _json_status(changed, cms, material).bottom_line
+    with pytest.raises(DBAPIError, match="certificate artifacts are immutable"):
+        with db.begin_nested():
+            db.execute(update(SignedReport).where(SignedReport.id == UUID(report_id)).values(signed_json_bytes=changed))
+    consultant = actor[0]
+    actor[0] = representative
+    assert client.get(bundle_url).status_code == 200
+    assert client.post(base + "/finalize", json={"approval_name": "Representative"}).status_code == 403
+    actor[0] = outsider
+    assert client.get(bundle_url).status_code == 404
+    actor[0] = consultant
+    assessment.title = "Later edits"
+    db.commit()
+    assert client.get(base + ".json").content == json_bytes
+    assert client.post(base + f"/signature/{report_id}/revoke", json={"reason": "Test revocation"}).status_code == 200
+    assert client.get(bundle_url).status_code == 404
+
+
+def test_administrator_cannot_finalize_certificate_report(
+    db, signing_context, bundle
+):
+    client, base, assessment, actor, _, _, settings, _ = signing_context
+    administrator = make_user(db)
+    db.add(
+        OrganizationMembership(
+            organization_id=assessment.organization_id,
+            user_id=administrator.id,
+            role="administrator",
+        )
+    )
+    db.commit()
+
+    path, password = bundle
+    settings.report_certificate_signing_required = True
+    settings.report_certificate_path = path
+    settings.report_certificate_password = SecretStr(password.decode())
+
+    actor[0] = administrator
+
+    state = client.get(base + "/signature")
+    assert state.status_code == 200
+    assert state.json()["certificate_signing"] is True
+    assert state.json()["signing_available"] is True
+    assert state.json()["can_finalize"] is False
+
+    response = client.post(
+        base + "/finalize",
+        json={"approval_name": "Administrator"},
+    )
+    assert response.status_code == 403, response.text
+
+    assert db.scalar(
+        select(SignedReport.id).where(
+            SignedReport.assessment_id == assessment.id
+        )
+    ) is None
+
+
+def test_a_certificate_signed_report_in_spanish(db, signing_context, bundle):
+    # AGRC-275 with AGRC-279: the certificate signature applies to the PDF in the chosen language.
+    from app.services.report_certificate_signing import load_report_certificate
+    from tests.test_report_certificate_signing import _pdf_status
+
+    client, base, _, _, _, _, settings, _ = signing_context
+    path, password = bundle
+    settings.report_certificate_signing_required = True
+    settings.report_certificate_path = path
+    settings.report_certificate_password = SecretStr(password.decode())
+
+    response = client.post(base + "/finalize?language=es", json={"approval_name": "Consultora Ana"})
+    assert response.status_code == 201, response.text
+    signed = response.json()
+    assert signed["language"] == "es"
+    assert signed["certificate_sha256"] is not None
+
+    pdf = client.get(base + ".pdf?language=es").content
+    assert _pdf_status(pdf, load_report_certificate(path, password)).bottom_line
+    with pdfplumber.open(BytesIO(pdf)) as document:
+        content = " ".join(page.extract_text() or "" for page in document.pages)
+    assert "Firmado digitalmente en nombre de Aligo" in content
+    assert "Aprobado por: Consultora Ana" in content
+    # The English PDF is still an unsigned draft.
+    assert client.get(base + "/signature").json()["active"] is None

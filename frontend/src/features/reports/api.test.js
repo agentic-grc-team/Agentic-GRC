@@ -294,6 +294,17 @@ describe("reports api", () => {
     );
   });
 
+  it("finalizes in Spanish with the approving name (AGRC-275, AGRC-279)", async () => {
+    fetch.mockResolvedValueOnce({ status: 201, ok: true, json: async () => ({ version_no: 1 }) });
+
+    await finalizeReport("org-1", "assess-1", "token", "Consultant Alice", "es");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report/finalize?language=es",
+    );
+    expect(fetch.mock.calls[0][1].body).toBe(JSON.stringify({ approval_name: "Consultant Alice" }));
+  });
+
   it("asks for the signature state of the selected PDF language", async () => {
     fetch.mockResolvedValueOnce({
       status: 200,

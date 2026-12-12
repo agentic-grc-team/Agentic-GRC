@@ -210,6 +210,9 @@ ES: dict[str, str] = {
     "Documented": "Documentado",
     "Draft": "Borrador",
     "Extreme": "Extrema",
+    # AGRC-279: the certificate signature stamp.
+    "<b>Digitally signed on behalf of Aligo</b>": "<b>Firmado digitalmente en nombre de Aligo</b>",
+    "Approved by: {name}": "Aprobado por: {name}",
     # AGRC-276: the consultant's priority review.
     "A consultant reviewed the priority of the gaps marked below for this assessment; the other priorities are still provisional.": (
         "Un consultor revisó la prioridad de las brechas marcadas abajo para esta evaluación; las demás prioridades siguen siendo provisionales."

@@ -278,7 +278,13 @@ def _render_report_pdf(
 
     if signature_stamp is not None:
         verification_text = Paragraph(
-            _t("<b>Digitally signed by Agentic GRC</b>")
+            (
+                _t("<b>Digitally signed on behalf of Aligo</b>")
+                + "<br/>"
+                + _t("Approved by: {name}", name=_escape(signature_stamp.approval_name))
+                if signature_stamp.approval_name is not None
+                else _t("<b>Digitally signed by Agentic GRC</b>")
+            )
             + "<br/>"
             + _t("Finalized by: {who}", who=_escape(signature_stamp.finalized_by))
             + "<br/>"
