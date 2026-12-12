@@ -11,6 +11,7 @@ from app.db.models import (
     ControlResult,
     ControlResultReview,
     DecisionTraceRecord,
+    Organization,
     OrganizationMembership,
     User,
 )
@@ -328,7 +329,14 @@ def list_pending_reviews(
     )
 
     statement = (
-        select(ControlResult, AssessmentControl, Assessment.title, ControlResultReview, Assessment.kb_version)
+        select(
+            ControlResult,
+            AssessmentControl,
+            Assessment.title,
+            ControlResultReview,
+            Assessment.kb_version,
+            Organization.name,
+        )
         .join(
             AssessmentControl,
             (AssessmentControl.id == ControlResult.assessment_control_id)
@@ -346,6 +354,7 @@ def list_pending_reviews(
             (Assessment.id == ControlResult.assessment_id)
             & (Assessment.organization_id == ControlResult.organization_id),
         )
+        .join(Organization, Organization.id == ControlResult.organization_id)
         .outerjoin(
             ControlResultReview,
             (ControlResultReview.control_result_id == ControlResult.id)
@@ -383,12 +392,13 @@ def list_pending_reviews(
     rows = db.execute(statement).all()
     items = []
 
-    for result, control, assessment_title, review, kb_version in rows:
+    for result, control, assessment_title, review, kb_version, organization_name in rows:
         partial = partial_coverage(kb_version, control.control_code, result.control_status)
         items.append(
             ReviewItem(
                 result_id=str(result.id),
                 organization_id=str(result.organization_id),
+                organization_name=organization_name,
                 assessment_id=str(result.assessment_id),
                 assessment_title=assessment_title,
                 control_code=control.control_code,
@@ -423,7 +433,7 @@ def list_reviewed_results(db: Session, user: User) -> list[ReviewedItem]:
     """Past decisions visible to the same consultants who can review this organization."""
     resulting = aliased(ControlResult)
     statement = (
-        select(ControlResult, AssessmentControl, Assessment, ControlResultReview, resulting)
+        select(ControlResult, AssessmentControl, Assessment, ControlResultReview, resulting, Organization.name)
         .join(ControlResultReview, ControlResultReview.control_result_id == ControlResult.id)
         .join(
             AssessmentControl,
@@ -436,6 +446,7 @@ def list_reviewed_results(db: Session, user: User) -> list[ReviewedItem]:
             (Assessment.id == ControlResult.assessment_id)
             & (Assessment.organization_id == ControlResult.organization_id),
         )
+        .join(Organization, Organization.id == ControlResult.organization_id)
         .outerjoin(resulting, resulting.id == ControlResultReview.resulting_result_id)
         .where(AssessmentControl.in_scope.is_(True))
         .order_by(ControlResultReview.reviewed_at.desc(), ControlResultReview.id.desc())
@@ -455,11 +466,12 @@ def list_reviewed_results(db: Session, user: User) -> list[ReviewedItem]:
         statement = statement.where(membership)
 
     items = []
-    for result, control, assessment, review, final in db.execute(statement).all():
+    for result, control, assessment, review, final, organization_name in db.execute(statement).all():
         partial = partial_coverage(assessment.kb_version, control.control_code, result.control_status)
         items.append(
             ReviewedItem(
                 result_id=str(result.id), organization_id=str(result.organization_id),
+                organization_name=organization_name,
                 assessment_id=str(result.assessment_id), assessment_title=assessment.title,
                 control_code=control.control_code, control_title=control.control_title,
                 control_status=result.control_status, maturity_current=result.maturity_current,

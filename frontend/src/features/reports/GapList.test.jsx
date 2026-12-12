@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import GapList from "./GapList.jsx";
 
@@ -288,5 +288,185 @@ describe("GapList", () => {
     const { container } = render(<GapList gapList={undefined} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("GapList recommendations by risk level (AGRC-281)", () => {
+  const [mfaGap, identityGap] = gapList.gaps;
+  const plan = {
+    rules_id: "rule:remediation-by-risk-0.1",
+    provisional: true,
+    cross_cutting: 1,
+    without_recommendation: ["GV.OC-01"],
+    levels: [
+      {
+        level: "Extreme",
+        label: "Extreme risk",
+        recommendations: [
+          {
+            control_code: "PR.AA-03",
+            control_title: mfaGap.control_title,
+            priority: "High",
+            task: mfaGap.remediation.task,
+            time_horizon: "Short term",
+            specific_risk: mfaGap.remediation.issue,
+            mitigates: mfaGap.risks,
+            also_relevant_to: [],
+          },
+        ],
+      },
+      {
+        level: "pending",
+        label: "Risk severity pending Aligo",
+        recommendations: [
+          {
+            control_code: "PR.AA-01",
+            control_title: identityGap.control_title,
+            priority: identityGap.priority,
+            task: "Define and enforce an offboarding procedure",
+            time_horizon: "Short term",
+            specific_risk:
+              "Former employees' accounts stay active and can still be used to sign in.",
+            mitigates: [{ name: "Lack of individual accountability", severity: null }],
+            also_relevant_to: ["PR.AA-05"],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("groups the recommendations by risk level with the risks they mitigate", () => {
+    render(<GapList gapList={gapList} remediationByRisk={plan} />);
+
+    const extreme = screen.getByRole("region", { name: "Extreme risk" });
+    expect(within(extreme).getByRole("heading", { name: "Extreme risk (1)" })).toBeInTheDocument();
+    expect(
+      within(extreme).getByText(
+        "Risk category: Unauthorized access (Extreme); System compromise (Extreme)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(extreme).getByText(mfaGap.remediation.task, { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(extreme).queryByText(/Cross-cutting/)).not.toBeInTheDocument();
+
+    const pending = screen.getByRole("region", { name: "Risk severity pending Aligo" });
+    expect(
+      within(pending).getByText(
+        "Mitigates: Former employees' accounts stay active and can still be used to sign in.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(pending).getByText(
+        "Risk category: Lack of individual accountability (severity pending Aligo)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(pending).getByText("Cross-cutting: also relevant to PR.AA-05"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Without a recommendation (a consultant decides what to do): GV.OC-01."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Remediation recommendations" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the list per gap when there is no plan (saved runs)", () => {
+    render(<GapList gapList={gapList} />);
+
+    expect(screen.getByRole("list", { name: "Remediation recommendations" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Extreme risk" })).not.toBeInTheDocument();
+  });
+});
+
+describe("GapList priority review (AGRC-276)", () => {
+  const [mfaGap] = gapList.gaps;
+
+  it("shows a priority a consultant changed or confirmed", () => {
+    render(
+      <GapList
+        gapList={{
+          ...gapList,
+          gaps: [
+            {
+              ...mfaGap,
+              priority: "Medium",
+              priority_review: {
+                action: "changed",
+                rule_priority: "High",
+                priority: "Medium",
+                reason: "Only two test accounts are affected.",
+                result_version: 1,
+                reviewed_by: "Aligo consultant",
+                reviewed_at: "2026-12-11T20:00:00Z",
+              },
+            },
+            {
+              ...gapList.gaps[1],
+              priority_review: {
+                action: "confirmed",
+                rule_priority: gapList.gaps[1].priority,
+                priority: gapList.gaps[1].priority,
+                reason: null,
+                result_version: 1,
+                reviewed_by: "Aligo consultant",
+                reviewed_at: "2026-12-11T20:00:00Z",
+              },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Changed by a consultant from High")).toBeInTheDocument();
+    expect(screen.getByText("Confirmed by a consultant")).toBeInTheDocument();
+    expect(screen.getByText(/the others are still provisional/)).toBeInTheDocument();
+    // Without a handler (a representative, or the demo), there is nothing to edit.
+    expect(screen.queryByRole("button", { name: /Review the priority/ })).not.toBeInTheDocument();
+  });
+
+  it("needs a reason to change the priority and sends only the priority and reason", async () => {
+    const onReviewPriority = vi.fn().mockResolvedValue(undefined);
+    render(<GapList gapList={gapList} onReviewPriority={onReviewPriority} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Review the priority of PR.AA-03" }));
+    const form = screen.getByRole("form", { name: "Review the priority of PR.AA-03" });
+    fireEvent.change(within(form).getByLabelText("Priority"), { target: { value: "Low" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Change priority" }));
+
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "Write why the priority changes.",
+    );
+    expect(onReviewPriority).not.toHaveBeenCalled();
+
+    fireEvent.change(within(form).getByLabelText("Reason (required)"), {
+      target: { value: "  Compensating control in place.  " },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Change priority" }));
+
+    await waitFor(() => {
+      expect(onReviewPriority).toHaveBeenCalledWith(mfaGap, {
+        priority: "Low",
+        reason: "Compensating control in place.",
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("form", { name: /Review the priority/ })).not.toBeInTheDocument();
+    });
+  });
+
+  it("confirms the rule's priority without a reason and shows a failed save", async () => {
+    const onReviewPriority = vi.fn().mockRejectedValue(new Error("Assessment not found."));
+    render(<GapList gapList={gapList} onReviewPriority={onReviewPriority} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Review the priority of PR.AA-03" }));
+    const form = screen.getByRole("form", { name: "Review the priority of PR.AA-03" });
+    expect(within(form).getByRole("option", { name: "High (rule)" })).toBeInTheDocument();
+    expect(within(form).getByText(/Confirms the rule's priority \(High\)/)).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("button", { name: "Confirm priority" }));
+
+    expect(onReviewPriority).toHaveBeenCalledWith(mfaGap, { priority: "High", reason: undefined });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Assessment not found.");
   });
 });

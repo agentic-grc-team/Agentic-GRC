@@ -231,6 +231,29 @@ class TenantEvidence(BaseModel):
     checks: list[TenantCheckEvidence] = []  # sorted by control code
 
 
+PriorityReviewAction = Literal["changed", "confirmed"]
+
+
+class GapPriorityReview(BaseModel):
+    """AGRC-276: a consultant changed or confirmed the priority of a gap in this assessment.
+
+    Aligo, 7 December 2026 (Q3): the consultant may change a priority within an assessment, with
+    a written reason kept in the trace; severity cannot be edited; priorities, risks and
+    recommendations stay provisional until a consultant confirms them. A confirmation keeps the
+    rule's priority. The review applies to the result version it was made on and to the rule's
+    priority at that time: if either changes, the review no longer applies and the gap shows the
+    rule's priority again, provisional.
+    """
+
+    action: PriorityReviewAction
+    rule_priority: str
+    priority: str
+    reason: str | None = None
+    result_version: int = Field(ge=1)
+    reviewed_by: str
+    reviewed_at: datetime
+
+
 class ReportInput(BaseModel):
     organization: OrganizationInfo
     assessment: AssessmentInfo
@@ -243,6 +266,8 @@ class ReportInput(BaseModel):
     # question closed with, read from that result's own trace (control code -> question code ->
     # status). Empty for a control whose latest version a consultant wrote.
     question_statuses: dict[str, dict[str, str]] = {}
+    # AGRC-276: the newest priority review of each control in this assessment, by control code.
+    priority_reviews: dict[str, GapPriorityReview] = {}
 
 
 FinalBasis = Literal["accepted_agent_result", "consultant_version"]

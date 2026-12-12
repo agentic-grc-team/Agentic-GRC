@@ -78,8 +78,10 @@ def translate_text(text: str) -> str:
     for pattern, spanish in _TEMPLATE_PATTERNS:
         match = pattern.match(text)
         if match:
+            # A value is a status, a priority or a fixed sentence from the catalog (translated), or
+            # free text such as a consultant's reason or a question code (kept as written).
             values = {
-                key: STATUS_VALUES_ES.get(value, value)
+                key: STATUS_VALUES_ES.get(value, ES.get(value, value))
                 for key, value in match.groupdict().items()
             }
             return spanish.format(**values)

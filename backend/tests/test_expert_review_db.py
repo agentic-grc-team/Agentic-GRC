@@ -263,6 +263,7 @@ def test_reviewed_results_respect_membership_role_scope_and_final_version(db):
     assert final_b.control_status == "partially_implemented"
     assert final_b.final_status == "not_implemented"
     assert final_b.final_explanation == "B has no MFA."
+    assert final_b.organization_name == org_b.name
 
     # A reviewed control removed from scope is no longer shown in the history.
     control_b.in_scope = False
@@ -330,6 +331,8 @@ def test_expert_review_saves_decision_and_trace(db, outcome):
         assert [(item.result_id, item.rejected, item.rejection_comment) for item in pending] == [
             (str(result.id), True, "Evidence checked.")
         ]
+        # Expert reviews groups the queue by organization, so each item names its organization.
+        assert pending[0].organization_name == organization.name
 
 
 def test_expert_review_rejected_result_takes_a_consultant_version(db):

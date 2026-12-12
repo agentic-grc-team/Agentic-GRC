@@ -5,7 +5,7 @@ Placeholders in braces must match the English key (tests/test_report_i18n.py che
 Remediation steps use the formal imperative (usted), as Aligo's own recommendations do.
 """
 
-from app.services.reports.i18n_es_remediation import REMEDIATION_ES
+from app.services.reports.i18n_es_remediation import REMEDIATION_ES, REMEDIATION_ISSUES_ES
 
 ES: dict[str, str] = {
     # --- PDF: titles, sections and table headers -------------------------------------------
@@ -210,6 +210,35 @@ ES: dict[str, str] = {
     "Documented": "Documentado",
     "Draft": "Borrador",
     "Extreme": "Extrema",
+    # AGRC-276: the consultant's priority review.
+    "A consultant reviewed the priority of the gaps marked below for this assessment; the other priorities are still provisional.": (
+        "Un consultor revisó la prioridad de las brechas marcadas abajo para esta evaluación; las demás prioridades siguen siendo provisionales."
+    ),
+    "Priority confirmed by a consultant for this assessment.": (
+        "Prioridad confirmada por un consultor para esta evaluación."
+    ),
+    # AGRC-281: recommendations by risk level.
+    "Recommendations by risk level": "Recomendaciones por nivel de riesgo",
+    "Risk level": "Nivel de riesgo",
+    "Recommendation": "Recomendación",
+    "Mitigates": "Mitiga",
+    "Cross-cutting: also relevant to {codes}": "Transversal: también es relevante para {codes}",
+    "Each recommendation is listed under the most severe risk of its gap. Mitigates: the specific risk of the gap, then the risk categories from Aligo's list that decide the level. Cross-cutting: its knowledge-base question also maps to another gap of this assessment (provisional mappings).": (
+        "Cada recomendación aparece bajo el riesgo más grave de su brecha. Mitiga: el riesgo específico de la "
+        "brecha y luego las categorías de riesgo de la lista de Aligo que definen el nivel. Transversal: su "
+        "pregunta de la base de conocimiento también se relaciona con otra brecha de esta evaluación "
+        "(relaciones provisionales)."
+    ),
+    "Without a recommendation (a consultant decides): {codes}.": (
+        "Sin recomendación (decide un consultor): {codes}."
+    ),
+    "Extreme risk": "Riesgo extremo",
+    "High risk": "Riesgo alto",
+    "Medium risk": "Riesgo medio",
+    "Low risk": "Riesgo bajo",
+    "Risk severity pending Aligo": "Severidad del riesgo pendiente de Aligo",
+    "No risk named": "Sin riesgo nombrado",
+    "No risk from Aligo's list fits this gap": "Ningún riesgo de la lista de Aligo aplica a esta brecha",
     "Fail": "No cumple",
     "Govern": "Gobernar",
     "High": "Alta",
@@ -434,12 +463,18 @@ ES: dict[str, str] = {
         "Está documentado a quién se debe informar de un incidente grave, y en cuánto tiempo (Ej2)."
     ),
     **REMEDIATION_ES,
+    **REMEDIATION_ISSUES_ES,
 }
 
 
 # Rule reasons built from a template (AGRC-275). Keyed by the English template in
 # risk_classification.py; translate_text() matches the filled-in sentence against it.
 TEMPLATES_ES = {
+    # AGRC-276: the rationale of a priority a consultant changed (app/services/gaps.py). The
+    # priorities and the rule's reason are translated; the consultant's reason stays as written.
+    "Changed by a consultant from {rule_priority} to {priority}: {reason} Rule: {rule_reason}": (
+        "Cambiada por un consultor de {rule_priority} a {priority}: {reason} Regla: {rule_reason}"
+    ),
     (
         "The MFA gap affects only regular, non-privileged users: administrator accounts use MFA "
         "({privileged}: implemented) and other staff are not fully covered ({staff}: {staff_status}). "

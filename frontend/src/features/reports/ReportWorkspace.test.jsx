@@ -17,6 +17,7 @@ import {
   getGapAnalysisRuns,
   getReportPreview,
   getReportSignatureState,
+  reviewGapPriority,
   revokeReportSignature,
 } from "./api.js";
 import ReportWorkspace from "./ReportWorkspace.jsx";
@@ -37,6 +38,7 @@ vi.mock("./api.js", async (importOriginal) => ({
   getGapAnalysisRuns: vi.fn(),
   regenerateGapAnalysis: vi.fn(),
   getControlTrace: vi.fn(),
+  reviewGapPriority: vi.fn(),
 }));
 
 vi.mock("../organizations/api.js", () => ({
@@ -1997,6 +1999,101 @@ describe("ReportWorkspace", () => {
     expect(downloadCynomiJson).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
     await screen.findByText("Cynomi JSON export downloaded.");
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("groups the recommendations by risk level when the preview has the plan", async () => {
+    const [gap] = mockReportPreview.gap_list.gaps;
+    getReportPreview.mockResolvedValue({
+      ...mockReportPreview,
+      remediation_by_risk: {
+        rules_id: "rule:remediation-by-risk-0.1",
+        provisional: true,
+        cross_cutting: 0,
+        without_recommendation: [],
+        levels: [
+          {
+            level: "Extreme",
+            label: "Extreme risk",
+            recommendations: [
+              {
+                control_code: gap.control_code,
+                control_title: gap.control_title,
+                priority: gap.priority,
+                task: "Enforce MFA",
+                time_horizon: "Short term",
+                specific_risk: "Administrator accounts can be taken over with a password alone.",
+                mitigates: gap.risks,
+                also_relevant_to: [],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const extreme = await screen.findByRole("region", { name: "Extreme risk" });
+    expect(
+      within(extreme).getByText(
+        "Mitigates: Administrator accounts can be taken over with a password alone.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(extreme).getByText("Risk category: Unauthorized access (Extreme)"),
+    ).toBeInTheDocument();
+  });
+
+  it("lets a consultant change a gap's priority and reloads the report in place", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    const [gap] = mockReportPreview.gap_list.gaps;
+    const changed = {
+      ...gap,
+      priority: "Medium",
+      priority_review: {
+        action: "changed",
+        rule_priority: "High",
+        priority: "Medium",
+        reason: "Legacy systems are being retired.",
+        result_version: 2,
+        reviewed_by: "Aligo consultant",
+        reviewed_at: "2026-12-11T20:00:00Z",
+      },
+    };
+    getReportPreview.mockResolvedValueOnce(mockReportPreview).mockResolvedValueOnce({
+      ...mockReportPreview,
+      gap_list: { ...mockReportPreview.gap_list, gaps: [changed] },
+    });
+    reviewGapPriority.mockResolvedValueOnce(changed);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review the priority of PR.AA-03" }));
+    const form = screen.getByRole("form", { name: "Review the priority of PR.AA-03" });
+    fireEvent.change(within(form).getByLabelText("Priority"), { target: { value: "Medium" } });
+    fireEvent.change(within(form).getByLabelText("Reason (required)"), {
+      target: { value: "Legacy systems are being retired." },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Change priority" }));
+
+    expect(await screen.findByText("Changed by a consultant from High")).toBeInTheDocument();
+    expect(reviewGapPriority).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      "PR.AA-03",
+      { priority: "Medium", reason: "Legacy systems are being retired." },
+      "test-token",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Priority of PR.AA-03 changed to Medium.");
+    expect(getReportPreview).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a representative review a priority", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
+    getReportPreview.mockResolvedValue(mockReportPreview);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("table", { name: "Gaps by criticality" });
+    expect(screen.queryByRole("button", { name: /Review the priority/ })).not.toBeInTheDocument();
   });
 
   it("does not show Cynomi export to a representative", async () => {

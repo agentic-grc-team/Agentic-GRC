@@ -921,3 +921,76 @@ REMEDIATION_ES: dict[str, str] = {
         "Redactar, aprobar y comunicar una política de seguridad de la información"
     ),
 }
+
+# AGRC-281: the specific risk each recommendation mitigates (the templates' issue).
+REMEDIATION_ISSUES_ES = {
+    'Accounts of people who have left the organization can stay active, so former employees or anyone who obtains their credentials could still sign in to company systems.': (
+        'Las cuentas de personas que salieron de la organización pueden seguir activas, así que exempleados o cualquiera que obtenga sus credenciales podrían seguir iniciando sesión en los sistemas de la empresa.'
+    ),
+    'Administrator accounts that sign in with a password alone can be taken over with a single stolen or guessed password, which gives an attacker control over critical settings and data.': (
+        'Las cuentas de administrador que inician sesión solo con contraseña pueden ser tomadas con una sola contraseña robada o adivinada, lo que da a un atacante el control de configuraciones y datos críticos.'
+    ),
+    'Without a regular access review, people keep permissions they no longer need, which widens the damage a compromised or misused account can do and allows privilege escalation.': (
+        'Sin una revisión periódica de accesos, las personas conservan permisos que ya no necesitan, lo que amplía el daño que puede causar una cuenta comprometida o mal usada y permite la escalada de privilegios.'
+    ),
+    'Without an approved and communicated security policy, staff do not know what is expected of them, and security decisions depend on each person, so nobody can be held to a common standard.': (
+        'Sin una política de seguridad aprobada y comunicada, el personal no sabe qué se espera de él y las decisiones de seguridad dependen de cada persona, así que no se puede exigir un estándar común.'
+    ),
+    'A policy that is not reviewed falls behind new threats, technology and regulations, so staff keep following rules that no longer fit and nobody is responsible for updating them.': (
+        'Una política que no se revisa queda atrás frente a nuevas amenazas, tecnologías y regulaciones, así que el personal sigue reglas que ya no aplican y nadie es responsable de actualizarlas.'
+    ),
+    'Devices that are not in an inventory are not patched, protected or monitored, so a forgotten laptop or server can be the way an attacker gets in without anyone noticing.': (
+        'Los equipos que no están en un inventario no se parchean, protegen ni monitorean, así que un portátil o servidor olvidado puede ser la puerta de entrada de un atacante sin que nadie lo note.'
+    ),
+    "Software, cloud and SaaS services that are not inventoried are not updated or overseen, so unsupported software or an unmanaged supplier can expose the organization's data without anyone being responsible.": (
+        'El software y los servicios en la nube y SaaS que no están inventariados no se actualizan ni se supervisan, así que un software sin soporte o un proveedor no gestionado puede exponer los datos de la organización sin que nadie sea responsable.'
+    ),
+    'Without knowing which assets are most critical, protection and recovery effort is spread evenly, so the systems the business cannot do without may get no more attention than the rest.': (
+        'Sin saber qué activos son más críticos, el esfuerzo de protección y recuperación se reparte por igual, así que los sistemas sin los que el negocio no puede funcionar pueden no recibir más atención que el resto.'
+    ),
+    'Without knowing what sensitive data the organization holds and where, it cannot be protected properly, and a leak may not even be recognised as one.': (
+        'Sin saber qué datos sensibles tiene la organización y dónde están, no se pueden proteger adecuadamente, y una fuga puede ni siquiera reconocerse como tal.'
+    ),
+    'When accounts are created without an approved request and a confirmed identity, or shared accounts are used, access can be given to the wrong person and actions cannot be traced back to anyone.': (
+        'Cuando las cuentas se crean sin una solicitud aprobada y una identidad confirmada, o se usan cuentas compartidas, se puede dar acceso a la persona equivocada y las acciones no se pueden atribuir a nadie.'
+    ),
+    'A lost or stolen laptop or phone whose disk is not encrypted exposes all the data on it, including company and customer data, to whoever has the device.': (
+        'Un portátil o teléfono perdido o robado cuyo disco no está cifrado expone todos sus datos, incluidos los de la empresa y los clientes, a quien tenga el equipo.'
+    ),
+    'Websites and systems that accept unencrypted connections let anyone on the network read or change the data, including passwords and sensitive information.': (
+        'Los sitios web y sistemas que aceptan conexiones sin cifrar permiten que cualquiera en la red lea o modifique los datos, incluidas contraseñas e información sensible.'
+    ),
+    "Without regular automatic backups and a copy that an attack cannot reach, ransomware or a destructive attack can make the organization's data permanently unrecoverable.": (
+        'Sin copias de seguridad automáticas y periódicas y una copia que un ataque no pueda alcanzar, un ransomware o un ataque destructivo puede dejar los datos de la organización irrecuperables para siempre.'
+    ),
+    'Without network monitoring, an attacker moving through the network or sending data out can go unnoticed for a long time, which increases the damage.': (
+        'Sin monitoreo de la red, un atacante que se mueve por la red o envía datos hacia afuera puede pasar desapercibido mucho tiempo, lo que aumenta el daño.'
+    ),
+    'If sign-ins and administrator actions are not logged and reviewed, a stolen account or misuse of administrator rights can go unnoticed.': (
+        'Si los inicios de sesión y las acciones de los administradores no se registran y revisan, una cuenta robada o el mal uso de privilegios de administrador pueden pasar desapercibidos.'
+    ),
+    'Computers and servers without endpoint protection, or whose alerts nobody reviews, let malware and ransomware run without being stopped or noticed.': (
+        'Los computadores y servidores sin protección de endpoint, o cuyas alertas nadie revisa, dejan que el malware y el ransomware se ejecuten sin ser detenidos ni detectados.'
+    ),
+    'Without a defined first check, reports of possible incidents can be ignored or handled inconsistently, so a real attack can be missed or recognised too late.': (
+        'Sin una primera revisión definida, los reportes de posibles incidentes pueden ignorarse o manejarse de forma inconsistente, así que un ataque real puede pasarse por alto o reconocerse demasiado tarde.'
+    ),
+    'Without categories and severity levels, every incident gets the same attention, so a serious incident can wait behind minor ones.': (
+        'Sin categorías y niveles de severidad, todos los incidentes reciben la misma atención, así que un incidente grave puede quedar esperando detrás de otros menores.'
+    ),
+    'Without defined escalation, a serious incident may not reach management, the IT provider or a regulator in time, which delays the response and can breach legal deadlines.': (
+        'Sin un escalamiento definido, un incidente grave puede no llegar a tiempo a la dirección, al proveedor de TI o a un regulador, lo que retrasa la respuesta y puede incumplir plazos legales.'
+    ),
+    'Without criteria for moving from containment to recovery, systems can be restored while the attacker still has access, so the incident starts again.': (
+        'Sin criterios para pasar de la contención a la recuperación, los sistemas pueden restaurarse mientras el atacante todavía tiene acceso, así que el incidente vuelve a empezar.'
+    ),
+    'Without an agreed order of recovery, systems are restored as people get to them, so the services the business depends on can stay down longer than necessary.': (
+        'Sin un orden de recuperación acordado, los sistemas se restauran a medida que alguien llega a ellos, así que los servicios de los que depende el negocio pueden seguir caídos más de lo necesario.'
+    ),
+    'Bringing a restored system back into use without checking it can reintroduce the attacker or corrupted data, and nobody may confirm that normal operation has resumed.': (
+        'Volver a poner en uso un sistema restaurado sin revisarlo puede reintroducir al atacante o datos corruptos, y puede que nadie confirme que la operación normal se reanudó.'
+    ),
+    'Staff accounts that sign in to email, cloud services or the internal network from outside the office with a password alone can be taken over with a single phished or reused password, which gives an attacker the mail and data that account can reach.': (
+        'Las cuentas del personal que inician sesión en el correo, los servicios en la nube o la red interna desde fuera de la oficina solo con contraseña pueden ser tomadas con una sola contraseña obtenida por phishing o reutilizada, lo que da a un atacante el correo y los datos a los que esa cuenta tiene acceso.'
+    ),
+}

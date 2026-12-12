@@ -16,7 +16,7 @@ from app.schemas.report import (
     TENANT_CHECK_OUTCOME_LABELS,
     TENANT_CHECK_TITLES,
 )
-from app.services import remediation, risk_classification
+from app.services import remediation, risk_classification, risk_plan
 from app.services.partial_coverage import PARTIAL_COVERAGE, PARTIALLY_ASSESSED_LABEL
 from app.services.reports import pdf
 from app.services.reports.builder import build_report_view
@@ -63,6 +63,7 @@ def fixed_labels() -> set[str]:
     labels |= set(risk_classification.PRIORITY_ORDER) | set(risk_classification.RISK_SEVERITIES)
     labels |= set(risk_classification.SEVERITY_ORDER)
     labels |= set(remediation.TIME_HORIZONS) | set(remediation.DEPENDENCIES)
+    labels |= set(risk_plan.LEVEL_LABELS.values()) | {risk_plan.NO_RISK_NAMED}  # AGRC-281
     return labels
 
 
@@ -71,6 +72,7 @@ def template_texts() -> set[str]:
     templates = list(remediation.REMEDIATION_TEMPLATES.values()) + list(remediation.CONDITION_TEMPLATES.values())
     for template in templates:
         texts |= {template.task, template.task_description, *template.how_to, *template.partial_how_to}
+        texts.add(template.issue)  # AGRC-281: the specific risk a recommendation mitigates
         texts |= set(template.evidence_to_close)
     return texts
 
@@ -134,6 +136,16 @@ def test_the_non_privileged_mfa_reason_is_translated_with_its_values():
         assert spanish.endswith("la prioridad es Media.")
         assert translate_text("Implemented") == "Implementado"
         assert translate_text("Free text from a consultant") == "Free text from a consultant"
+
+
+def test_a_changed_priority_rationale_is_translated_with_its_rule_reason():
+    # AGRC-276 (#168): the consultant's reason stays as written; priorities and the rule's reason
+    # are translated.
+    rule_reason = risk_classification.CONTROL_RULES["PR.AA-03"].reason
+    english = f"Changed by a consultant from High to Medium: Only two test accounts. Rule: {rule_reason}"
+    with report_language("es"):
+        spanish = translate_text(english)
+    assert spanish == f"Cambiada por un consultor de Alta a Media: Only two test accounts. Regla: {ES[rule_reason]}"
 
 
 def test_templates_keep_the_placeholders():

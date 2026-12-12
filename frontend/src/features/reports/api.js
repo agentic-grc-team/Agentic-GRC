@@ -70,6 +70,24 @@ export function regenerateGapAnalysis(organizationId, assessmentId, accessToken)
   });
 }
 
+// AGRC-276: a consultant changes a gap's priority (a reason is required) or confirms the rule's.
+export function reviewGapPriority(
+  organizationId,
+  assessmentId,
+  controlCode,
+  { priority, reason },
+  accessToken,
+) {
+  return apiRequest(
+    `${gapsPath(organizationId, assessmentId)}/${encodeURIComponent(controlCode)}/priority`,
+    {
+      method: "PUT",
+      body: JSON.stringify(reason ? { priority, reason } : { priority }),
+      accessToken,
+    },
+  );
+}
+
 export function getReportVerification(reportId) {
   return apiRequest(`/reports/verify/${encodeURIComponent(reportId)}`);
 }
