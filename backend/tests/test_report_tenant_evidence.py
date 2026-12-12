@@ -116,5 +116,6 @@ def test_the_database_report_uses_the_newest_snapshot(db):
         "mfa_required",
         "global_admin_count",
         "inactive_accounts",
+        "mfa_registration",
     }
     assert data.tenant_evidence.tenant_name == "Halverston Community Bank (sample)"

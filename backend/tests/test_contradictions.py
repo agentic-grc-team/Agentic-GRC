@@ -133,12 +133,15 @@ def test_a_yes_against_a_failing_tenant_check_is_a_contradiction(db, setup):
     control = mfa(db, setup)
 
     assert control.verdict == "contradiction"
-    [flag] = control.contradictions
-    assert flag.kind == "answer_vs_configuration"
-    assert flag.first.stance == "in_place"
-    assert flag.second.source_type == "tenant_check"
-    assert flag.second.outcome == "fail"
-    assert flag.second.reference == f"tenant_configuration:{snapshot.id}/"
+    # Both failing PR.AA-03 checks of the sample tenant (MFA not required, an admin with no method).
+    flags = control.contradictions
+    assert len(flags) == 2
+    for flag in flags:
+        assert flag.kind == "answer_vs_configuration"
+        assert flag.first.stance == "in_place"
+        assert flag.second.source_type == "tenant_check"
+        assert flag.second.outcome == "fail"
+        assert flag.second.reference == f"tenant_configuration:{snapshot.id}/"
 
 
 def test_a_document_against_a_failing_tenant_check_is_a_contradiction(db, setup):
@@ -148,7 +151,7 @@ def test_a_document_against_a_failing_tenant_check_is_a_contradiction(db, setup)
     control = mfa(db, setup)
 
     assert control.verdict == "contradiction"
-    assert [flag.kind for flag in control.contradictions] == ["document_vs_configuration"]
+    assert [flag.kind for flag in control.contradictions] == ["document_vs_configuration"] * 2
 
 
 def test_each_document_is_flagged_once_through_its_strongest_item(db, setup):
@@ -209,7 +212,7 @@ def test_a_partial_answer_never_contradicts(db, setup):
 
     control = mfa(db, setup)
 
-    assert [flag.kind for flag in control.contradictions] == ["document_vs_configuration"]
+    assert [flag.kind for flag in control.contradictions] == ["document_vs_configuration"] * 2
     assert "interview_answer" not in control.compared_sources
 
 

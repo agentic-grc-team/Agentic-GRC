@@ -15,6 +15,23 @@ data counts as organizational data under [ADR 0003](decisions/0003-interview-dat
 so do not connect a customer tenant. Access is read-only: the app signs in with its own identity
 (client credentials) and only sends `GET` requests to Microsoft Graph.
 
+## Status (8 Dec 2026)
+
+Aligo answered our questions on the test tenant:
+
+| Item | Aligo's answer |
+|---|---|
+| Admin consent | Aligo's Global Administrator of the test tenant registers the app and grants admin consent |
+| Permissions | The six read-only application permissions in section 2 are approved as requested |
+| Licence | Microsoft Entra ID P1: every check can run (section 4) |
+| Data | Test data only, on a fictitious domain. No customer data |
+| Tenant ID, client ID, access window | Sent by 10 Dec 2026 |
+| Client secret | Sent through a one-time link, with its expiry recorded (section 3) |
+
+The tenant is linked to the **Aligo Demo** organization on the deployed app (team decision, 8 Dec):
+that is the `MS365_ORGANIZATION_ID` in section 5. The app VM reaches `login.microsoftonline.com` and
+`graph.microsoft.com` (checked 8 Dec, section 5, step 2).
+
 ## Who does what
 
 | Step | Owner | Done when |
@@ -23,7 +40,7 @@ so do not connect a customer tenant. Access is read-only: the app signs in with 
 | 2. Register the app and add the permissions | Aligo | The app has the six permissions below, with admin consent granted |
 | 3. Create the client secret and hand it over | Aligo and the team lead | The secret is in `backend.env` on the app VM, and nowhere else |
 | 4. Report the tenant licence | Aligo | We know whether the tenant has Microsoft Entra ID P1 |
-| 5–6. Configure Agentic GRC and run a collection | Our team | The three checks appear in the assessment report |
+| 5–6. Configure Agentic GRC and run a collection | Our team | The four checks appear in the assessment report |
 | 8. Clean up at the end of the project | Aligo and our team | The secret is deleted and collection is turned off |
 
 ## 1. What we need from Aligo
@@ -67,11 +84,18 @@ In the [Microsoft Entra admin center](https://entra.microsoft.com):
 1. **Certificates & secrets → Client secrets → New client secret.** Use the description
    `Agentic GRC Beta` and the shortest expiry that covers the project. The secret value is shown
    only once.
-2. Hand the value over in a way that does not leave a copy behind. For example, Aligo's contact
-   types it into `backend.env` with the team lead during a call, or shares it through a password
-   manager entry that is deleted afterwards. Email, chat, Jira and documents are not acceptable.
-3. Note the expiry date in the team's calendar. An expired secret makes every collection fail with
-   a sign-in error (section 7).
+2. Hand the value over in a way that does not leave a copy behind. Aligo sends it through a
+   **one-time link**:
+   - the team lead opens the link only when ready to write the value, signed in to the app VM;
+   - types the value into `backend.env` (section 5, step 3) and saves it;
+   - does not copy it anywhere else: no clipboard manager, file, chat, screenshot or note.
+
+   If the link was opened by mistake or expired before the value was saved, ask Aligo for a new
+   secret instead of trying to recover the old one. Email, chat, Jira and documents are not
+   acceptable channels.
+3. Note the secret's expiry date and the end of the access window that Aligo records in the team's
+   calendar. An expired secret makes every collection fail with a sign-in error (section 7), and
+   collection must be turned off when the window ends (section 8).
 
 ## 4. Check the tenant licence (Aligo)
 
@@ -86,17 +110,17 @@ Without P1, Microsoft Graph does not return some data. Agentic GRC records these
 |---|---|---|
 | Conditional Access policies | Not available | The MFA check (PR.AA-03) can only pass through security defaults |
 | Sign-in activity | Not available | The inactive-accounts check (PR.AA-01) shows "Not available" |
-| MFA registration report | Not available | Kept in the snapshot only; no check uses it yet |
+| MFA registration report | Not available | The MFA registration check (PR.AA-03) shows "Not available" |
 
 The Global Administrators check (PR.AA-05) works on every licence.
 
 ## 5. Configure Agentic GRC (team lead)
 
-1. Find the ID of the Agentic GRC organization that represents the test tenant. On the database
-   VM:
+1. Find the ID of the Agentic GRC organization that represents the test tenant (**Aligo Demo**).
+   On the database VM:
 
    ```bash
-   sudo -u postgres psql agentic_grc -c "SELECT id, name FROM organizations WHERE name ILIKE '%halverston%';"
+   sudo -u postgres psql agentic_grc -c "SELECT id, name FROM organizations WHERE name = 'Aligo Demo';"
    ```
 
    Only this organization may read the tenant: any other gets a "not linked" error.
@@ -132,8 +156,16 @@ Use it to rehearse the demo. It is refused when `APP_ENVIRONMENT=production`.
 
 1. Sign in as a consultant or administrator of the organization, open the assessment and select
    **Collect Microsoft 365 configuration**. Representatives do not see this panel.
-2. The panel shows the collection date, the source (`Microsoft Graph`) and the three checks, each
-   with the tenant settings it came from (`tenant_configuration:<snapshot>/<path>`).
+2. The panel shows the collection date, the source (`Microsoft Graph`) and the four checks, each
+   with the tenant settings it came from (`tenant_configuration:<snapshot>/<path>`):
+
+   | Check | Subcategory | Passes when |
+   |---|---|---|
+   | MFA is required for all users | PR.AA-03 | Security defaults are on, or an enforced Conditional Access policy requires MFA for all users and apps |
+   | Accounts without an MFA method | PR.AA-03 | Every enabled member account has registered an MFA method (guests and disabled accounts are not counted) |
+   | Number of Global Administrators | PR.AA-05 | 2 to 4 Global Administrators |
+   | Accounts inactive for 90+ days | PR.AA-01 | Every enabled account signed in within 90 days |
+
 3. Open the report. The "Microsoft 365 configuration evidence" section of the preview, section 7
    of the PDF and `report.tenant_evidence` in the JSON export show the same results with their date.
 4. Each collection adds a new dated snapshot; the report uses the newest one. A failed collection
@@ -159,7 +191,8 @@ The panel shows the error the API returns. Secrets never appear in these message
 
 ## 8. End of the project
 
-1. Set `MS365_DATA_MODE=disabled` in `backend.env` and restart the API.
+1. When the access window ends, or at the end of the project if it comes first, set
+   `MS365_DATA_MODE=disabled` in `backend.env`, remove `MS365_CLIENT_SECRET`, and restart the API.
 2. Ask Aligo to delete the client secret, or the whole app registration, in the Entra admin center.
 3. The snapshots stay in the database with the assessment. Delete them together with the
    assessment data, following the retention rules of ADR 0003.
