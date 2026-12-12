@@ -490,6 +490,19 @@ class SignedReportSummary(BaseModel):
     verification_url: str
     revoked_at: datetime | None = None
     revocation_reason: str | None = None
+    certificate_sha256: str | None = None
+
+
+class FinalizeSignedReportRequest(BaseModel):
+    approval_name: str = Field(min_length=1, max_length=200)
+
+    @field_validator("approval_name")
+    @classmethod
+    def validate_approval_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name or any(not char.isprintable() for char in name):
+            raise ValueError("Enter the approving consultant's name.")
+        return name
 
 
 class RevokeSignedReportRequest(BaseModel):
@@ -510,6 +523,7 @@ class SignedReportState(BaseModel):
     latest: SignedReportSummary | None = None
     active: SignedReportSummary | None = None
     is_outdated: bool = False
+    certificate_signing: bool = False
 
 
 class ReportSignatureStamp(BaseModel):
@@ -519,6 +533,7 @@ class ReportSignatureStamp(BaseModel):
     signed_at: datetime
     key_id: str
     verification_url: str
+    approval_name: str | None = None
 
 
 class ReportVerification(BaseModel):

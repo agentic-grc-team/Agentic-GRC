@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -14,6 +16,7 @@ from app.schemas.posture import PostureTrend
 from app.schemas.report import (
     AssessmentComparison,
     ComparisonCandidate,
+    FinalizeSignedReportRequest,
     ReportExport,
     ReportView,
     RevokeSignedReportRequest,
@@ -31,6 +34,8 @@ from app.services.reports.pdf import render_report_pdf
 from app.services.reports.source import ReportDataSource, get_report_source
 from app.services.report_signing import (
     canonical_snapshot,
+    certificate_signing_enabled,
+    configured_certificate,
     finalize_signed_report,
     latest_active_signed_report,
     latest_signed_report,
@@ -198,8 +203,16 @@ def get_report_json_endpoint(
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     compare_with: UUID | None = COMPARE_WITH_QUERY,
+    signed_report_lookup=Depends(get_signed_report_lookup),
 ) -> Response:
     data = load_report_input(organization_id, assessment_id, user, db, source)
+    signed = signed_report_lookup(db, organization_id, assessment_id) if compare_with is None else None
+    if signed is not None and signed.signed_json_bytes is not None:
+        return Response(
+            content=signed.signed_json_bytes,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="agentic-grc-report-{assessment_id}-v{signed.version_no}-signed.json"'},
+        )
     generated_at = datetime.now(timezone.utc)
     view = build_report_view(data, generated_at)
     comparison = (
@@ -222,6 +235,41 @@ def get_report_json_endpoint(
         content=export.model_dump_json(indent=2),
         media_type="application/json",
         headers=headers,
+    )
+
+
+@router.get(
+    "/{organization_id}/assessments/{assessment_id}/report/signature/{report_id}/json.zip",
+    response_class=Response,
+)
+def get_signed_json_bundle_endpoint(
+    organization_id: UUID,
+    assessment_id: UUID,
+    report_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    source: ReportDataSource = Depends(get_report_source),
+) -> Response:
+    load_report_input(organization_id, assessment_id, user, db, source)
+    signed = db.get(SignedReport, report_id)
+    if (
+        signed is None
+        or signed.organization_id != organization_id
+        or signed.assessment_id != assessment_id
+        or signed.status != "active"
+        or signed.signed_json_bytes is None
+        or signed.json_cms_signature is None
+    ):
+        raise HTTPException(status_code=404, detail="Signed JSON bundle not found.")
+    name = f"agentic-grc-report-{assessment_id}-v{signed.version_no}-signed"
+    output = BytesIO()
+    with ZipFile(output, "w", compression=ZIP_DEFLATED) as bundle:
+        bundle.writestr(f"{name}.json", signed.signed_json_bytes)
+        bundle.writestr(f"{name}.json.p7s", signed.json_cms_signature)
+    return Response(
+        content=output.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}.zip"'},
     )
 
 
@@ -298,7 +346,12 @@ def get_comparison_endpoint(
     )
 
 
-def _can_finalize_report(db: Session, organization_id: UUID, user: User) -> bool:
+def _can_finalize_report(
+    db: Session, organization_id: UUID, user: User, *, certificate_mode: bool = False
+) -> bool:
+    if certificate_mode:
+        membership = active_membership(db, organization_id, user.id)
+        return membership is not None and membership.role == "consultant"
     if getattr(user, "is_platform_admin", False):
         return True
     membership = active_membership(db, organization_id, user.id)
@@ -324,7 +377,9 @@ def get_report_signature_state_endpoint(
     _, _, current_digest = canonical_snapshot(
         view, build_gap_list(data, view.generated_at, view=view)
     )
+    certificate_mode = certificate_signing_enabled(settings)
     try:
+        configured_certificate(settings)
         signing_available = (
             load_signing_key(settings.report_signing_private_key) is not None
         )
@@ -336,11 +391,12 @@ def get_report_signature_state_endpoint(
             signing_available
             and not data.is_demo_data
             and data.assessment.status == "completed"
-            and _can_finalize_report(db, organization_id, user)
+            and _can_finalize_report(db, organization_id, user, certificate_mode=certificate_mode)
         ),
         latest=signed_report_summary(latest) if latest is not None else None,
         active=signed_report_summary(active) if active is not None else None,
         is_outdated=(active is not None and active.snapshot_sha256 != current_digest),
+        certificate_signing=certificate_mode,
     )
 
 
@@ -352,16 +408,20 @@ def get_report_signature_state_endpoint(
 def finalize_report_endpoint(
     organization_id: UUID,
     assessment_id: UUID,
+    request: FinalizeSignedReportRequest | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     settings: Settings = Depends(get_settings),
 ) -> SignedReportSummary:
     data = load_report_input(organization_id, assessment_id, user, db, source)
-    if not _can_finalize_report(db, organization_id, user):
+    certificate_mode = certificate_signing_enabled(settings)
+    if not _can_finalize_report(db, organization_id, user, certificate_mode=certificate_mode):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="An active administrator or consultant membership is required to finalize a report.",
+            detail=("An active consultant membership is required for certificate signing."
+                    if certificate_mode else
+                    "An active administrator or consultant membership is required to finalize a report."),
         )
     if data.is_demo_data:
         raise HTTPException(
@@ -376,6 +436,7 @@ def finalize_report_endpoint(
             user,
             settings,
             gap_list=build_gap_list(data, view.generated_at, view=view),
+            approval_name=request.approval_name if request is not None else None,
         )
         db.commit()
         db.refresh(signed)

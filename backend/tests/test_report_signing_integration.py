@@ -32,6 +32,7 @@ from tests.test_report_db_source import (
     make_user,
 )
 from tests.test_report_signing import _encoded_private_key
+from tests.test_report_certificate_signing import bundle as bundle
 
 
 @pytest.fixture
@@ -366,3 +367,75 @@ def test_signed_reports_has_row_level_security(db):
         )
     )
     assert enabled is True
+
+
+
+def test_certificate_signed_report_round_trip(db, signing_context, bundle):
+    import json
+    from zipfile import ZipFile
+
+    from app.services.report_certificate_signing import load_report_certificate
+    from tests.test_report_certificate_signing import _json_status, _pdf_status
+
+    client, base, assessment, actor, representative, outsider, settings, _ = signing_context
+    legacy = _finalize(client, base)
+    legacy_pdf = client.get(base + ".pdf").content
+    assert legacy["certificate_sha256"] is None
+    settings.report_certificate_signing_required = True
+    assert client.get(base + "/signature").json()["signing_available"] is False
+    assert client.post(base + "/finalize").status_code == 409
+    path, password = bundle
+    settings.report_certificate_path = path
+    settings.report_certificate_password = SecretStr(password.decode())
+    assert client.get(base + "/signature").json()["certificate_signing"] is True
+    assert client.post(base + "/finalize").status_code == 409
+    response = client.post(base + "/finalize", json={"approval_name": "Consultant Alice"})
+    assert response.status_code == 201, response.text
+    signed = response.json()
+    report_id = signed["report_id"]
+    assert signed["version_no"] == 2
+    material = load_report_certificate(path, password)
+    assert signed["certificate_sha256"] == material.fingerprint
+    record = db.get(SignedReport, UUID(report_id))
+    pdf = client.get(base + ".pdf").content
+    assert pdf == record.pdf_bytes
+    assert _pdf_status(pdf, material).bottom_line
+    with pdfplumber.open(BytesIO(pdf)) as document:
+        content = " ".join(page.extract_text() or "" for page in document.pages)
+    assert "Approved by: Consultant Alice" in content
+    assert _verify(client, report_id, pdf).json()["result"] == "valid"
+    assert _verify(client, legacy["report_id"], legacy_pdf).json()["result"] == "valid"
+    bundle_url = base + f"/signature/{report_id}/json.zip"
+    response = client.get(bundle_url)
+    assert response.status_code == 200, response.text
+    with ZipFile(BytesIO(response.content)) as archive:
+        names = archive.namelist()
+        assert len(names) == 2
+        json_bytes = archive.read(next(name for name in names if name.endswith(".json")))
+        cms = archive.read(next(name for name in names if name.endswith(".p7s")))
+    assert client.get(base + ".json").content == json_bytes == record.signed_json_bytes
+    assert cms == record.json_cms_signature
+    approval = json.loads(json_bytes)["approval"]
+    assert approval["consultant_name"] == "Consultant Alice"
+    assert approval["consultant_email"] == actor[0].email
+    assert approval["report_id"] == report_id
+    assert datetime.fromisoformat(approval["approved_at"]) == record.signed_at
+    assert _json_status(json_bytes, cms, material).bottom_line
+    changed = json_bytes.replace(b"Consultant Alice", b"Consultant Blice", 1)
+    assert changed != json_bytes and len(changed) == len(json_bytes)
+    assert not _json_status(changed, cms, material).bottom_line
+    with pytest.raises(DBAPIError, match="certificate artifacts are immutable"):
+        with db.begin_nested():
+            db.execute(update(SignedReport).where(SignedReport.id == UUID(report_id)).values(signed_json_bytes=changed))
+    consultant = actor[0]
+    actor[0] = representative
+    assert client.get(bundle_url).status_code == 200
+    assert client.post(base + "/finalize", json={"approval_name": "Representative"}).status_code == 403
+    actor[0] = outsider
+    assert client.get(bundle_url).status_code == 404
+    actor[0] = consultant
+    assessment.title = "Later edits"
+    db.commit()
+    assert client.get(base + ".json").content == json_bytes
+    assert client.post(base + f"/signature/{report_id}/revoke", json={"reason": "Test revocation"}).status_code == 200
+    assert client.get(bundle_url).status_code == 404
