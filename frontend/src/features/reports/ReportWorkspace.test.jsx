@@ -2196,6 +2196,59 @@ describe("ReportWorkspace", () => {
     expect(getReportPreview).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the selected PDF language when it reloads the signature after a priority review", async () => {
+    // Review of #160: with Spanish selected, the reload must ask for the Spanish signature, or the
+    // card (and Revoke) would switch to the English PDF.
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    const [gap] = mockReportPreview.gap_list.gaps;
+    getReportPreview.mockResolvedValue(mockReportPreview);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: null,
+      active: null,
+      signed_languages: [],
+    });
+    reviewGapPriority.mockResolvedValueOnce({
+      ...gap,
+      priority_review: {
+        action: "confirmed",
+        rule_priority: gap.priority,
+        priority: gap.priority,
+        reason: null,
+        result_version: 1,
+        reviewed_by: "Aligo consultant",
+        reviewed_at: "2026-12-12T20:00:00Z",
+      },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.change(await screen.findByLabelText("PDF language"), { target: { value: "es" } });
+    await waitFor(() => {
+      expect(getReportSignatureState).toHaveBeenLastCalledWith(
+        "org-1",
+        "assess-1",
+        "test-token",
+        "es",
+      );
+    });
+    const before = getReportSignatureState.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Review the priority of PR.AA-03" }));
+    const form = screen.getByRole("form", { name: "Review the priority of PR.AA-03" });
+    fireEvent.click(within(form).getByRole("button", { name: "Confirm priority" }));
+
+    await waitFor(() => {
+      expect(getReportSignatureState.mock.calls.length).toBeGreaterThan(before);
+    });
+    expect(getReportSignatureState).toHaveBeenLastCalledWith(
+      "org-1",
+      "assess-1",
+      "test-token",
+      "es",
+    );
+  });
+
   it("does not let a representative review a priority", async () => {
     listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
     getReportPreview.mockResolvedValue(mockReportPreview);

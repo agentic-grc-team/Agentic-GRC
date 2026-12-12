@@ -317,7 +317,7 @@ ES: dict[str, str] = {
     "An approved and communicated security policy is the basis that the other controls depend on "
     "(guide, section 1: priority rises with how many controls depend on it).": (
         "Una política de seguridad aprobada y comunicada es la base de la que dependen los demás "
-        "controles (guía, sección 1: la prioridad sube según cuántos controles dependen de él)."
+        "controles (guía, sección 1: la prioridad sube según cuántos controles dependen de ella)."
     ),
     "Authentication of administrator accounts governs privileged access (guide, section 1: High).": (
         "La autenticación de las cuentas de administrador controla el acceso privilegiado (guía, "

@@ -456,9 +456,14 @@ export default function ReportWorkspace({
     const [refreshed, signature] = await Promise.all([
       // The priority is saved; if the reload fails, the next reload shows it.
       getReportPreview(selectedOrgId, selectedAssessmentId, tokenRef.current).catch(() => null),
-      getReportSignatureState(selectedOrgId, selectedAssessmentId, tokenRef.current).catch(
-        () => null,
-      ),
+      // The signature of the PDF in the selected language, as in the load, finalize and revoke
+      // paths (review of #160).
+      getReportSignatureState(
+        selectedOrgId,
+        selectedAssessmentId,
+        tokenRef.current,
+        ...(reportLanguage !== "en" ? [reportLanguage] : []),
+      ).catch(() => null),
     ]);
     if (!isMountedRef.current) return;
     if (refreshed && previewRequest === previewRequestRef.current) setPreview(refreshed);
