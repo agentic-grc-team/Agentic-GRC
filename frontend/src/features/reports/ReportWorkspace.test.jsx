@@ -6,6 +6,7 @@ import { listOrganizations } from "../organizations/api.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
   getAssessmentComparison,
@@ -30,6 +31,7 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  downloadCynomiJson: vi.fn(),
   getPostureTrend: vi.fn(),
   downloadRoadmapCsv: vi.fn(),
   getGapAnalysisRuns: vi.fn(),
@@ -272,6 +274,7 @@ describe("ReportWorkspace", () => {
   const originalRevokeObjectURL = URL.revokeObjectURL;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     listOrganizations.mockReset();
     listAssessments.mockReset();
@@ -283,6 +286,7 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    downloadCynomiJson.mockReset();
     getPostureTrend.mockReset();
     getPostureTrend.mockResolvedValue({ points: [] });
     downloadRoadmapCsv.mockReset();
@@ -315,6 +319,17 @@ describe("ReportWorkspace", () => {
     expect(listOrganizations).toHaveBeenCalledWith("test-bearer-token");
     expect(listAssessments).toHaveBeenCalledWith("org-1", "test-bearer-token");
     expect(getReportPreview).toHaveBeenCalledWith("org-1", "assess-1", "test-bearer-token");
+  });
+
+  it("restores a permitted assessment after refresh", async () => {
+    window.sessionStorage.setItem("agrc.workspace-selection:user-1:reports:org-1", "assess-2");
+    listAssessments.mockResolvedValue([
+      { id: "assess-1", title: "First", status: "in_progress" },
+      { id: "assess-2", title: "Second", status: "in_progress" },
+    ]);
+    render(<ReportWorkspace accessToken="token" sessionId="user-1" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(getReportPreview).toHaveBeenCalledWith("org-1", "assess-2", "token");
   });
 
   it("renders the summary tiles with the right numbers, including '50.0%'", async () => {
@@ -1959,6 +1974,61 @@ describe("ReportWorkspace", () => {
     expect(pdfBtn).not.toBeDisabled();
     expect(jsonBtn).toHaveTextContent("Download JSON");
     expect(pdfBtn).toHaveTextContent("Download PDF");
+  });
+
+  it("downloads the separate Cynomi export for consultants", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    listAssessments.mockResolvedValueOnce([{ ...mockAssessments[0], status: "completed" }]);
+    getReportPreview.mockResolvedValueOnce({
+      ...mockReportView,
+      assessment: { ...mockReportView.assessment, status: "completed" },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:cynomi");
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    downloadCynomiJson.mockResolvedValueOnce({
+      blob: new Blob(["{}"], { type: "application/json" }),
+      filename: "agentic-grc-cynomi-assess-1.json",
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    fireEvent.click(screen.getByRole("button", { name: "Download Cynomi JSON" }));
+    expect(downloadCynomiJson).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
+    await screen.findByText("Cynomi JSON export downloaded.");
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not show Cynomi export to a representative", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
+    listAssessments.mockResolvedValueOnce([{ ...mockAssessments[0], status: "completed" }]);
+    getReportPreview.mockResolvedValueOnce({
+      ...mockReportView,
+      assessment: { ...mockReportView.assessment, status: "completed" },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(screen.queryByRole("button", { name: "Download Cynomi JSON" })).not.toBeInTheDocument();
+  });
+
+  it("disables Cynomi export until the assessment is completed", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(screen.getByRole("button", { name: "Download Cynomi JSON" })).toBeDisabled();
+  });
+
+  it("does not show Cynomi export on the demo assessment", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    listAssessments.mockResolvedValueOnce([
+      { ...mockAssessments[0], id: DEMO_ASSESSMENT_ID, status: "completed" },
+    ]);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Identity and access — demo assessment" });
+    expect(screen.queryByRole("button", { name: "Download Cynomi JSON" })).not.toBeInTheDocument();
   });
 
   it("marks a partially assessed result and lists what was left out", async () => {

@@ -41,6 +41,15 @@ class ReviewItem(BaseModel):
     partial_assessment: PartialAssessment | None = None
 
 
+class ReviewedItem(ReviewItem):
+    outcome: Literal["accepted", "modified", "rejected"]
+    review_comment: str
+    reviewed_at: datetime
+    resulting_result_id: str | None = None
+    final_status: str | None = None
+    final_explanation: str | None = None
+
+
 class ReviewEvidenceSource(BaseModel):
     source_type: Literal["document_span", "interview_turn", "other"]
     reference: str

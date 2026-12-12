@@ -4,6 +4,7 @@ import { ApiError, setAccessTokenRefresher } from "../../api/client.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
   getAssessmentComparison,
@@ -119,6 +120,25 @@ describe("reports api", () => {
       "/api/v1/organizations/org-1/assessments/assess-1/roadmap.csv",
     );
     expect(fetch.mock.calls[0][1].headers.get("Accept")).toBe("text/csv");
+  });
+
+  it("downloads the Cynomi JSON from its own endpoint with consultant credentials", async () => {
+    const blob = new Blob(["{}"], { type: "application/json" });
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      headers: new Headers({
+        "Content-Disposition": 'attachment; filename="agentic-grc-cynomi-assess-1.json"',
+      }),
+      blob: async () => blob,
+    });
+
+    const result = await downloadCynomiJson("org-1", "assess-1", "token-xyz");
+    expect(result).toEqual({ blob, filename: "agentic-grc-cynomi-assess-1.json" });
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/export/cynomi.json",
+    );
+    expect(fetch.mock.calls[0][1].headers.get("Authorization")).toBe("Bearer token-xyz");
   });
 
   it("falls back to default filename when Content-Disposition is missing", async () => {

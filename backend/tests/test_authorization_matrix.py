@@ -138,6 +138,8 @@ MATRIX = [
     # Expert review of agent results: addressed by result id only
     Route("GET", "/api/v1/expert-reviews/{result_id}/trace", "/api/v1/expert-reviews/{result}/trace", EXPERTS),
     Route("GET", "/api/v1/expert-reviews/{result_id}/evidence", "/api/v1/expert-reviews/{result}/evidence", EXPERTS),
+    Route("GET", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/file",
+          "/api/v1/expert-reviews/{result}/evidence/{any}/file", EXPERTS),
     Route("PUT", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
           "/api/v1/expert-reviews/{result}/evidence/{any}/verification", EXPERTS, json={"note": "Matrix check"}),
     Route("DELETE", "/api/v1/expert-reviews/{result_id}/evidence/{evidence_file_id}/verification",
@@ -161,6 +163,7 @@ NOT_ORGANIZATION_SCOPED = {
     "POST /api/v1/organizations/invitations/{invitation_id}/accept": "invitation addressed to the caller's email",
     "POST /api/v1/evidence/": "multipart upload, covered in test_cross_organization_api and test_evidence_memberships",
     "GET /api/v1/expert-reviews/pending": "filtered to the caller's organizations (test_cross_organization_api)",
+    "GET /api/v1/expert-reviews/reviewed": "filtered to active expert memberships in list_reviewed_results",
     "GET /api/v1/reports/verify/{report_id}": "public verification of a signed report",
     "POST /api/v1/reports/verify/{report_id}": "public verification of a signed report",
 }

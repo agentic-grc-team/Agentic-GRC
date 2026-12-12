@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from datetime import datetime, timezone
 from unittest.mock import Mock
 from uuid import UUID
 
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_db_session
 from app.api.v1.endpoints import expert_reviews as endpoints
 from app.main import app
-from app.schemas.expert_review import ReviewItem
+from app.schemas.expert_review import ReviewItem, ReviewedItem
 from app.security.auth import get_current_user
 
 
@@ -21,6 +22,7 @@ ASSESSMENT_ID = UUID("00000000-0000-4000-8000-000000000012")
 USER_ID = UUID("00000000-0000-4000-8000-000000000013")
 
 PENDING_URL = "/api/v1/expert-reviews/pending"
+REVIEWED_URL = "/api/v1/expert-reviews/reviewed"
 DECISION_URL = f"/api/v1/expert-reviews/{RESULT_ID}/decision"
 
 
@@ -85,6 +87,56 @@ def api_context(monkeypatch):
         list_reviews=list_reviews,
         save_review=save_review,
     )
+
+
+def test_lists_reviewed_results(api_context, monkeypatch):
+    listed = Mock(return_value=[ReviewedItem(
+        result_id=str(RESULT_ID), organization_id=str(ORGANIZATION_ID),
+        assessment_id=str(ASSESSMENT_ID), control_code="PR.AA-03",
+        control_title="Authentication", control_status="implemented",
+        explanation="Original AI result", evidence_summary="", requires_human_review=True,
+        outcome="accepted", review_comment="Checked file",
+        reviewed_at=datetime(2026, 12, 10, tzinfo=timezone.utc),
+        final_status="implemented", final_explanation="Accepted",
+    )])
+    monkeypatch.setattr(endpoints, "list_reviewed_results", listed)
+    response = api_context.client.get(REVIEWED_URL)
+    assert response.status_code == 200
+    assert response.json()[0]["review_comment"] == "Checked file"
+    listed.assert_called_once_with(api_context.db, api_context.user)
+
+
+def test_review_file_requires_link_to_result(api_context, monkeypatch, tmp_path):
+    document_id = UUID("00000000-0000-4000-8000-000000000015")
+    monkeypatch.setattr(endpoints, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        endpoints, "get_review_evidence", Mock(return_value=SimpleNamespace(linked_documents=[])),
+    )
+    response = api_context.client.get(
+        f"/api/v1/expert-reviews/{RESULT_ID}/evidence/{document_id}/file"
+    )
+    assert response.status_code == 404
+    api_context.db.get.assert_not_called()
+
+
+def test_review_file_serves_only_authorized_link(api_context, monkeypatch, tmp_path):
+    document_id = UUID("00000000-0000-4000-8000-000000000015")
+    filename = f"{document_id}.txt"
+    (tmp_path / filename).write_text("Synthetic evidence", encoding="utf-8")
+    monkeypatch.setattr(endpoints, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        endpoints, "get_review_evidence",
+        Mock(return_value=SimpleNamespace(linked_documents=[SimpleNamespace(id=document_id)])),
+    )
+    api_context.db.get.return_value = SimpleNamespace(
+        stored_filename=filename, file_extension=".txt", original_filename="policy.txt",
+    )
+    response = api_context.client.get(
+        f"/api/v1/expert-reviews/{RESULT_ID}/evidence/{document_id}/file"
+    )
+    assert response.status_code == 200
+    assert response.text == "Synthetic evidence"
+    assert "no-store" in response.headers["cache-control"]
 
 
 def test_lists_pending_reviews(api_context):

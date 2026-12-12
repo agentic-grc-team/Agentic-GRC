@@ -179,6 +179,15 @@ describe("InterviewWorkspace", () => {
     );
   });
 
+  it("restores a saved assessment after confirming it is available", async () => {
+    window.sessionStorage.setItem(
+      "agrc.workspace-selection:user-a:interview:org-1",
+      "assessment-2",
+    );
+    renderWorkspace();
+    await waitFor(() => expect(screen.getByLabelText("Assessment")).toHaveValue("assessment-2"));
+  });
+
   it("requires a representative to decide document proposals before starting the interview", async () => {
     generateAnswerProposals.mockResolvedValue([proposal()]);
     renderWorkspace({
@@ -267,7 +276,7 @@ describe("InterviewWorkspace", () => {
     const log = await openSelectedInterview();
     expect(log).toHaveTextContent("ParticipantEarlier answer");
     expect(log).toHaveTextContent("Alex ExampleWe use MFA.");
-    const upload = screen.getByRole("button", { name: /Drag and drop a file here/ });
+    const upload = screen.getByRole("button", { name: /Drag and drop files here/ });
     expect(upload).toHaveAccessibleDescription(/policy requiring MFA for administrator accounts/);
   });
 

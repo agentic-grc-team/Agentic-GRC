@@ -58,6 +58,7 @@ describe("AnswerProposalReview", () => {
     expect(screen.getByText(/PR.AA-03/)).toHaveTextContent("Authentication");
     expect(screen.getByText("Document-derived proposal")).toBeInTheDocument();
     expect(screen.getByText("Unverified")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting your decision")).toHaveClass("answer-proposal-tag--proposed");
     expect(screen.getByText(/access-policy.pdf · page 4/)).toBeInTheDocument();
     expect(blocking).toHaveBeenLastCalledWith(true);
   });
@@ -77,6 +78,7 @@ describe("AnswerProposalReview", () => {
     expect(await screen.findByText(/Approved answer:/)).toHaveTextContent(
       "The policy requires MFA for administrator accounts.",
     );
+    expect(screen.getByText("Confirmed")).toHaveClass("answer-proposal-tag--confirmed");
     expect(decideAnswerProposal).toHaveBeenCalledWith(
       "org-1",
       "assessment-1",
@@ -100,6 +102,9 @@ describe("AnswerProposalReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save corrected answer" }));
 
     await screen.findByText(/Approved answer:/);
+    expect(screen.getByText("Corrected and confirmed")).toHaveClass(
+      "answer-proposal-tag--corrected",
+    );
     expect(decideAnswerProposal).toHaveBeenCalledWith(
       "org-1",
       "assessment-1",
@@ -117,6 +122,7 @@ describe("AnswerProposalReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reject suggestion" }));
 
     expect(await screen.findByText("Rejected")).toBeInTheDocument();
+    expect(screen.getByText("Rejected")).toHaveClass("answer-proposal-tag--rejected");
     expect(screen.queryByText(/Approved answer:/)).not.toBeInTheDocument();
     expect(blocking).toHaveBeenLastCalledWith(false);
   });

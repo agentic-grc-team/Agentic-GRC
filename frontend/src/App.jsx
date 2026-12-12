@@ -15,6 +15,7 @@ import LandingPage from "./features/landing/LandingPage.jsx";
 import BrandLockup from "./components/BrandLockup.jsx";
 import { currentAppPath, toBrowserPath } from "./basePath.js";
 import { clearInterviewDrafts } from "./features/interviews/draftStorage.js";
+import { clearWorkspace, readWorkspace, saveWorkspace } from "./features/workspaceSelection.js";
 
 const EVIDENCE_PATH = "/evidence";
 const organizationRoleLabels = {
@@ -214,12 +215,15 @@ function App() {
   const [reviewOrganizationId, setReviewOrganizationId] = useState("");
   const [interviewAssessmentId, setInterviewAssessmentId] = useState("");
   const [organizationContext, setOrganizationContext] = useState(null);
+  const [workspaceOwner, setWorkspaceOwner] = useState(null);
   // The account last signed in to this tab. It outlives an expired session, so signing in again
   // as the same person continues where they left off, while another account starts fresh.
   const lastUserIdRef = useRef(null);
   const isEvidencePage = pathname === EVIDENCE_PATH;
   const isExpertReview = !isEvidencePage && currentView === "expert-reviews";
-  const headerOrganizationId = isExpertReview ? reviewOrganizationId : selectedOrganizationId;
+  const headerOrganizationId = isExpertReview
+    ? reviewOrganizationId || selectedOrganizationId
+    : selectedOrganizationId;
   const organization =
     organizationContext?.id === headerOrganizationId ? organizationContext.data : null;
   const isRepresentative = !user?.is_platform_admin && organization?.role === "representative";
@@ -356,12 +360,30 @@ function App() {
     const previousUserId = lastUserIdRef.current;
     lastUserIdRef.current = user.id;
     if (previousUserId && previousUserId !== user.id) {
+      clearWorkspace(previousUserId);
       resetWorkspace();
       clearInterviewDrafts();
+    } else {
+      const saved = readWorkspace(user.id);
+      if (saved) {
+        setCurrentView(saved.view);
+        setSelectedOrganizationId(saved.organizationId);
+        setInterviewAssessmentId(saved.interviewAssessmentId);
+      }
     }
+    setWorkspaceOwner(user.id);
     // resetWorkspace only uses state setters and the current path.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
+
+  useEffect(() => {
+    if (user?.id !== workspaceOwner || !workspaceOwner) return;
+    saveWorkspace(workspaceOwner, {
+      view: currentView,
+      organizationId: selectedOrganizationId,
+      interviewAssessmentId,
+    });
+  }, [user?.id, workspaceOwner, currentView, selectedOrganizationId, interviewAssessmentId]);
 
   function openInterview(organizationId, assessmentId) {
     setSelectedOrganizationId(organizationId);
@@ -370,7 +392,9 @@ function App() {
   }
 
   function handleSignOut() {
+    clearWorkspace(user?.id);
     lastUserIdRef.current = null;
+    setWorkspaceOwner(null);
     resetWorkspace();
     void signOut();
   }
@@ -604,6 +628,7 @@ function App() {
             initialOrganizationId={selectedOrganizationId}
             initialAssessmentId={interviewAssessmentId}
             onOrganizationChange={setSelectedOrganizationId}
+            onAssessmentChange={setInterviewAssessmentId}
             participantName={user.displayName}
             canReviewAnswerProposals={isRepresentative}
             answerProposalRoleLoading={isRoleLoading}
