@@ -42,10 +42,11 @@ from sqlalchemy.orm import Session
 
 from app.agent.schemas import Question
 from app.db.models import Assessment, AssessmentControl, ControlResult, DecisionTraceRecord
-from app.schemas.report import FinalResult, LinkedEvidenceFile, ReportInput, ResultVersion
+from app.schemas.report import FinalResult, GapPriorityReview, LinkedEvidenceFile, ReportInput, ResultVersion
 from app.services import remediation, risk_classification
 from app.services.contradictions import detect_contradictions
 from app.services.evidence_links import document_reference
+from app.services.gaps import applicable_priority_review
 from app.services.knowledge_bases import load_knowledge_base
 from app.services.reports.builder import build_report_view
 
@@ -157,6 +158,7 @@ def build_cynomi_export(
                 consistency.get(result.code),
                 assessment_id,
                 condition,
+                data.priority_reviews.get(result.code),
             )
             findings.append(finding)
             control_statuses[finding["id"]] = result.control_status
@@ -274,6 +276,7 @@ def _finding(
     consistency,
     assessment_id: UUID,
     condition: risk_classification.GapClassification | None = None,
+    priority_review: GapPriorityReview | None = None,
 ) -> dict[str, Any]:
     code = result.code
     template = remediation.REMEDIATION_TEMPLATES.get(code)
@@ -304,6 +307,27 @@ def _finding(
     if confidence is None:
         raise _NotExportable("The agent result has no confidence.")
 
+    # AGRC-276: a consultant's priority for the gap, while it applies, as in the gap list.
+    rule_priority = condition.priority if condition is not None else rule.priority
+    review = (
+        applicable_priority_review(
+            priority_review,
+            result_version=max((version.version_no for version in versions), default=0),
+            rule_priority=rule_priority,
+        )
+        if result.control_status in risk_classification.GAP_STATUS_ORDER
+        else None
+    )
+    priority = review.priority if review is not None else rule_priority
+    changed = review is not None and review.action == "changed"
+    note = _review_comment(versions, consultant_version)
+    if changed:
+        priority_note = (
+            f"Priority changed by the consultant from {review.rule_priority} to {review.priority}: "
+            f"{review.reason}"
+        )
+        note = f"{note} {priority_note}".strip()
+
     partial = result.control_status == "partially_implemented"
     finding: dict[str, Any] = {
         "id": f"{assessment_id}/{code}",
@@ -321,7 +345,7 @@ def _finding(
             "how_to": list(template.partial_how_to if partial else template.how_to),
             "dependency": template.dependency,
         },
-        "priority": condition.priority if condition is not None else rule.priority,
+        "priority": priority,
         "status": FINDING_STATUS[result.control_status],
         "risks": [
             {"name": name, "severity": severity} if severity is not None else {"name": name}
@@ -341,8 +365,8 @@ def _finding(
         "requires_human_review": result.evidence_pending,
         "review": {
             "reviewed_by_role": "aligo_consultant",
-            "outcome": "modified" if consultant_version else "accepted",
-            "note": _review_comment(versions, consultant_version),
+            "outcome": "modified" if consultant_version or changed else "accepted",
+            "note": note,
         },
         "contradictions": _contradictions(consistency),
     }

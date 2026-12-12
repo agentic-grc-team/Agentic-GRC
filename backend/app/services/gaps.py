@@ -9,15 +9,21 @@ Each gap gets its priority and risks from the rule in risk_classification.py. A 
 a rule is listed as not classified instead of failing the whole list or getting an invented
 priority. When the HU-16 gap findings exist, they can replace the control results as the input.
 
+AGRC-276: a consultant can change the priority of a gap in this assessment, with a written reason,
+or confirm the rule's priority. The review applies while the gap rests on the same result version
+and the rule still gives the priority the consultant saw; the gaps are then ordered by the
+consultant's priority. The risks and their severities always come from the rule.
+
 HU-18: each classified gap also gets its remediation recommendation from remediation.py. A gap
 that is not classified, or whose control has no template, is listed without one and flagged
 for human review. The justification cites the reviewed result that showed the gap.
 """
 
+from dataclasses import replace
 from datetime import datetime
 
 from app.schemas.gaps import Gap, GapList, GapRemediation, GapRisk
-from app.schemas.report import FinalResult, ReportInput, ReportView
+from app.schemas.report import FinalResult, GapPriorityReview, ReportInput, ReportView
 from app.services import remediation
 from app.services.remediation import RemediationRecommendation, recommend_for_gaps
 from app.services.reports.builder import build_report_view
@@ -75,6 +81,21 @@ def _remediation(
     )
 
 
+def applicable_priority_review(
+    review: GapPriorityReview | None, *, result_version: int, rule_priority: str
+) -> GapPriorityReview | None:
+    """The consultant's review, if it still applies to the gap (AGRC-276).
+
+    It no longer applies when the gap rests on a newer result version, or when the rule now gives
+    a different priority than the one the consultant reviewed: the consultant has to look again.
+    """
+    if review is None:
+        return None
+    if review.result_version != result_version or review.rule_priority != rule_priority:
+        return None
+    return review
+
+
 def build_gap_list(
     data: ReportInput, generated_at: datetime, view: ReportView | None = None
 ) -> GapList:
@@ -98,6 +119,7 @@ def build_gap_list(
 
     classified = []
     unclassified = []
+    reviews: dict[str, GapPriorityReview] = {}
     for result in final_gaps:
         # AGRC-278: the answers behind an accepted agent result can lower a priority. A consultant's
         # version is the consultant's own finding, so its control keeps the rule's priority.
@@ -107,9 +129,19 @@ def build_gap_list(
             else None
         )
         try:
-            classified.append(apply_aligo_conditions(classify_gap(result.code, result.control_status), answers))
+            classification = apply_aligo_conditions(classify_gap(result.code, result.control_status), answers)
         except ValueError:
             unclassified.append(result)
+            continue
+        review = applicable_priority_review(
+            data.priority_reviews.get(result.code),
+            result_version=latest_version[result.code],
+            rule_priority=classification.priority,
+        )
+        if review is not None:
+            reviews[result.code] = review
+            classification = replace(classification, priority=review.priority)
+        classified.append(classification)
 
     def gap(
         result: FinalResult,
@@ -146,6 +178,7 @@ def build_gap_list(
             priority=classification.priority,
             risks=[GapRisk(name=name, severity=severity) for name, severity in classification.risks],
             reason=classification.reason,
+            priority_review=reviews.get(classification.control_code),
         )
         for classification, recommendation in recommend_for_gaps(classified)
     ]

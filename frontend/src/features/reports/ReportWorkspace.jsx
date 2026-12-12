@@ -15,6 +15,7 @@ import {
   getControlTrace,
   getReportPreview,
   getReportSignatureState,
+  reviewGapPriority,
   revokeReportSignature,
 } from "./api.js";
 import GapList from "./GapList.jsx";
@@ -376,6 +377,37 @@ export default function ReportWorkspace({
     } finally {
       if (isMountedRef.current) setIsFinalizing(false);
     }
+  }
+
+  // AGRC-276: save the consultant's priority, then reload the report so the gap list, the roadmap
+  // and the signature state (a signed report may now be out of date) all show it.
+  async function handleReviewPriority(gap, review) {
+    const saved = await reviewGapPriority(
+      selectedOrgId,
+      selectedAssessmentId,
+      gap.control_code,
+      review,
+      tokenRef.current,
+    );
+    if (!isMountedRef.current) return;
+    setDownloadStatus(
+      saved.priority_review?.action === "changed"
+        ? `Priority of ${saved.control_code} changed to ${saved.priority}.`
+        : `Priority of ${saved.control_code} confirmed.`,
+    );
+    // Reloaded in place, so the report does not flash a loading state.
+    const previewRequest = ++previewRequestRef.current;
+    const signatureRequest = ++signatureRequestRef.current;
+    const [refreshed, signature] = await Promise.all([
+      // The priority is saved; if the reload fails, the next reload shows it.
+      getReportPreview(selectedOrgId, selectedAssessmentId, tokenRef.current).catch(() => null),
+      getReportSignatureState(selectedOrgId, selectedAssessmentId, tokenRef.current).catch(
+        () => null,
+      ),
+    ]);
+    if (!isMountedRef.current) return;
+    if (refreshed && previewRequest === previewRequestRef.current) setPreview(refreshed);
+    if (signature && signatureRequest === signatureRequestRef.current) setSignatureState(signature);
   }
 
   async function handleRevoke() {
@@ -823,7 +855,14 @@ export default function ReportWorkspace({
             accessToken={accessToken}
           />
 
-          <GapList gapList={preview.gap_list} />
+          <GapList
+            gapList={preview.gap_list}
+            onReviewPriority={
+              EXPERT_ROLES.includes(selectedRole) && selectedAssessmentId !== DEMO_ASSESSMENT_ID
+                ? handleReviewPriority
+                : null
+            }
+          />
 
           <RemediationRoadmap
             roadmap={preview.roadmap}

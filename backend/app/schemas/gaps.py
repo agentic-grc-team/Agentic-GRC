@@ -3,12 +3,13 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.report import (
     ControlStatus,
     EvidenceReference,
     FinalBasis,
+    GapPriorityReview,
     LinkedEvidenceFile,
     ReportView,
 )
@@ -67,6 +68,9 @@ class Gap(BaseModel):
     remediation: GapRemediation | None = None
     # True when no recommendation could be produced: a person must decide what to do about the gap.
     remediation_needs_review: bool
+    # AGRC-276: the consultant's change or confirmation of the priority, when one applies. Left out
+    # of the JSON when there is none, so the digests of reports signed before it stay the same.
+    priority_review: GapPriorityReview | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class GapList(BaseModel):
@@ -109,3 +113,35 @@ class ReportPreview(ReportView):
     gap_list: GapList
     # AGRC-274: the gap list's actions as a roadmap, in the same order as the CSV export.
     roadmap: RemediationRoadmap
+
+
+PRIORITY_VALUES = ("Critical", "High", "Medium", "Low")
+PRIORITY_REASON_MAX_LENGTH = 1000
+
+
+class GapPriorityReviewRequest(BaseModel):
+    """AGRC-276: the consultant's priority for one gap. Only the priority: severity is fixed.
+
+    The same priority as the rule confirms it (a reason is optional); another priority changes
+    it and needs a written reason.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    priority: str
+    reason: str | None = Field(default=None, max_length=PRIORITY_REASON_MAX_LENGTH)
+
+    @field_validator("priority")
+    @classmethod
+    def known_priority(cls, value: str) -> str:
+        if value not in PRIORITY_VALUES:
+            raise ValueError("priority must be one of: " + ", ".join(PRIORITY_VALUES) + ".")
+        return value
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
