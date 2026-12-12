@@ -293,6 +293,20 @@ describe("reports api", () => {
     );
   });
 
+  it("asks for the signature state of the selected PDF language", async () => {
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      json: async () => ({ signing_available: true, can_finalize: false, language: "es" }),
+    });
+
+    await getReportSignatureState("org-1", "assess-1", "token", "es");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report/signature?language=es",
+    );
+  });
+
   it("loads public metadata and sends the selected PDF for verification", async () => {
     fetch
       .mockResolvedValueOnce({

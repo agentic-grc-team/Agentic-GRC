@@ -33,6 +33,7 @@ from app.schemas.gaps import GapList
 from app.schemas.roadmap import RemediationRoadmap
 from app.services.reports.i18n import report_language
 from app.services.reports.i18n import translate as _t
+from app.services.reports.i18n import translate_text
 from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
@@ -821,7 +822,7 @@ def _render_report_pdf(
             ]
             if gap.reason:
                 gap_heading.append(
-                    Paragraph(_t("Priority rationale: {reason}", reason=_escape(_t(gap.reason))), body_style)
+                    Paragraph(_t("Priority rationale: {reason}", reason=_escape(translate_text(gap.reason))), body_style)
                 )
             story.append(KeepTogether(gap_heading))
             if gap.remediation is None:

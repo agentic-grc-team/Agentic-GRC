@@ -484,11 +484,20 @@ class RevokeSignedReportRequest(BaseModel):
 
 
 class SignedReportState(BaseModel):
+    """The signature of the report in one PDF language (AGRC-275).
+
+    `latest` and `active` are the newest signed and newest active versions in `language`, so the
+    PDF downloaded in that language is the active signed one, or an unsigned draft when `active`
+    is empty. `signed_languages` lists every language that has an active signed PDF.
+    """
+
     signing_available: bool
     can_finalize: bool
+    language: ReportLanguage = "en"
     latest: SignedReportSummary | None = None
     active: SignedReportSummary | None = None
     is_outdated: bool = False
+    signed_languages: list[ReportLanguage] = Field(default_factory=list)
 
 
 class ReportSignatureStamp(BaseModel):

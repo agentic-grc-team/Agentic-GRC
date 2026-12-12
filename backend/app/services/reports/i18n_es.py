@@ -209,7 +209,7 @@ ES: dict[str, str] = {
     "Detect": "Detectar",
     "Documented": "Documentado",
     "Draft": "Borrador",
-    "Extreme": "Extremo",
+    "Extreme": "Extrema",
     "Fail": "No cumple",
     "Govern": "Gobernar",
     "High": "Alta",
@@ -434,4 +434,30 @@ ES: dict[str, str] = {
         "Está documentado a quién se debe informar de un incidente grave, y en cuánto tiempo (Ej2)."
     ),
     **REMEDIATION_ES,
+}
+
+
+# Rule reasons built from a template (AGRC-275). Keyed by the English template in
+# risk_classification.py; translate_text() matches the filled-in sentence against it.
+TEMPLATES_ES = {
+    (
+        "The MFA gap affects only regular, non-privileged users: administrator accounts use MFA "
+        "({privileged}: implemented) and other staff are not fully covered ({staff}: {staff_status}). "
+        "Aligo, 7 December 2026 (decisions form, Q3): if the MFA gap affects only regular, "
+        "non-privileged users, priority is Medium."
+    ): (
+        "La brecha de MFA afecta solo a usuarios regulares sin privilegios: las cuentas de "
+        "administrador usan MFA ({privileged}: implementado) y el resto del personal no está "
+        "cubierto por completo ({staff}: {staff_status}). Aligo, 7 de diciembre de 2026 "
+        "(formulario de decisiones, P3): si la brecha de MFA afecta solo a usuarios regulares sin "
+        "privilegios, la prioridad es Media."
+    ),
+}
+
+# Answer statuses as they appear inside those reasons (underscores replaced by spaces).
+STATUS_VALUES_ES = {
+    "implemented": "implementado",
+    "partially implemented": "parcialmente implementado",
+    "not implemented": "no implementado",
+    "not applicable": "no aplica",
 }

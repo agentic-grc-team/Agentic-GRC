@@ -2080,6 +2080,91 @@ describe("ReportWorkspace", () => {
     });
   });
 
+  it("finalizes in the chosen language and reloads the signature for that language", async () => {
+    mockCompletedReport();
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      language: "en",
+      latest: null,
+      active: null,
+      signed_languages: [],
+    });
+    finalizeReport.mockResolvedValue({ ...signedVersion(1), language: "es" });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("button", { name: "Finalize and sign report" });
+    fireEvent.change(screen.getByLabelText("PDF language"), { target: { value: "es" } });
+
+    await waitFor(() => {
+      expect(getReportSignatureState).toHaveBeenLastCalledWith(
+        "org-1",
+        "assess-1",
+        "test-token",
+        "es",
+      );
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Finalize and sign report" }));
+
+    await waitFor(() => {
+      expect(finalizeReport).toHaveBeenCalledWith("org-1", "assess-1", "test-token", "es");
+    });
+    expect(await screen.findByText("DIGITALLY SIGNED · SPANISH PDF")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Report version 1 was finalized and signed in Spanish.",
+    );
+  });
+
+  it("does not show a Spanish signature as signed for the English PDF", async () => {
+    // Regression (review of #160): after signing in Spanish, choosing English (or reloading the
+    // page, which starts in English) must not show the Spanish signature, because the English
+    // download is an unsigned draft.
+    mockCompletedReport();
+    const spanish = { ...signedVersion(1), language: "es" };
+    getReportSignatureState.mockImplementation((orgId, assessmentId, token, language = "en") =>
+      Promise.resolve(
+        language === "es"
+          ? {
+              signing_available: true,
+              can_finalize: true,
+              language: "es",
+              latest: spanish,
+              active: spanish,
+              is_outdated: false,
+              signed_languages: ["es"],
+            }
+          : {
+              signing_available: true,
+              can_finalize: true,
+              language: "en",
+              latest: null,
+              active: null,
+              is_outdated: false,
+              signed_languages: ["es"],
+            },
+      ),
+    );
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    expect(
+      await screen.findByText(
+        "There is no signed English PDF. Download PDF gives an unsigned English draft. Signed PDF available in: Spanish.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/DIGITALLY SIGNED/)).not.toBeInTheDocument();
+    expect(screen.queryByText("SHA-256: AA:BB:CC")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Verify signature/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign the English PDF" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("PDF language"), { target: { value: "es" } });
+
+    expect(await screen.findByText("DIGITALLY SIGNED · SPANISH PDF")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Verify signature/ })).toBeInTheDocument();
+    expect(screen.queryByText(/There is no signed/)).not.toBeInTheDocument();
+  });
+
   it("shows the remediation roadmap and downloads it as CSV", async () => {
     URL.createObjectURL = vi.fn(() => "blob:test-csv");
     URL.revokeObjectURL = vi.fn();

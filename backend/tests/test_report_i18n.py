@@ -20,8 +20,8 @@ from app.services import remediation, risk_classification
 from app.services.partial_coverage import PARTIAL_COVERAGE, PARTIALLY_ASSESSED_LABEL
 from app.services.reports import pdf
 from app.services.reports.builder import build_report_view
-from app.services.reports.i18n import report_language, translate
-from app.services.reports.i18n_es import ES
+from app.services.reports.i18n import report_language, translate, translate_text
+from app.services.reports.i18n_es import ES, TEMPLATES_ES
 from app.services.roadmap import EFFORT_BY_HORIZON, NO_RECOMMENDATION, PHASE_LABELS
 from tests.test_gaps import NOW, consultant_version, report_input
 from tests.test_report_compliance import _final
@@ -116,6 +116,44 @@ def test_english_is_the_default_and_unknown_text_falls_back():
     with pytest.raises(ValueError):
         with report_language("fr"):
             pass
+
+
+def test_the_non_privileged_mfa_reason_is_translated_with_its_values():
+    # Review of #160: this rule reason is filled in with question codes and a status, so it is
+    # matched against its English template instead of looked up as it is.
+    assert risk_classification.NON_PRIVILEGED_MFA_REASON in TEMPLATES_ES
+    english = risk_classification.NON_PRIVILEGED_MFA_REASON.format(
+        privileged="IAM-01", staff="IAM-02", staff_status="partially implemented"
+    )
+    assert translate_text(english) == english
+    with report_language("es"):
+        spanish = translate_text(english)
+        assert spanish.startswith("La brecha de MFA afecta solo a usuarios regulares")
+        assert "(IAM-01: implementado)" in spanish
+        assert "(IAM-02: parcialmente implementado)" in spanish
+        assert spanish.endswith("la prioridad es Media.")
+        assert translate_text("Implemented") == "Implementado"
+        assert translate_text("Free text from a consultant") == "Free text from a consultant"
+
+
+def test_templates_keep_the_placeholders():
+    fields = string.Formatter()
+
+    def names(text):
+        return {name for _, name, _, _ in fields.parse(text) if name}
+
+    assert [key for key, value in TEMPLATES_ES.items() if names(key) != names(value)] == []
+
+
+def test_priority_and_severity_names_agree_in_gender():
+    # "prioridad" and "severidad" are feminine, and both use these labels.
+    assert [ES[name] for name in ("Critical", "Extreme", "High", "Medium", "Low")] == [
+        "Crítica",
+        "Extrema",
+        "Alta",
+        "Media",
+        "Baja",
+    ]
 
 
 def report_view():

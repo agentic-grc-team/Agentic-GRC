@@ -32,6 +32,8 @@ import "./ReportWorkspace.css";
 const EXPERT_ROLES = ["administrator", "consultant"];
 
 const REPORT_LANGUAGES = { en: "English", es: "Español" };
+// Names used in the signature messages, which are in English.
+const REPORT_LANGUAGE_NAMES = { en: "English", es: "Spanish" };
 
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
@@ -339,7 +341,14 @@ export default function ReportWorkspace({
       return;
     }
     const requestId = ++signatureRequestRef.current;
-    getReportSignatureState(selectedOrgId, selectedAssessmentId, tokenRef.current)
+    // AGRC-275: the card describes the PDF in the selected language, so it reloads when that changes.
+    setSignatureState(null);
+    getReportSignatureState(
+      selectedOrgId,
+      selectedAssessmentId,
+      tokenRef.current,
+      ...(reportLanguage !== "en" ? [reportLanguage] : []),
+    )
       .then((data) => {
         if (!isMountedRef.current || requestId !== signatureRequestRef.current) return;
         setSignatureState(data);
@@ -350,7 +359,7 @@ export default function ReportWorkspace({
         setSignatureState(null);
         setSignatureError(describeReportError(error));
       });
-  }, [selectedOrgId, selectedAssessmentId, sessionId, retryCounter]);
+  }, [selectedOrgId, selectedAssessmentId, sessionId, retryCounter, reportLanguage]);
 
   async function handleFinalize() {
     if (!selectedOrgId || !selectedAssessmentId || isFinalizing || isDownloading) return;
@@ -375,9 +384,13 @@ export default function ReportWorkspace({
       setSignatureState((current) => ({
         signing_available: true,
         can_finalize: current?.can_finalize ?? true,
+        language: latest.language ?? reportLanguage,
         latest,
         active: latest,
         is_outdated: false,
+        signed_languages: Array.from(
+          new Set([...(current?.signed_languages ?? []), latest.language ?? reportLanguage]),
+        ),
       }));
       setDownloadStatus(
         `Report version ${latest.version_no} was finalized and signed${
@@ -415,6 +428,7 @@ export default function ReportWorkspace({
         selectedOrgId,
         selectedAssessmentId,
         tokenRef.current,
+        ...(reportLanguage !== "en" ? [reportLanguage] : []),
       );
       if (!isMountedRef.current) return;
       setSignatureState(refreshed);
@@ -676,6 +690,20 @@ export default function ReportWorkspace({
             </p>
           )}
 
+          {signatureState &&
+            !signatureState.active &&
+            (signatureState.signed_languages ?? []).some(
+              (language) => language !== reportLanguage,
+            ) && (
+              <p className="report-notice report-unsigned-language">
+                {`There is no signed ${REPORT_LANGUAGE_NAMES[reportLanguage]} PDF. Download PDF gives an unsigned ${REPORT_LANGUAGE_NAMES[reportLanguage]} draft. Signed PDF available in: ${(
+                  signatureState.signed_languages ?? []
+                )
+                  .map((language) => REPORT_LANGUAGE_NAMES[language] ?? language)
+                  .join(", ")}.`}
+              </p>
+            )}
+
           {signatureState?.latest?.status === "revoked" && (
             <p className="report-notice">
               {signatureState.active
@@ -694,6 +722,7 @@ export default function ReportWorkspace({
                   {signatureState.latest.status === "revoked"
                     ? "SIGNATURE REVOKED"
                     : "DIGITALLY SIGNED"}
+                  {` · ${(REPORT_LANGUAGE_NAMES[signatureState.latest.language] ?? "English").toUpperCase()} PDF`}
                 </p>
                 <h3>Report version {signatureState.latest.version_no}</h3>
                 <p>
@@ -759,7 +788,11 @@ export default function ReportWorkspace({
             <section className="report-signature-card is-ready" aria-label="Digital signature">
               <div>
                 <p className="eyebrow">READY TO FINALIZE</p>
-                <h3>Create the first signed report version</h3>
+                <h3>
+                  {(signatureState.signed_languages ?? []).length > 0
+                    ? `Sign the ${REPORT_LANGUAGE_NAMES[reportLanguage]} PDF`
+                    : "Create the first signed report version"}
+                </h3>
                 <p>
                   The exact PDF will be stored and any later modification will invalidate its
                   signature.

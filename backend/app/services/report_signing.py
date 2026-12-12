@@ -26,6 +26,7 @@ from app.schemas.report import (
     ReportView,
     SignedReportSummary,
 )
+from app.services.reports.i18n import REPORT_LANGUAGES
 from app.services.reports.pdf import render_report_pdf
 
 
@@ -129,33 +130,68 @@ def signed_language(report: SignedReport) -> str:
     return (getattr(report, "report_snapshot", None) or {}).get("language", "en")
 
 
-def latest_signed_report(
-    db: Session, organization_id: UUID, assessment_id: UUID
+def _signed_reports(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    *,
+    active_only: bool,
+    language: str | None,
 ) -> SignedReport | None:
-    return db.scalar(
-        select(SignedReport)
-        .where(
-            SignedReport.organization_id == organization_id,
-            SignedReport.assessment_id == assessment_id,
-        )
-        .order_by(SignedReport.version_no.desc())
-        .limit(1)
+    statement = select(SignedReport).where(
+        SignedReport.organization_id == organization_id,
+        SignedReport.assessment_id == assessment_id,
+    )
+    if active_only:
+        statement = statement.where(SignedReport.status == "active")
+    statement = statement.order_by(SignedReport.version_no.desc())
+    if language is None:
+        return db.scalar(statement.limit(1))
+    # The language lives in the snapshot (absent means English), and an assessment has only a
+    # few signed versions, so they are filtered here rather than in SQL.
+    for report in db.scalars(statement):
+        if signed_language(report) == language:
+            return report
+    return None
+
+
+def latest_signed_report(
+    db: Session, organization_id: UUID, assessment_id: UUID, language: str | None = None
+) -> SignedReport | None:
+    """The newest signed version, active or revoked; with `language`, the newest in it."""
+    return _signed_reports(
+        db, organization_id, assessment_id, active_only=False, language=language
     )
 
 
 def latest_active_signed_report(
-    db: Session, organization_id: UUID, assessment_id: UUID
+    db: Session, organization_id: UUID, assessment_id: UUID, language: str | None = None
 ) -> SignedReport | None:
-    return db.scalar(
-        select(SignedReport)
-        .where(
-            SignedReport.organization_id == organization_id,
-            SignedReport.assessment_id == assessment_id,
-            SignedReport.status == "active",
-        )
-        .order_by(SignedReport.version_no.desc())
-        .limit(1)
+    """The newest active signed version; with `language`, the newest active one in it.
+
+    Signing in one language does not revoke the other (AGRC-275), so a Spanish and an English
+    signed PDF can both stay active and downloadable.
+    """
+    return _signed_reports(
+        db, organization_id, assessment_id, active_only=True, language=language
     )
+
+
+def active_signed_languages(
+    db: Session, organization_id: UUID, assessment_id: UUID
+) -> list[str]:
+    """The languages that have an active signed PDF, in REPORT_LANGUAGES order."""
+    found = {
+        signed_language(report)
+        for report in db.scalars(
+            select(SignedReport).where(
+                SignedReport.organization_id == organization_id,
+                SignedReport.assessment_id == assessment_id,
+                SignedReport.status == "active",
+            )
+        )
+    }
+    return [language for language in REPORT_LANGUAGES if language in found]
 
 
 def finalize_signed_report(

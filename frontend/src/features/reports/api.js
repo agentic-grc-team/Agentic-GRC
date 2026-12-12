@@ -10,8 +10,17 @@ export function getReportPreview(organizationId, assessmentId, accessToken) {
   return apiRequest(reportPath(organizationId, assessmentId), { accessToken });
 }
 
-export function getReportSignatureState(organizationId, assessmentId, accessToken) {
-  return apiRequest(`${reportPath(organizationId, assessmentId)}/signature`, { accessToken });
+// AGRC-275: the signature of the PDF in `language`; English is the default and adds no query.
+export function getReportSignatureState(
+  organizationId,
+  assessmentId,
+  accessToken,
+  language = "en",
+) {
+  return apiRequest(
+    `${reportPath(organizationId, assessmentId)}/signature${languageQuery(language)}`,
+    { accessToken },
+  );
 }
 
 export function finalizeReport(organizationId, assessmentId, accessToken, language = "en") {

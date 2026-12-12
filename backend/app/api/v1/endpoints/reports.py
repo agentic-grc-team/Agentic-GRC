@@ -30,6 +30,7 @@ from app.services.reports.posture import build_posture_trend
 from app.services.reports.pdf import render_report_pdf
 from app.services.reports.source import ReportDataSource, get_report_source
 from app.services.report_signing import (
+    active_signed_languages,
     canonical_snapshot,
     finalize_signed_report,
     latest_active_signed_report,
@@ -150,12 +151,12 @@ def get_report_pdf_endpoint(
     language: ReportLanguage = LANGUAGE_QUERY,
 ) -> Response:
     data = load_report_input(organization_id, assessment_id, user, db, source)
+    # The newest active signed PDF in the requested language; without one, an unsigned draft.
     signed = (
-        signed_report_lookup(db, organization_id, assessment_id)
+        signed_report_lookup(db, organization_id, assessment_id, language)
         if compare_with is None
         else None
     )
-    # The signed PDF is served only in the language it was signed in; another language is a draft.
     if signed is not None and signed_language(signed) != language:
         signed = None
     if signed is not None and compare_with is None:
@@ -324,16 +325,18 @@ def get_report_signature_state_endpoint(
     db: Session = Depends(get_db_session),
     source: ReportDataSource = Depends(get_report_source),
     settings: Settings = Depends(get_settings),
+    language: ReportLanguage = LANGUAGE_QUERY,
 ) -> SignedReportState:
     data = load_report_input(organization_id, assessment_id, user, db, source)
-    latest = latest_signed_report(db, organization_id, assessment_id)
-    active = latest_active_signed_report(db, organization_id, assessment_id)
+    # Everything is about the PDF in `language` (AGRC-275): the card must not show a signature
+    # that the download in this language would not carry.
+    latest = latest_signed_report(db, organization_id, assessment_id, language)
+    active = latest_active_signed_report(db, organization_id, assessment_id, language)
     view = build_report_view(data, datetime.now(timezone.utc))
-    # Compared in the language the active report was signed in (AGRC-275).
     _, _, current_digest = canonical_snapshot(
         view,
         build_gap_list(data, view.generated_at, view=view),
-        signed_language(active) if active is not None else "en",
+        language,
     )
     try:
         signing_available = (
@@ -349,9 +352,11 @@ def get_report_signature_state_endpoint(
             and data.assessment.status == "completed"
             and _can_finalize_report(db, organization_id, user)
         ),
+        language=language,
         latest=signed_report_summary(latest) if latest is not None else None,
         active=signed_report_summary(active) if active is not None else None,
         is_outdated=(active is not None and active.snapshot_sha256 != current_digest),
+        signed_languages=active_signed_languages(db, organization_id, assessment_id),
     )
 
 
