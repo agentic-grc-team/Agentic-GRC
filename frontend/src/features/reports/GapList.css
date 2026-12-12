@@ -242,3 +242,46 @@
   display: flex;
   gap: 6px;
 }
+
+/* AGRC-281: recommendations grouped by risk level. */
+.gap-risk-level {
+  margin-top: 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--quiet);
+}
+
+.gap-risk-level--extreme {
+  border-left-color: var(--coral);
+}
+
+.gap-risk-level--high {
+  border-left-color: #f0a46b;
+}
+
+.gap-risk-level--medium {
+  border-left-color: #dfbd77;
+}
+
+.gap-risk-level--low {
+  border-left-color: var(--mint-strong);
+}
+
+.gap-risk-level h5 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.gap-mitigates,
+.gap-risk-categories,
+.gap-cross-cutting {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.gap-cross-cutting {
+  font-weight: 600;
+}
+
+.gap-risk-categories {
+  color: var(--muted);
+}

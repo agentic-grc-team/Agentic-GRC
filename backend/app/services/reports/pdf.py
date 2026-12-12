@@ -30,7 +30,9 @@ from app.schemas.report import (
     ReportView,
 )
 from app.schemas.gaps import GapList
+from app.schemas.risk_plan import RemediationByRisk
 from app.schemas.roadmap import RemediationRoadmap
+from app.services.risk_plan import NO_RISK_NAMED, build_remediation_by_risk
 from app.services.roadmap import build_roadmap
 
 CHANGE_LABELS = {
@@ -819,6 +821,17 @@ def render_report_pdf(
                 )
         if gap_list.gaps:
             story.extend(
+                _risk_plan_story(
+                    build_remediation_by_risk(gap_list, view.assessment.kb_version),
+                    body_style,
+                    italic_style,
+                    table_cell_style,
+                    table_cell_bold,
+                    table_header_style,
+                    grid_table_style,
+                )
+            )
+            story.extend(
                 _roadmap_story(
                     build_roadmap(gap_list),
                     body_style,
@@ -1024,6 +1037,75 @@ def _function_posture(
         _function_chart(by_function),
         table,
         Spacer(1, 6),
+    ]
+
+
+def _risk_plan_story(
+    plan: RemediationByRisk,
+    body_style,
+    italic_style,
+    table_cell_style,
+    table_cell_bold,
+    table_header_style,
+    grid_table_style,
+) -> list:
+    """AGRC-281: the recommendations grouped by risk level, with the risks each one mitigates."""
+    if not plan.levels:
+        return []
+    rows = [
+        [
+            Paragraph("Risk level", table_header_style),
+            Paragraph("Control", table_header_style),
+            Paragraph("Recommendation", table_header_style),
+            Paragraph("Mitigates", table_header_style),
+        ]
+    ]
+    for group in plan.levels:
+        for index, item in enumerate(group.recommendations):
+            categories = "; ".join(
+                f"{risk.name} ({risk.severity or 'severity pending'})" for risk in item.mitigates
+            ) or NO_RISK_NAMED
+            recommendation = _escape(item.task)
+            if item.also_relevant_to:
+                recommendation += (
+                    "<br/><i>Cross-cutting: also relevant to "
+                    + _escape(", ".join(item.also_relevant_to))
+                    + "</i>"
+                )
+            rows.append(
+                [
+                    Paragraph(_escape(group.label) if index == 0 else "", table_cell_bold),
+                    Paragraph(_escape(item.control_code), table_cell_bold),
+                    Paragraph(recommendation, table_cell_style),
+                    Paragraph(
+                        f"{_escape(item.specific_risk)}<br/><i>{_escape(categories)}</i>",
+                        table_cell_style,
+                    ),
+                ]
+            )
+    table = Table(rows, colWidths=[2.6 * cm, 2.0 * cm, 7.6 * cm, 4.8 * cm], repeatRows=1)
+    table.setStyle(grid_table_style)
+    notes = [
+        "Each recommendation is listed under the most severe risk of its gap. Mitigates: the specific "
+        "risk of the gap, then the risk categories from Aligo's list that decide the level. "
+        "Cross-cutting: its knowledge-base question also maps to another gap of this assessment "
+        "(provisional mappings)."
+    ]
+    if plan.without_recommendation:
+        notes.append(
+            "Without a recommendation (a consultant decides): "
+            + ", ".join(plan.without_recommendation)
+            + "."
+        )
+    return [
+        Spacer(1, 8),
+        KeepTogether(
+            [
+                Paragraph("<b>Recommendations by risk level</b>", body_style),
+                Paragraph(_escape(" ".join(notes)), italic_style),
+                table,
+            ]
+        ),
     ]
 
 

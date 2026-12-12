@@ -2001,6 +2001,49 @@ describe("ReportWorkspace", () => {
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("groups the recommendations by risk level when the preview has the plan", async () => {
+    const [gap] = mockReportPreview.gap_list.gaps;
+    getReportPreview.mockResolvedValue({
+      ...mockReportPreview,
+      remediation_by_risk: {
+        rules_id: "rule:remediation-by-risk-0.1",
+        provisional: true,
+        cross_cutting: 0,
+        without_recommendation: [],
+        levels: [
+          {
+            level: "Extreme",
+            label: "Extreme risk",
+            recommendations: [
+              {
+                control_code: gap.control_code,
+                control_title: gap.control_title,
+                priority: gap.priority,
+                task: "Enforce MFA",
+                time_horizon: "Short term",
+                specific_risk: "Administrator accounts can be taken over with a password alone.",
+                mitigates: gap.risks,
+                also_relevant_to: [],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const extreme = await screen.findByRole("region", { name: "Extreme risk" });
+    expect(
+      within(extreme).getByText(
+        "Mitigates: Administrator accounts can be taken over with a password alone.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(extreme).getByText("Risk category: Unauthorized access (Extreme)"),
+    ).toBeInTheDocument();
+  });
+
   it("lets a consultant change a gap's priority and reloads the report in place", async () => {
     listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
     const [gap] = mockReportPreview.gap_list.gaps;

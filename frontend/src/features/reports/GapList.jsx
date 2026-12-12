@@ -83,6 +83,57 @@ function GapRemediation({ gap, suffix = "" }) {
 // HU-17: the gaps of an assessment, ordered by criticality, so the security officer knows where to start.
 // The list comes with the report preview and is built from the same report view, so the two always agree.
 // AGRC-272: a saved run reuses this list with its own heading, so its labels stay unique on the page.
+function riskCategories(risks) {
+  if (risks.length === 0) return "No risk from Aligo's list fits this gap";
+  return risks
+    .map((risk) => `${risk.name} (${risk.severity ?? "severity pending Aligo"})`)
+    .join("; ");
+}
+
+// AGRC-281 (Aligo's UAT change): each recommendation linked to the risks it mitigates, the
+// cross-cutting ones marked, grouped by risk level. Built by the backend from the gap list.
+function RecommendationsByRisk({ plan, gapsByCode, suffix }) {
+  return (
+    <>
+      <p className="gap-list-intro">
+        Grouped by the most severe risk of each gap. Each recommendation names the specific risk it
+        mitigates, then the risk categories from Aligo&apos;s list that set its level. A
+        cross-cutting recommendation is also relevant to other gaps of this assessment: its
+        knowledge-base question maps to them too (provisional mappings).
+      </p>
+      {plan.levels.map((group) => (
+        <section
+          key={group.level}
+          className={`gap-risk-level gap-risk-level--${group.level.toLowerCase()}`}
+          aria-label={`${group.label}${suffix}`}
+        >
+          <h5>{`${group.label} (${group.recommendations.length})`}</h5>
+          <ol aria-label={`${group.label} recommendations${suffix}`}>
+            {group.recommendations.map((item) => (
+              <li key={item.control_code}>
+                <strong>{item.control_code}</strong>
+                <p className="gap-mitigates">{`Mitigates: ${item.specific_risk}`}</p>
+                <p className="gap-risk-categories">{`Risk category: ${riskCategories(item.mitigates)}`}</p>
+                {item.also_relevant_to.length > 0 && (
+                  <p className="gap-cross-cutting">
+                    {`Cross-cutting: also relevant to ${item.also_relevant_to.join(", ")}`}
+                  </p>
+                )}
+                <GapRemediation gap={gapsByCode[item.control_code]} suffix={suffix} />
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+      {plan.without_recommendation.length > 0 && (
+        <p className="gap-list-pending">
+          {`Without a recommendation (a consultant decides what to do): ${plan.without_recommendation.join(", ")}.`}
+        </p>
+      )}
+    </>
+  );
+}
+
 const PRIORITIES = ["Critical", "High", "Medium", "Low"];
 
 function PriorityReviewNote({ review }) {
@@ -180,6 +231,7 @@ export default function GapList({
   gapList,
   heading = "Gaps by criticality",
   children = null,
+  remediationByRisk = null,
   onReviewPriority = null,
 }) {
   const [reviewing, setReviewing] = useState(null);
@@ -317,14 +369,22 @@ export default function GapList({
       {gapList.gaps.length > 0 && (
         <div className="gap-remediation-plan">
           <h4>Remediation recommendations</h4>
-          <ol aria-label={`Remediation recommendations${suffix}`}>
-            {gapList.gaps.map((gap) => (
-              <li key={gap.control_code}>
-                <strong>{gap.control_code}</strong>
-                <GapRemediation gap={gap} suffix={suffix} />
-              </li>
-            ))}
-          </ol>
+          {remediationByRisk ? (
+            <RecommendationsByRisk
+              plan={remediationByRisk}
+              gapsByCode={Object.fromEntries(gapList.gaps.map((gap) => [gap.control_code, gap]))}
+              suffix={suffix}
+            />
+          ) : (
+            <ol aria-label={`Remediation recommendations${suffix}`}>
+              {gapList.gaps.map((gap) => (
+                <li key={gap.control_code}>
+                  <strong>{gap.control_code}</strong>
+                  <GapRemediation gap={gap} suffix={suffix} />
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       )}
     </div>

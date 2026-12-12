@@ -291,6 +291,95 @@ describe("GapList", () => {
   });
 });
 
+describe("GapList recommendations by risk level (AGRC-281)", () => {
+  const [mfaGap, identityGap] = gapList.gaps;
+  const plan = {
+    rules_id: "rule:remediation-by-risk-0.1",
+    provisional: true,
+    cross_cutting: 1,
+    without_recommendation: ["GV.OC-01"],
+    levels: [
+      {
+        level: "Extreme",
+        label: "Extreme risk",
+        recommendations: [
+          {
+            control_code: "PR.AA-03",
+            control_title: mfaGap.control_title,
+            priority: "High",
+            task: mfaGap.remediation.task,
+            time_horizon: "Short term",
+            specific_risk: mfaGap.remediation.issue,
+            mitigates: mfaGap.risks,
+            also_relevant_to: [],
+          },
+        ],
+      },
+      {
+        level: "pending",
+        label: "Risk severity pending Aligo",
+        recommendations: [
+          {
+            control_code: "PR.AA-01",
+            control_title: identityGap.control_title,
+            priority: identityGap.priority,
+            task: "Define and enforce an offboarding procedure",
+            time_horizon: "Short term",
+            specific_risk:
+              "Former employees' accounts stay active and can still be used to sign in.",
+            mitigates: [{ name: "Lack of individual accountability", severity: null }],
+            also_relevant_to: ["PR.AA-05"],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("groups the recommendations by risk level with the risks they mitigate", () => {
+    render(<GapList gapList={gapList} remediationByRisk={plan} />);
+
+    const extreme = screen.getByRole("region", { name: "Extreme risk" });
+    expect(within(extreme).getByRole("heading", { name: "Extreme risk (1)" })).toBeInTheDocument();
+    expect(
+      within(extreme).getByText(
+        "Risk category: Unauthorized access (Extreme); System compromise (Extreme)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(extreme).getByText(mfaGap.remediation.task, { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(extreme).queryByText(/Cross-cutting/)).not.toBeInTheDocument();
+
+    const pending = screen.getByRole("region", { name: "Risk severity pending Aligo" });
+    expect(
+      within(pending).getByText(
+        "Mitigates: Former employees' accounts stay active and can still be used to sign in.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(pending).getByText(
+        "Risk category: Lack of individual accountability (severity pending Aligo)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(pending).getByText("Cross-cutting: also relevant to PR.AA-05"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Without a recommendation (a consultant decides what to do): GV.OC-01."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Remediation recommendations" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the list per gap when there is no plan (saved runs)", () => {
+    render(<GapList gapList={gapList} />);
+
+    expect(screen.getByRole("list", { name: "Remediation recommendations" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Extreme risk" })).not.toBeInTheDocument();
+  });
+});
+
 describe("GapList priority review (AGRC-276)", () => {
   const [mfaGap] = gapList.gaps;
 

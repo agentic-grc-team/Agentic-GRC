@@ -22,6 +22,7 @@ from app.schemas.report import (
 )
 from app.security.auth import get_current_user
 from app.services.gaps import build_gap_list
+from app.services.risk_plan import build_remediation_by_risk
 from app.services.roadmap import build_roadmap, roadmap_csv
 from app.services.reports.builder import build_report_view
 from app.services.reports.comparison import build_comparison, list_comparison_candidates
@@ -98,7 +99,10 @@ def get_report_view_endpoint(
     # gap list and a report that disagree.
     gap_list = build_gap_list(data, generated_at, view=view)
     return ReportPreview(
-        **view.model_dump(), gap_list=gap_list, roadmap=build_roadmap(gap_list)
+        **view.model_dump(),
+        gap_list=gap_list,
+        roadmap=build_roadmap(gap_list),
+        remediation_by_risk=build_remediation_by_risk(gap_list, view.assessment.kb_version),
     )
 
 

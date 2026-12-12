@@ -13,6 +13,7 @@ from app.schemas.report import (
     LinkedEvidenceFile,
     ReportView,
 )
+from app.schemas.risk_plan import RemediationByRisk
 from app.schemas.roadmap import RemediationRoadmap
 
 
@@ -113,6 +114,8 @@ class ReportPreview(ReportView):
     gap_list: GapList
     # AGRC-274: the gap list's actions as a roadmap, in the same order as the CSV export.
     roadmap: RemediationRoadmap
+    # AGRC-281: the recommendations grouped by risk level, with the risks they mitigate.
+    remediation_by_risk: RemediationByRisk
 
 
 PRIORITY_VALUES = ("Critical", "High", "Medium", "Low")

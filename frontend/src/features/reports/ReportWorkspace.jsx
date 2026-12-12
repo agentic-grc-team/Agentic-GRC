@@ -857,6 +857,7 @@ export default function ReportWorkspace({
 
           <GapList
             gapList={preview.gap_list}
+            remediationByRisk={preview.remediation_by_risk ?? null}
             onReviewPriority={
               EXPERT_ROLES.includes(selectedRole) && selectedAssessmentId !== DEMO_ASSESSMENT_ID
                 ? handleReviewPriority
