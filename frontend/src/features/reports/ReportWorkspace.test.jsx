@@ -1999,6 +1999,43 @@ describe("ReportWorkspace", () => {
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("groups the recommendations by risk level when the preview has the plan", async () => {
+    const [gap] = mockReportPreview.gap_list.gaps;
+    getReportPreview.mockResolvedValue({
+      ...mockReportPreview,
+      remediation_by_risk: {
+        rules_id: "rule:remediation-by-risk-0.1",
+        provisional: true,
+        cross_cutting: 0,
+        without_recommendation: [],
+        levels: [
+          {
+            level: "Extreme",
+            label: "Extreme risk",
+            recommendations: [
+              {
+                control_code: gap.control_code,
+                control_title: gap.control_title,
+                priority: gap.priority,
+                task: "Enforce MFA",
+                time_horizon: "Short term",
+                mitigates: gap.risks,
+                also_addresses: [],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const extreme = await screen.findByRole("region", { name: "Extreme risk" });
+    expect(
+      within(extreme).getByText("Mitigates: Unauthorized access (Extreme)"),
+    ).toBeInTheDocument();
+  });
+
   it("does not show Cynomi export to a representative", async () => {
     listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
     listAssessments.mockResolvedValueOnce([{ ...mockAssessments[0], status: "completed" }]);

@@ -823,7 +823,10 @@ export default function ReportWorkspace({
             accessToken={accessToken}
           />
 
-          <GapList gapList={preview.gap_list} />
+          <GapList
+            gapList={preview.gap_list}
+            remediationByRisk={preview.remediation_by_risk ?? null}
+          />
 
           <RemediationRoadmap
             roadmap={preview.roadmap}
