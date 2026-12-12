@@ -99,6 +99,8 @@ MATRIX = [
     Route("GET", f"{AP}/report", f"{ASSESSMENT}/report", MEMBERS),
     Route("GET", f"{AP}/report.pdf", f"{ASSESSMENT}/report.pdf", MEMBERS),
     Route("GET", f"{AP}/report.json", f"{ASSESSMENT}/report.json", MEMBERS),
+    Route("GET", f"{AP}/report/signature/{{report_id}}/json.zip",
+          f"{ASSESSMENT}/report/signature/{{any}}/json.zip", MEMBERS),
     Route("GET", f"{AP}/roadmap.csv", f"{ASSESSMENT}/roadmap.csv", MEMBERS),
     # Cynomi-shaped export (HU-22): a consultant tool for importing into Aligo's platform
     Route("GET", f"{AP}/export/cynomi.json", f"{ASSESSMENT}/export/cynomi.json", EXPERTS),
