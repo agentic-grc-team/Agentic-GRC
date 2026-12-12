@@ -12,6 +12,7 @@ import {
   finalizeReport,
   getReportPreview,
   getReportSignatureState,
+  reviewGapPriority,
   getReportVerification,
   revokeReportSignature,
   verifyReportFile,
@@ -276,6 +277,32 @@ describe("reports api", () => {
     expect(fetch.mock.calls[1][1]).toEqual(
       expect.objectContaining({ method: "POST", credentials: "omit" }),
     );
+  });
+
+  it("sends a gap's priority review with only the priority and the reason", async () => {
+    fetch
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ priority: "Low" }) })
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ priority: "High" }) });
+
+    await reviewGapPriority(
+      "org-1",
+      "assess-1",
+      "PR.AA-03",
+      { priority: "Low", reason: "Test only." },
+      "token",
+    );
+    await reviewGapPriority("org-1", "assess-1", "PR.AA-03", { priority: "High" }, "token");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/gaps/PR.AA-03/priority",
+    );
+    expect(fetch.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ priority: "Low", reason: "Test only." }),
+      }),
+    );
+    expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ priority: "High" }));
   });
 
   it("loads public metadata and sends the selected PDF for verification", async () => {

@@ -231,6 +231,29 @@ class TenantEvidence(BaseModel):
     checks: list[TenantCheckEvidence] = []  # sorted by control code
 
 
+PriorityReviewAction = Literal["changed", "confirmed"]
+
+
+class GapPriorityReview(BaseModel):
+    """AGRC-276: a consultant changed or confirmed the priority of a gap in this assessment.
+
+    Aligo, 7 December 2026 (Q3): the consultant may change a priority within an assessment, with
+    a written reason kept in the trace; severity cannot be edited; priorities, risks and
+    recommendations stay provisional until a consultant confirms them. A confirmation keeps the
+    rule's priority. The review applies to the result version it was made on and to the rule's
+    priority at that time: if either changes, the review no longer applies and the gap shows the
+    rule's priority again, provisional.
+    """
+
+    action: PriorityReviewAction
+    rule_priority: str
+    priority: str
+    reason: str | None = None
+    result_version: int = Field(ge=1)
+    reviewed_by: str
+    reviewed_at: datetime
+
+
 class ReportInput(BaseModel):
     organization: OrganizationInfo
     assessment: AssessmentInfo
@@ -243,6 +266,8 @@ class ReportInput(BaseModel):
     # question closed with, read from that result's own trace (control code -> question code ->
     # status). Empty for a control whose latest version a consultant wrote.
     question_statuses: dict[str, dict[str, str]] = {}
+    # AGRC-276: the newest priority review of each control in this assessment, by control code.
+    priority_reviews: dict[str, GapPriorityReview] = {}
 
 
 FinalBasis = Literal["accepted_agent_result", "consultant_version"]
@@ -465,6 +490,19 @@ class SignedReportSummary(BaseModel):
     verification_url: str
     revoked_at: datetime | None = None
     revocation_reason: str | None = None
+    certificate_sha256: str | None = None
+
+
+class FinalizeSignedReportRequest(BaseModel):
+    approval_name: str = Field(min_length=1, max_length=200)
+
+    @field_validator("approval_name")
+    @classmethod
+    def validate_approval_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name or any(not char.isprintable() for char in name):
+            raise ValueError("Enter the approving consultant's name.")
+        return name
 
 
 class RevokeSignedReportRequest(BaseModel):
@@ -485,6 +523,7 @@ class SignedReportState(BaseModel):
     latest: SignedReportSummary | None = None
     active: SignedReportSummary | None = None
     is_outdated: bool = False
+    certificate_signing: bool = False
 
 
 class ReportSignatureStamp(BaseModel):
@@ -494,6 +533,7 @@ class ReportSignatureStamp(BaseModel):
     signed_at: datetime
     key_id: str
     verification_url: str
+    approval_name: str | None = None
 
 
 class ReportVerification(BaseModel):

@@ -1093,6 +1093,7 @@ def test_json_export_report_matches_report_view():
     # The on-screen preview also carries the gap list (HU-17); the export is the report itself.
     report_data.pop("gap_list", None)
     report_data.pop("roadmap", None)  # AGRC-274: the roadmap is exported as CSV
+    report_data.pop("remediation_by_risk", None)  # AGRC-281: derived from the gap list, in the PDF
     assert export_report == report_data
 
 

@@ -6,6 +6,7 @@ import { listOrganizations } from "../organizations/api.js";
 import {
   DEMO_ASSESSMENT_ID,
   downloadReportJson,
+  downloadSignedJsonBundle,
   downloadCynomiJson,
   downloadReportPdf,
   downloadRoadmapCsv,
@@ -17,6 +18,7 @@ import {
   getGapAnalysisRuns,
   getReportPreview,
   getReportSignatureState,
+  reviewGapPriority,
   revokeReportSignature,
 } from "./api.js";
 import ReportWorkspace from "./ReportWorkspace.jsx";
@@ -31,12 +33,14 @@ vi.mock("./api.js", async (importOriginal) => ({
   revokeReportSignature: vi.fn(),
   downloadReportPdf: vi.fn(),
   downloadReportJson: vi.fn(),
+  downloadSignedJsonBundle: vi.fn(),
   downloadCynomiJson: vi.fn(),
   getPostureTrend: vi.fn(),
   downloadRoadmapCsv: vi.fn(),
   getGapAnalysisRuns: vi.fn(),
   regenerateGapAnalysis: vi.fn(),
   getControlTrace: vi.fn(),
+  reviewGapPriority: vi.fn(),
 }));
 
 vi.mock("../organizations/api.js", () => ({
@@ -286,6 +290,7 @@ describe("ReportWorkspace", () => {
     revokeReportSignature.mockReset();
     downloadReportPdf.mockReset();
     downloadReportJson.mockReset();
+    downloadSignedJsonBundle.mockReset();
     downloadCynomiJson.mockReset();
     getPostureTrend.mockReset();
     getPostureTrend.mockResolvedValue({ points: [] });
@@ -452,6 +457,112 @@ describe("ReportWorkspace", () => {
       assessment: { ...mockReportView.assessment, status: "completed" },
     });
   }
+
+  it("requires the consultant name for certificate approval and downloads the matching ZIP", async () => {
+    mockCompletedReport();
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      certificate_signing: true,
+      latest: null,
+    });
+    const signed = { ...signedVersion(1), certificate_sha256: "a".repeat(64) };
+    finalizeReport.mockResolvedValue(signed);
+    const prompt = vi
+      .spyOn(window, "prompt")
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce("  ")
+      .mockReturnValue("  Consultant Alice  ");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    URL.createObjectURL = vi.fn(() => "blob:signed-json");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    downloadSignedJsonBundle.mockResolvedValue({ blob: new Blob(["zip"]), filename: "signed.zip" });
+    render(<ReportWorkspace accessToken="test-token" />);
+    const finalize = await screen.findByRole("button", { name: "Finalize and sign report" });
+    fireEvent.click(finalize);
+    expect(finalizeReport).not.toHaveBeenCalled();
+    fireEvent.click(finalize);
+    expect(finalizeReport).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter your full name/)).toBeInTheDocument();
+    fireEvent.click(finalize);
+    expect(prompt).toHaveBeenCalledTimes(3);
+    expect(finalizeReport).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      "test-token",
+      "Consultant Alice",
+    );
+    const download = await screen.findByRole("button", {
+      name: "Download signed JSON + signature",
+    });
+    fireEvent.click(download);
+    expect(downloadSignedJsonBundle).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      signed.report_id,
+      "test-token",
+    );
+    expect(
+      await screen.findByText("Signed JSON and detached signature downloaded."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign new version" }));
+    expect(finalizeReport).toHaveBeenCalledTimes(2);
+    expect(finalizeReport).toHaveBeenLastCalledWith(
+      "org-1",
+      "assess-1",
+      "test-token",
+      "Consultant Alice",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Sign new version" })).toBeEnabled(),
+    );
+  });
+
+  it("uses the active certificate version for ZIP downloads, even when the latest is revoked", async () => {
+    mockCompletedReport();
+    const active = { ...signedVersion(1), certificate_sha256: "a".repeat(64) };
+    const latest = { ...signedVersion(2, "revoked"), certificate_sha256: "b".repeat(64) };
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: false,
+      latest,
+      active,
+    });
+    URL.createObjectURL = vi.fn(() => "blob:active-json");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    downloadSignedJsonBundle.mockResolvedValue({ blob: new Blob(["zip"]), filename: "active.zip" });
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Download signed JSON + signature" }),
+    );
+    expect(downloadSignedJsonBundle).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      active.report_id,
+      "test-token",
+    );
+    expect(
+      await screen.findByText("Signed JSON and detached signature downloaded."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not offer a signed JSON bundle for a legacy signature", async () => {
+    mockCompletedReport();
+    const active = signedVersion(1);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: active,
+      active,
+    });
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("heading", { name: "Report version 1" });
+    expect(
+      screen.queryByRole("button", { name: "Download signed JSON + signature" }),
+    ).not.toBeInTheDocument();
+  });
 
   it("warns when the active signed report is out of date", async () => {
     mockCompletedReport();
@@ -1997,6 +2108,101 @@ describe("ReportWorkspace", () => {
     expect(downloadCynomiJson).toHaveBeenCalledWith("org-1", "assess-1", "test-token");
     await screen.findByText("Cynomi JSON export downloaded.");
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("groups the recommendations by risk level when the preview has the plan", async () => {
+    const [gap] = mockReportPreview.gap_list.gaps;
+    getReportPreview.mockResolvedValue({
+      ...mockReportPreview,
+      remediation_by_risk: {
+        rules_id: "rule:remediation-by-risk-0.1",
+        provisional: true,
+        cross_cutting: 0,
+        without_recommendation: [],
+        levels: [
+          {
+            level: "Extreme",
+            label: "Extreme risk",
+            recommendations: [
+              {
+                control_code: gap.control_code,
+                control_title: gap.control_title,
+                priority: gap.priority,
+                task: "Enforce MFA",
+                time_horizon: "Short term",
+                specific_risk: "Administrator accounts can be taken over with a password alone.",
+                mitigates: gap.risks,
+                also_relevant_to: [],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const extreme = await screen.findByRole("region", { name: "Extreme risk" });
+    expect(
+      within(extreme).getByText(
+        "Mitigates: Administrator accounts can be taken over with a password alone.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(extreme).getByText("Risk category: Unauthorized access (Extreme)"),
+    ).toBeInTheDocument();
+  });
+
+  it("lets a consultant change a gap's priority and reloads the report in place", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    const [gap] = mockReportPreview.gap_list.gaps;
+    const changed = {
+      ...gap,
+      priority: "Medium",
+      priority_review: {
+        action: "changed",
+        rule_priority: "High",
+        priority: "Medium",
+        reason: "Legacy systems are being retired.",
+        result_version: 2,
+        reviewed_by: "Aligo consultant",
+        reviewed_at: "2026-12-11T20:00:00Z",
+      },
+    };
+    getReportPreview.mockResolvedValueOnce(mockReportPreview).mockResolvedValueOnce({
+      ...mockReportPreview,
+      gap_list: { ...mockReportPreview.gap_list, gaps: [changed] },
+    });
+    reviewGapPriority.mockResolvedValueOnce(changed);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review the priority of PR.AA-03" }));
+    const form = screen.getByRole("form", { name: "Review the priority of PR.AA-03" });
+    fireEvent.change(within(form).getByLabelText("Priority"), { target: { value: "Medium" } });
+    fireEvent.change(within(form).getByLabelText("Reason (required)"), {
+      target: { value: "Legacy systems are being retired." },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Change priority" }));
+
+    expect(await screen.findByText("Changed by a consultant from High")).toBeInTheDocument();
+    expect(reviewGapPriority).toHaveBeenCalledWith(
+      "org-1",
+      "assess-1",
+      "PR.AA-03",
+      { priority: "Medium", reason: "Legacy systems are being retired." },
+      "test-token",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Priority of PR.AA-03 changed to Medium.");
+    expect(getReportPreview).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a representative review a priority", async () => {
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
+    getReportPreview.mockResolvedValue(mockReportPreview);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("table", { name: "Gaps by criticality" });
+    expect(screen.queryByRole("button", { name: /Review the priority/ })).not.toBeInTheDocument();
   });
 
   it("does not show Cynomi export to a representative", async () => {
