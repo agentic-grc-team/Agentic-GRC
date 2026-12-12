@@ -212,7 +212,6 @@ function App() {
   const [currentView, setCurrentView] = useState("organizations");
   const [pathname, setPathname] = useState(currentAppPath);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
-  const [reviewOrganizationId, setReviewOrganizationId] = useState("");
   const [interviewAssessmentId, setInterviewAssessmentId] = useState("");
   const [organizationContext, setOrganizationContext] = useState(null);
   const [workspaceOwner, setWorkspaceOwner] = useState(null);
@@ -220,10 +219,7 @@ function App() {
   // as the same person continues where they left off, while another account starts fresh.
   const lastUserIdRef = useRef(null);
   const isEvidencePage = pathname === EVIDENCE_PATH;
-  const isExpertReview = !isEvidencePage && currentView === "expert-reviews";
-  const headerOrganizationId = isExpertReview
-    ? reviewOrganizationId || selectedOrganizationId
-    : selectedOrganizationId;
+  const headerOrganizationId = selectedOrganizationId;
   const organization =
     organizationContext?.id === headerOrganizationId ? organizationContext.data : null;
   const isRepresentative = !user?.is_platform_admin && organization?.role === "representative";
@@ -267,10 +263,6 @@ function App() {
     window.addEventListener("popstate", syncPath);
     return () => window.removeEventListener("popstate", syncPath);
   }, []);
-
-  useEffect(() => {
-    if (!isExpertReview) setReviewOrganizationId("");
-  }, [isExpertReview]);
 
   function navigate(path) {
     window.history.pushState({}, "", toBrowserPath(path));
@@ -346,7 +338,6 @@ function App() {
 
   function resetWorkspace() {
     setSelectedOrganizationId("");
-    setReviewOrganizationId("");
     setInterviewAssessmentId("");
     setOrganizationContext(null);
     setCurrentView("organizations");
@@ -638,7 +629,8 @@ function App() {
             key={user.id}
             accessToken={user.accessToken}
             sessionId={user.id}
-            onOrganizationChange={setReviewOrganizationId}
+            initialOrganizationId={selectedOrganizationId}
+            onOrganizationChange={setSelectedOrganizationId}
           />
         ) : (
           <>

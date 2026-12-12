@@ -21,6 +21,7 @@ ControlStatus = Literal[
 class ReviewItem(BaseModel):
     result_id: str
     organization_id: str
+    organization_name: str | None = None
     assessment_id: str
     assessment_title: str | None = None
     control_code: str
