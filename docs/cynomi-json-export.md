@@ -56,14 +56,15 @@ Where each field comes from:
 | `sources` | The sources of the agent decision behind the result (for a consultant version, the decision the consultant reviewed), and the files linked to the control before the review. Interview answers are cited by reference only, without their text (ADR 0003). |
 | `confidence` | The agent's confidence for an accepted agent result; 1.0 for a consultant version, because a person set the status. |
 | `review` | `accepted` or `modified`, with the consultant's comment. |
-| `requires_human_review` | True when the status rests on evidence nobody has validated yet (`evidence_pending`). |
+| `requires_human_review` | The agent's original review flag, retained after a consultant accepts or modifies the result. Evidence still awaiting validation is recorded separately in `extensions.x_agentic_grc.evidence_pending_by_finding`. |
 | `evidence` | Only what is known: `documented_absence` when the organization stated in the interview that the practice is not in place (the agent decision behind the result read it from an answer and also concluded not implemented; a consultant who sets not implemented against a different agent decision is making a judgment, so no evidence state is given), and `not_requested` when the interview asked for no evidence and no file was linked. A linked file a consultant verified in expert review (AGRC-269) is `provided_sufficient`, validated by `aligo_consultant`, when the control is implemented or partially implemented. A file nobody verified is never given a verdict: it is a source, and it is listed in `extensions.x_agentic_grc.unverified_evidence` as `not_verified`. A verified file of a control with another status stays in that list, marked `verified`, since "sufficient" would contradict the result. |
 | `contradictions` | The HU-14 contradictions of the control, with both references. |
 | `remediation.estimated_effort_hours`, `solutions`, `improvement_score_pct` | Left out. No values exist, and none are invented. |
 
 `extensions.x_agentic_grc` is an extension block: the export version, the rule versions and
 whether they are provisional, the status mapping, the original control status of every finding
-(`control_status_by_finding`, so partially and not implemented stay apart), the Aligo conditions
+(`control_status_by_finding`, so partially and not implemented stay apart), evidence pending for
+every finding (`evidence_pending_by_finding`), the Aligo conditions
 that changed a finding's priority, with the reason (`aligo_conditions`), the findings whose subcategory is only partially assessed, with what was left out (`partially_assessed`, AGRC-277), the controls that are pending, not assessed or
 could not be exported (with the reason), the unverified files, and the schema fields that are left
 out. Aligo approved additional fields under `extensions` for the Sprint 7 acceptance contract.

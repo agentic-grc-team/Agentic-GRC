@@ -147,7 +147,10 @@ def demo(db, api):  # noqa: F811
     reviews = agent_result(db, organization, assessment, "PR.AA-05", "partially_implemented")
     review(db, reviews, consultant)
 
-    offboarding = agent_result(db, organization, assessment, "PR.AA-01", "not_implemented", confidence=0.7)
+    offboarding = agent_result(
+        db, organization, assessment, "PR.AA-01", "not_implemented",
+        confidence=0.7, requires_human_review=True,
+    )
     review(
         db,
         offboarding,
@@ -190,6 +193,8 @@ def test_the_export_matches_aligo_schema_and_has_one_finding_per_final_result(ap
 def test_a_finding_carries_the_template_rule_and_kb_mapping_of_its_control(api, demo):
     export = api.get(url(demo.organization.id, demo.assessment.id)).json()
     mfa = next(f for f in export["findings"] if f["id"].endswith("/PR.AA-03"))
+    assert mfa["requires_human_review"] is False
+    assert export["extensions"]["x_agentic_grc"]["evidence_pending_by_finding"][mfa["id"]] is True
     template = remediation.REMEDIATION_TEMPLATES["PR.AA-03"]
     question = next(q for q in load_knowledge_base("demo-0.2").questions if q.code == "IAM-01")
 
@@ -232,7 +237,8 @@ def test_a_partial_gap_starts_from_what_exists_and_nothing_is_said_about_unreque
     assert [(e["requirement"], e["state"]) for e in partial["evidence"]] == [
         (requirement, "not_requested") for requirement in template.evidence_to_close
     ]
-    assert partial["requires_human_review"] is True  # its status rests on unvalidated evidence
+    assert partial["requires_human_review"] is False  # the original agent flag, not evidence pending
+    assert export["extensions"]["x_agentic_grc"]["evidence_pending_by_finding"][partial["id"]] is True
 
 
 def test_sources_cite_interview_answers_by_reference_and_files_linked_before_the_review(api, demo):
@@ -324,7 +330,8 @@ def test_a_consultant_version_is_modified_with_confidence_one_and_a_stated_absen
         remediation.REMEDIATION_TEMPLATES["PR.AA-01"].evidence_to_close
     )
     assert all(e["artifact_ref"] == "interview_turn:2" for e in corrected["evidence"])
-    assert corrected["requires_human_review"] is False
+    assert corrected["requires_human_review"] is True  # the agent's flag survives a consultant version
+    assert export["extensions"]["x_agentic_grc"]["evidence_pending_by_finding"][corrected["id"]] is False
 
 
 def test_the_original_control_status_of_every_finding_is_kept(api, demo):
