@@ -38,7 +38,7 @@ from app.schemas.interviews import (
     InterviewTurnRead,
     InterviewTurnReceipt,
 )
-from app.services.evidence_links import resolve_requested_evidence_control
+from app.services.evidence_links import resolve_requested_evidence_details
 from app.services.assessment_status import accepts_interviews
 from app.services.knowledge_bases import UnknownKnowledgeBaseVersion, load_knowledge_base
 
@@ -858,12 +858,13 @@ def _turn_read(
     assessment_id: UUID | None = None,
 ) -> InterviewTurnRead:
     control = None
+    examples: list[str] = []
     if (
         turn.turn_type == "evidence_request"
         and db is not None
         and assessment_id is not None
     ):
-        control = resolve_requested_evidence_control(
+        control, examples = resolve_requested_evidence_details(
             db,
             turn.organization_id,
             assessment_id,
@@ -882,6 +883,7 @@ def _turn_read(
         language_code=turn.language_code,
         created_at=turn.created_at,
         evidence_control_code=control.control_code if control is not None else None,
+        evidence_examples=examples,
         source_references=[
             {"type": "interview_turn", "ref": f"interview_turn:{turn.id}"}
         ],

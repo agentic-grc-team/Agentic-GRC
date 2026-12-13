@@ -59,12 +59,13 @@ def _find_link(
     )
     return db.scalars(statement).first()
 
-def resolve_requested_evidence_control(
+def resolve_requested_evidence_details(
     db: Session,
     organization_id: UUID,
     assessment_id: UUID,
     request_turn_id: UUID,
-) -> AssessmentControl | None:
+) -> tuple[AssessmentControl | None, list[str]]:
+    """Return the scoped control and examples recorded for this request."""
     traces = db.scalars(
         select(DecisionTraceRecord)
         .join(
@@ -81,13 +82,20 @@ def resolve_requested_evidence_control(
     ).all()
 
     if len(traces) != 1:
-        return None
+        return None, []
+
+    raw_examples = traces[0].output.get("evidence_examples")
+    examples = (
+        [item.strip() for item in raw_examples if isinstance(item, str) and item.strip()]
+        if isinstance(raw_examples, list)
+        else []
+    )
 
     control_codes = set(traces[0].control_ids)
     if len(control_codes) != 1:
-        return None
+        return None, examples
 
-    return db.scalar(
+    control = db.scalar(
         select(AssessmentControl).where(
             AssessmentControl.organization_id == organization_id,
             AssessmentControl.assessment_id == assessment_id,
@@ -95,6 +103,21 @@ def resolve_requested_evidence_control(
             AssessmentControl.in_scope.is_(True),
         )
     )
+
+    return control, examples
+
+
+def resolve_requested_evidence_control(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    request_turn_id: UUID,
+) -> AssessmentControl | None:
+    control, _ = resolve_requested_evidence_details(
+        db, organization_id, assessment_id, request_turn_id
+    )
+    return control
+
 
 def link_evidence_to_control(
     db: Session,

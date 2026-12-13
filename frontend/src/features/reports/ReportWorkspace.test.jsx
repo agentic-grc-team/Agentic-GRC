@@ -717,42 +717,68 @@ describe("ReportWorkspace", () => {
     expect(getControlTrace).not.toHaveBeenCalled();
   });
 
-  it("opens the reasoning trace of a reviewed control for a consultant, and closes it again", async () => {
-    listOrganizations.mockResolvedValue([{ ...mockOrganizations[0], role: "consultant" }]);
-    getControlTrace.mockResolvedValue({
-      result_id: "result-1",
-      organization_id: "org-1",
-      organization_name: "Acme Corp",
-      assessment_id: "assess-1",
-      assessment_title: "Identity and access",
-      control_code: "PR.AA-01",
-      control_title: "Identity management",
-      result_version: 1,
-      result_author: "agent",
-      result_trace_id: null,
-      steps: [],
-    });
-    render(<ReportWorkspace accessToken="test-token" sessionId="user-1" />);
+  it.each([
+    ["smooth", false],
+    ["auto", true],
+  ])("opens, focuses and scrolls to the reasoning trace (%s)", async (behavior, reducedMotion) => {
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    const matchMedia = vi.fn(() => ({ matches: reducedMotion }));
 
-    const why = await screen.findByRole("button", { name: "Why PR.AA-01 has this result" });
-    fireEvent.click(why);
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal("matchMedia", matchMedia);
 
-    expect(
-      await screen.findByRole("heading", { name: "Why PR.AA-01 has this result" }),
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(getControlTrace).toHaveBeenCalledWith("org-1", "assess-1", "PR.AA-01", "test-token"),
-    );
-    expect(
-      await screen.findByText("No recorded decision is linked to this result version."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Explanation for PR.AA-01" })).toHaveFocus();
-    expect(why).toHaveAttribute("aria-pressed", "true");
+    try {
+      listOrganizations.mockResolvedValue([{ ...mockOrganizations[0], role: "consultant" }]);
+      getControlTrace.mockResolvedValue({
+        result_id: "result-1",
+        organization_id: "org-1",
+        organization_name: "Acme Corp",
+        assessment_id: "assess-1",
+        assessment_title: "Identity and access",
+        control_code: "PR.AA-01",
+        control_title: "Identity management",
+        result_version: 1,
+        result_author: "agent",
+        result_trace_id: null,
+        steps: [],
+      });
+      render(<ReportWorkspace accessToken="test-token" sessionId="user-1" />);
 
-    fireEvent.click(why);
-    expect(
-      screen.queryByRole("heading", { name: "Why PR.AA-01 has this result" }),
-    ).not.toBeInTheDocument();
+      const why = await screen.findByRole("button", { name: "Why PR.AA-01 has this result" });
+      fireEvent.click(why);
+
+      expect(
+        await screen.findByRole("heading", { name: "Why PR.AA-01 has this result" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(getControlTrace).toHaveBeenCalledWith("org-1", "assess-1", "PR.AA-01", "test-token"),
+      );
+      expect(
+        await screen.findByText("No recorded decision is linked to this result version."),
+      ).toBeInTheDocument();
+      const panel = screen.getByRole("region", { name: "Explanation for PR.AA-01" });
+      expect(panel).toHaveFocus();
+      expect(matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        behavior,
+        block: "start",
+      });
+      expect(scrollIntoView.mock.contexts).toContain(panel);
+      expect(why).toHaveAttribute("aria-pressed", "true");
+
+      fireEvent.click(why);
+      expect(
+        screen.queryByRole("heading", { name: "Why PR.AA-01 has this result" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      if (previousScrollIntoView === undefined) {
+        delete Element.prototype.scrollIntoView;
+      } else {
+        Element.prototype.scrollIntoView = previousScrollIntoView;
+      }
+      vi.unstubAllGlobals();
+    }
   });
 
   it("a pending control appears in the 'Pending review' table and not in the 'Reviewed results' table", async () => {
@@ -2331,6 +2357,11 @@ describe("ReportWorkspace", () => {
     render(<ReportWorkspace accessToken="test-token" />);
 
     const language = await screen.findByLabelText("PDF language");
+    expect(
+      within(screen.getByRole("group", { name: "Export report" })).getByText(
+        "Language applies to the PDF only. JSON exports keep their original content.",
+      ),
+    ).toBeInTheDocument();
     expect(language).toHaveValue("en");
     fireEvent.change(language, { target: { value: "es" } });
     fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));

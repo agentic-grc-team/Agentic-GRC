@@ -1,4 +1,4 @@
-﻿// Keep the same file reference in the picker and review, even after sorting.
+// Keep the same file reference in the picker and review, even after sorting.
 export function evidenceLabels(documents) {
   const names = new Set();
   const duplicates = new Set();

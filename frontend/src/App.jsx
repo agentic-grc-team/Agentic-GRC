@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-import { checkApiHealth } from "./api/client.js";
 import { useAuth } from "./auth/AuthProvider.jsx";
 import InvitationActivation from "./auth/InvitationActivation.jsx";
 import EvidencePage from "./features/organizations/EvidencePage.jsx";
@@ -56,7 +55,7 @@ function AccountChip({ user, organizationId, organization, onOpenOrganizations }
   );
 }
 
-function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRetryApi }) {
+function LoginPanel({ authError, onSignIn, isSupabaseConfigured }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -170,25 +169,12 @@ function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRe
         <span className="google-pending-tag">Pending</span>
       </button>
       <p className="login-help">New here? Ask your organization administrator for an invitation.</p>
-      {apiStatus === "offline" && (
-        <div className="login-service-notice" role="status">
-          <p>
-            Agentic GRC can't be reached right now, so signing in may not work. Please try again in
-            a few minutes.
-          </p>
-          <button className="secondary-button" type="button" onClick={onRetryApi}>
-            Try again
-          </button>
-        </div>
-      )}
     </section>
   );
 }
 
 function App() {
   const { user, isLoading, authError, signIn, signOut, isSupabaseConfigured } = useAuth();
-  const [apiStatus, setApiStatus] = useState("checking");
-  const [healthRetry, setHealthRetry] = useState(0);
   const [currentView, setCurrentView] = useState("organizations");
   const [pathname, setPathname] = useState(currentAppPath);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
@@ -255,60 +241,6 @@ function App() {
       navigate("/");
     }
   }
-
-  function refreshApiStatus() {
-    setApiStatus("checking");
-    setHealthRetry((count) => count + 1);
-  }
-
-  useEffect(() => {
-    let active = true;
-    let nextCheck;
-    let timeout;
-    let controller;
-    let generation = 0;
-
-    async function check() {
-      if (document.hidden) return;
-      const checkGeneration = generation;
-      controller = new AbortController();
-      const currentController = controller;
-      const timeoutId = setTimeout(() => currentController.abort(), 5000);
-      timeout = timeoutId;
-      try {
-        await checkApiHealth({ signal: currentController.signal });
-        if (active && !document.hidden && checkGeneration === generation) setApiStatus("online");
-      } catch {
-        if (active && !document.hidden && checkGeneration === generation) setApiStatus("offline");
-      } finally {
-        clearTimeout(timeoutId);
-        if (active && !document.hidden && checkGeneration === generation)
-          nextCheck = setTimeout(check, 15000);
-      }
-    }
-
-    function onVisibilityChange() {
-      generation += 1;
-      if (document.hidden) {
-        clearTimeout(nextCheck);
-        clearTimeout(timeout);
-        controller?.abort();
-      } else {
-        clearTimeout(nextCheck);
-        void check();
-      }
-    }
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    void check();
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      clearTimeout(nextCheck);
-      clearTimeout(timeout);
-      controller?.abort();
-    };
-  }, [healthRetry]);
 
   useEffect(() => {
     if (currentAppPath() === "/auth/callback" && !isLoading && user) {
@@ -403,8 +335,6 @@ function App() {
           authError={authError}
           onSignIn={signIn}
           isSupabaseConfigured={isSupabaseConfigured}
-          apiStatus={apiStatus}
-          onRetryApi={refreshApiStatus}
         />
       </LandingPage>
     );

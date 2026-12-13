@@ -18,9 +18,7 @@ const TURN_TYPE_LABELS = {
 
 // Use the examples from the active request. Several questions can share one control.
 function evidenceExample(turn) {
-  const marker = "What could we look at to confirm it? For example: ";
-  const start = turn.content.lastIndexOf(marker);
-  const examples = start < 0 ? "" : turn.content.slice(start + marker.length).trim();
+  const examples = (turn.evidence_examples ?? []).join("; ");
   return (
     examples || "Choose a redacted record that directly supports your answer to the question above."
   );
