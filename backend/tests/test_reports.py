@@ -1416,3 +1416,69 @@ def test_settings_production_refuses_allow_demo_report():
             smtp_sender_email="noreply@example.com",
             smtp_starttls=True,
         )
+
+
+
+@pytest.mark.parametrize("author", ["agent", "aligo_consultant"])
+@pytest.mark.parametrize("verified", [False, True])
+def test_evidence_request_explanation_is_historical_in_report_and_exports(
+    author, verified
+):
+    from app.services.result_explanations import HISTORICAL_EVIDENCE_NOTICE
+
+    original = "Evidence was requested and is still to be validated."
+    version = ResultVersion(
+        version_no=1,
+        author_actor=author,
+        control_status="implemented",
+        explanation=original,
+        created_at=FIXED_DT,
+        evidence_pending=True,
+        review=ResultReview(
+            outcome="accepted", reviewer_name="QA", reviewed_at=FIXED_DT
+        )
+        if author == "agent"
+        else None,
+        author_name="QA",
+    )
+    control = ControlInScope(
+        code="PR.AA-03",
+        title="Authentication",
+        versions=[version],
+        linked_evidence=[
+            LinkedEvidenceFile(
+                id=uuid4(),
+                file_name="qa.txt",
+                file_type="TXT",
+                size_bytes=1,
+                sha256="a" * 64,
+                uploaded_at=FIXED_DT,
+                linked_at=FIXED_DT,
+                verification="verified" if verified else "not_verified",
+                verified_at=FIXED_DT if verified else None,
+            )
+        ],
+    )
+    view = build_report_view(
+        make_test_report_input(controls=[control]), generated_at=FIXED_DT
+    )
+    final = view.results[0]
+    assert final.explanation.startswith(HISTORICAL_EVIDENCE_NOTICE)
+    assert original in final.explanation
+    assert final.evidence_pending is (not verified)
+    assert version.explanation == original
+    assert (
+        view.model_dump(mode="json")["results"][0]["explanation"] == final.explanation
+    )
+    with pdfplumber.open(BytesIO(render_report_pdf(view))) as pdf:
+        text = " ".join(page.extract_text() or "" for page in pdf.pages)
+    assert "Recorded explanation at assessment time (historical)." in text
+    assert original in " ".join(text.split())
+
+    # Withdrawal restores pending state without mutating the stored reasoning.
+    control.linked_evidence = []
+    again = build_report_view(
+        make_test_report_input(controls=[control]), generated_at=FIXED_DT
+    )
+    assert again.results[0].evidence_pending is True
+    assert again.results[0].explanation == final.explanation
