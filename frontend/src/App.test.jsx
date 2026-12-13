@@ -83,60 +83,37 @@ describe("App sign-in options", () => {
     expect(window.sessionStorage.getItem("agrc.workspace-selection:member")).toBeNull();
   });
 
-  it("refreshes the API indicator periodically and recovers without reloading", async () => {
-    vi.useFakeTimers();
-    try {
-      checkApiHealth
-        .mockResolvedValueOnce({})
-        .mockRejectedValueOnce(new Error("offline"))
-        .mockResolvedValueOnce({});
-      authMock.user = { id: "member", accessToken: "token", email: "member@example.com" };
-      const { unmount } = render(<App />);
-      await act(async () => {});
-      expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(15000);
-      });
-      expect(screen.getAllByRole("button", { name: "API unavailable" }).length).toBeGreaterThan(0);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(15000);
-      });
-      expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
-      unmount();
-      const calls = checkApiHealth.mock.calls.length;
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(15000);
-      });
-      expect(checkApiHealth).toHaveBeenCalledTimes(calls);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  it.each([false, true])(
+    "does not poll API health or expose service status (signed in: %s)",
+    async (signedIn) => {
+      vi.useFakeTimers();
+      try {
+        if (signedIn) {
+          authMock.user = {
+            id: "member",
+            accessToken: "token",
+            email: "member@example.com",
+          };
+        }
 
-  it("pauses health polling in a hidden tab and checks immediately when visible", async () => {
-    vi.useFakeTimers();
-    const originalHidden = Object.getOwnPropertyDescriptor(document, "hidden");
-    try {
-      Object.defineProperty(document, "hidden", { configurable: true, value: false });
-      const { unmount } = render(<App />);
-      await act(async () => {});
-      expect(checkApiHealth).toHaveBeenCalledTimes(1);
+        const { container, unmount } = render(<App />);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(45000);
+        });
 
-      Object.defineProperty(document, "hidden", { configurable: true, value: true });
-      fireEvent(document, new Event("visibilitychange"));
-      await act(async () => vi.advanceTimersByTimeAsync(45000));
-      expect(checkApiHealth).toHaveBeenCalledTimes(1);
+        expect(checkApiHealth).not.toHaveBeenCalled();
+        expect(container.querySelector(".api-status")).toBeNull();
+        expect(container.querySelector(".login-service-notice")).toBeNull();
+        expect(
+          screen.queryByText(/API connected|Checking API|API unavailable/),
+        ).not.toBeInTheDocument();
 
-      Object.defineProperty(document, "hidden", { configurable: true, value: false });
-      fireEvent(document, new Event("visibilitychange"));
-      await act(async () => {});
-      expect(checkApiHealth).toHaveBeenCalledTimes(2);
-      unmount();
-    } finally {
-      if (originalHidden) Object.defineProperty(document, "hidden", originalHidden);
-      vi.useRealTimers();
-    }
-  });
+        unmount();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("shows Google sign-in as pending and prevents starting OAuth", () => {
     render(<App />);
@@ -185,20 +162,6 @@ describe("App sign-in options", () => {
     expect(within(signIn).getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^API / })).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent(/API|FastAPI|Supabase|health check/);
-  });
-
-  it("explains an unreachable service in plain language and lets the visitor retry", async () => {
-    checkApiHealth.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
-    const { container } = render(<App />);
-
-    const notice = await screen.findByText(/can't be reached right now/);
-    expect(container).not.toHaveTextContent(/API|FastAPI/);
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-
-    await act(async () => {});
-    expect(checkApiHealth).toHaveBeenCalledTimes(2);
-    expect(notice).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 
   it("shows a standalone loading state while the session is restored", () => {

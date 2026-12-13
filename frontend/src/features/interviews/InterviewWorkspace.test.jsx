@@ -266,7 +266,11 @@ describe("InterviewWorkspace", () => {
             sequence_no: 3,
             turn_type: "evidence_request",
             evidence_control_code: "PR.AA-03",
-            content: "Please upload supporting evidence.",
+            content: "Could you provide supporting documentation?",
+            evidence_examples: [
+              "A redacted MFA registration report",
+              "An administrator access policy",
+            ],
           }),
         ],
       }),
@@ -277,8 +281,35 @@ describe("InterviewWorkspace", () => {
     expect(log).toHaveTextContent("ParticipantEarlier answer");
     expect(log).toHaveTextContent("Alex ExampleWe use MFA.");
     const upload = screen.getByRole("button", { name: /Drag and drop files here/ });
-    expect(upload).toHaveAccessibleDescription(/policy requiring MFA for administrator accounts/);
+    expect(upload).toHaveAccessibleDescription(/redacted MFA registration report/);
+    expect(upload).toHaveAccessibleDescription(/administrator access policy/);
   });
+
+  it.each([[undefined], [[]]])(
+    "uses a generic evidence example when structured examples are unavailable (%s)",
+    async (examples) => {
+      openInterview.mockResolvedValue(
+        interview({
+          turns: [
+            turn({
+              turn_type: "evidence_request",
+              evidence_control_code: "PR.AA-03",
+              evidence_examples: examples,
+              content: "What could we look at to confirm it? For example: Do not use this.",
+            }),
+          ],
+        }),
+      );
+      renderWorkspace({ initialAssessmentId: "assessment-1" });
+      await openSelectedInterview();
+
+      const upload = screen.getByRole("button", { name: /Drag and drop files here/ });
+      expect(upload).toHaveAccessibleDescription(
+        /Choose a redacted record that directly supports your answer/,
+      );
+      expect(upload).not.toHaveAccessibleDescription(/Do not use this/);
+    },
+  );
 
   it("celebrates a processed evidence upload until the participant starts typing", async () => {
     openInterview.mockResolvedValue(

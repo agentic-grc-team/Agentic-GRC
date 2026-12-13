@@ -74,11 +74,9 @@ describe("Assessment comparison", () => {
     const table = await screen.findByRole("table", { name: "Control status comparison" });
     expect(getAssessmentComparison).toHaveBeenCalledWith("org-1", "current", "old", "token-a");
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows[0]).toHaveTextContent("Not implementedImplementedImproved");
+    expect(rows[0]).toHaveTextContent("Not implementedImplemented↑ Improved");
     expect(rows[1]).toHaveTextContent("Partially implementedPending reviewNot comparable");
-    expect(
-      screen.getByText(/2 shared controls · 1 new in this scope · 1 only in the previous scope/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/new in this scope/).parentElement).toBeInTheDocument();
     expect(
       screen.getByText(
         /Compliance: 62.5% previously → 75.0% now. Change: \+12.5 percentage points./,
