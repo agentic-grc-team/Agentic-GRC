@@ -321,7 +321,8 @@ export default function ReviewEvidence({
 
       {evidence.evidence_pending && (
         <p>
-          <strong>Additional evidence requested.</strong>
+          <strong>Evidence was requested when this result was recorded.</strong> See the current
+          verification status of each linked document below.
         </p>
       )}
 
