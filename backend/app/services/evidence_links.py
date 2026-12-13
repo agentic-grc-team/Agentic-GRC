@@ -59,12 +59,17 @@ def _find_link(
     )
     return db.scalars(statement).first()
 
-def resolve_requested_evidence_control(
+def resolve_requested_evidence_controls(
     db: Session,
     organization_id: UUID,
     assessment_id: UUID,
     request_turn_id: UUID,
-) -> AssessmentControl | None:
+) -> list[AssessmentControl]:
+    """Resolve every in-scope mapping of one recorded evidence request.
+
+    The caller must also validate the active interview and participant. Controls
+    remain constrained to this organization and assessment. A link is not verification.
+    """
     traces = db.scalars(
         select(DecisionTraceRecord)
         .join(
@@ -81,20 +86,38 @@ def resolve_requested_evidence_control(
     ).all()
 
     if len(traces) != 1:
-        return None
+        return []
 
     control_codes = set(traces[0].control_ids)
-    if len(control_codes) != 1:
-        return None
+    if not control_codes:
+        return []
 
-    return db.scalar(
-        select(AssessmentControl).where(
-            AssessmentControl.organization_id == organization_id,
-            AssessmentControl.assessment_id == assessment_id,
-            AssessmentControl.control_code == next(iter(control_codes)),
-            AssessmentControl.in_scope.is_(True),
-        )
+    return list(
+        db.scalars(
+            select(AssessmentControl)
+            .where(
+                AssessmentControl.organization_id == organization_id,
+                AssessmentControl.assessment_id == assessment_id,
+                AssessmentControl.control_code.in_(control_codes),
+                AssessmentControl.in_scope.is_(True),
+            )
+            .order_by(AssessmentControl.control_code)
+        ).all()
     )
+
+
+def resolve_requested_evidence_control(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    request_turn_id: UUID,
+) -> AssessmentControl | None:
+    """Compatibility for consumers displaying a single control code."""
+    controls = resolve_requested_evidence_controls(
+        db, organization_id, assessment_id, request_turn_id
+    )
+    return controls[0] if len(controls) == 1 else None
+
 
 def link_evidence_to_control(
     db: Session,

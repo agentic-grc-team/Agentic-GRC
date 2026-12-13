@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 from uuid import uuid4
 
 import pytest
@@ -112,15 +112,16 @@ def test_rejects_request_that_is_not_current(context, latest):
         validate(context)
 
     assert error.value.status_code == 409
-@pytest.mark.parametrize("failure", [None, "link", "commit"])
-def test_interview_upload_transaction(monkeypatch, tmp_path, failure):
+@pytest.mark.parametrize("failure", [None, "link", "commit", "missing"])
+@pytest.mark.parametrize("control_count", [1, 2])
+def test_interview_upload_transaction(monkeypatch, tmp_path, failure, control_count):
     db = Mock(spec=Session)
     organization_id = uuid4()
     assessment_id = uuid4()
     session_id = uuid4()
     request_id = uuid4()
     user = SimpleNamespace(id=uuid4())
-    control = SimpleNamespace(id=uuid4())
+    controls = [SimpleNamespace(id=uuid4()) for _ in range(control_count)] if failure != "missing" else []
 
     monkeypatch.setitem(app.dependency_overrides, get_db_session, lambda: db)
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
@@ -136,7 +137,7 @@ def test_interview_upload_transaction(monkeypatch, tmp_path, failure):
         evidence, "require_active_evidence_request", validate_request,
     )
     monkeypatch.setattr(
-        evidence, "resolve_requested_evidence_control", lambda *args: control,
+        evidence, "resolve_requested_evidence_controls", lambda *args: controls,
     )
 
     stored = SimpleNamespace(
@@ -147,7 +148,7 @@ def test_interview_upload_transaction(monkeypatch, tmp_path, failure):
     store = Mock(return_value=stored)
     link = Mock(return_value=(object(), True))
     if failure == "link":
-        link.side_effect = RuntimeError("Simulated linking failure")
+        link.side_effect = [(object(), True)] * (control_count - 1) + [RuntimeError("Simulated linking failure")]
     if failure == "commit":
         db.commit.side_effect = RuntimeError("Simulated commit failure")
 
@@ -168,10 +169,20 @@ def test_interview_upload_transaction(monkeypatch, tmp_path, failure):
     validate_request.assert_called_once_with(
         db, organization_id, assessment_id, session_id, request_id, user,
     )
+    if failure == "missing":
+        assert response.status_code == 409
+        store.assert_not_called()
+        link.assert_not_called()
+        db.rollback.assert_called_once()
+        db.commit.assert_not_called()
+        assert list(tmp_path.iterdir()) == []
+        return
     assert store.call_args.kwargs["commit"] is False
-    link.assert_called_once_with(
-        db, organization_id, stored.id, control.id, user.id, commit=False,
-    )
+    assert store.call_count == 1
+    assert link.call_args_list == [
+        call(db, organization_id, stored.id, control.id, user.id, commit=False)
+        for control in controls
+    ]
 
     if failure is None:
         assert response.status_code == 200
