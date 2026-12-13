@@ -4,8 +4,8 @@
 | --- | --- |
 | Jira | AGRC-15 (E0-06), AGRC-24 |
 | Author | Abedin Orahovac |
-| Version | 0.3 (2026-10-13) |
-| Status | v0.3, aligned with the agent proof of concept (PR #6) and the assessments tables (PR #15). Reviewed by Natalia, Juan and Miloš |
+| Version | 0.5 (2026-12-13) |
+| Status | Implemented: `backend/app/schemas/decision_trace.py`, the `decision_traces` and `decision_trace_sources` tables and `app/services/decision_traces.py`. v0.3 was reviewed by Natalia, Juan and Miloš; later changes are in the changelog |
 
 ## 1. Purpose
 
@@ -35,6 +35,18 @@ It is **not** the model's private chain-of-thought, the chat transcript, or tech
 | `contradiction_detected` | Two sources disagree (for example policy vs. tenant configuration) |
 | `finding_generated` | A finding (gap) was created, with priority and risks |
 | `human_review` | A person accepted, modified or rejected an earlier decision |
+
+Which code records each type today:
+
+| decision_type | Recorded by |
+| --- | --- |
+| `answer_interpreted`, `evidence_requested`, `status_assessed` | The interview agent. `status_assessed` also records a combined result of several questions (`rule:combined_answers`) |
+| `contradiction_detected` | The interview agent, when two answers break a consistency rule (HU-07) |
+| `evidence_extracted` | An answer proposed from a document passage (HU-13) |
+| `evidence_validated` | A consultant verifying a linked file, or withdrawing that (AGRC-269) |
+| `finding_generated` | A consultant changing or confirming a gap's priority (AGRC-276). The risk classification and remediation rules can build this type (`build_classification_trace`, `build_remediation_trace`), but the gap list cites the rule id and version instead of storing it |
+| `human_review` | A consultant accepting, modifying or rejecting a result in Expert review |
+| `mapping_assigned`, `maturity_assessed` | Allowed by the schema; nothing records them yet |
 
 Rules that follow from Aligo's evidence rubric and classification guide:
 
@@ -117,7 +129,7 @@ Format of `sources[].ref`:
 
 | Source type | Format |
 | --- | --- |
-| Interview answer | `interview_turn:<id>` (the agent PoC currently writes `turn:<seq>`; it switches to this format when it moves into the backend) |
+| Interview answer | `interview_turn:<id>` |
 | Document | `document_span:<document_id>#page=<n>` |
 | Microsoft 365 configuration | `tenant_configuration:<snapshot_id>/<path>` |
 | Prior technical phase | `prior_phase_evidence:<id>` |
@@ -269,3 +281,4 @@ CREATE INDEX idx_trace_controls ON decision_traces USING GIN (control_ids);
 | 0.2 | 2026-10-10 | Access rules aligned with HU-03 (representatives have no access), append-only enforced by trigger, JSON export, `created_at` uses `clock_timestamp()`. Aligned with the agent PoC (PR #6): added `evidence_requested`, `latency_ms` and `fallback_used`; `model_name` required only for LLM decisions; table renamed to `decision_traces` to match the existing plural table names; `assessment_id` without a foreign key until the `assessments` table exists |
 | 0.3 | 2026-10-13 | Open question 5 resolved: `assessment_id` is a composite foreign key to `assessments` (migration 0007, PR #15). |
 | 0.4 | 2026-10-20 | Backend append-only storage is the production trace path; the proof-of-concept recorder no longer writes JSONL. Interview source references use persisted turn UUIDs. |
+| 0.5 | 2026-12-13 | Header updated to the implemented state. Section 3 lists which code records each decision type. Section 4F documents the consultant's version after a rejection (AGRC-264). The interview answer reference no longer mentions the proof-of-concept format. |

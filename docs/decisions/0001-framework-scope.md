@@ -85,8 +85,8 @@ For the MVP, the following are out of scope:
 | Input | Needed for | Status |
 | --- | --- | --- |
 | Handover materials (`00_INDEX.md`): framework source guidance, assessment process, report examples, NIST SP 1353 document corpus, evidence rubric, classification guide, finding data model and draft export schema | Knowledge base, evidence mapping, gap analysis, export, evaluation | Received |
-| Microsoft 365 test tenant (Halverston Community Bank scenario) | Configuration evidence | Pending, Aligo is setting it up |
-| Selection of the 20 to 25 subcategories for the assessment flow | Scope (section 4) | Pending, to be agreed with Aligo |
+| Microsoft 365 test tenant (Halverston Community Bank scenario) | Configuration evidence | Received on 11 December 2026 (Q4). Connecting the deployed app is AGRC-159 ([`m365-tenant-setup.md`](../m365-tenant-setup.md)) |
+| Selection of the 20 to 25 subcategories for the assessment flow | Scope (section 4) | Done: 22 subcategories, approved by Aligo on 7 December 2026 (section 10) |
 | Discrepancies to seed in the test tenant | Evaluation of contradiction detection | Pending, team to propose |
 
 ## 9. Client confirmation
@@ -96,3 +96,24 @@ For the MVP, the following are out of scope:
 | Confirmed by | Aligo Defensores Informáticos |
 | Date | 2026-09-24 (first client meeting), confirmed in writing on 2026-09-30 |
 | Comments | Full framework in the knowledge base; 20 to 25 subcategories in the assessment flow; Microsoft 365 as the first integration |
+
+## 10. Update (13 December 2026)
+
+This record is kept as it was decided; the scope chosen since then is recorded here, as the scope
+change policy in section 6 requires.
+
+- **Assessment flow:** 22 subcategories, from the focus categories in section 4, with Recover
+  covered by RC.RP-02 and RC.RP-05: GV.PO-01, GV.PO-02, ID.AM-01, ID.AM-02, ID.AM-05, ID.AM-07,
+  PR.AA-01, PR.AA-02, PR.AA-03, PR.AA-05, PR.DS-01, PR.DS-02, PR.DS-11, DE.CM-01, DE.CM-03,
+  DE.CM-09, RS.MA-02, RS.MA-03, RS.MA-04, RS.MA-05, RC.RP-02 and RC.RP-05. Aligo approved the list
+  and the topical modules on 7 December 2026 (decisions form, Q1) and confirmed the two Recover
+  subcategories (Q2).
+- **Knowledge-base version:** the scope is the new version `csf-0.3` (AGRC-172), with 35 questions
+  in 16 of Aligo's topical modules and many-to-many mappings, each with a justification. The
+  mappings stay provisional until the reviewer Aligo named confirms them. The 3-subcategory demo
+  version `demo-0.2` is still the default for new assessments. Details, Aligo's answers and open
+  items: [`knowledge-base/csf-0.3.md`](../knowledge-base/csf-0.3.md).
+- **Knowledge base:** the 106 CSF 2.0 subcategories are loaded into `framework_elements` from the
+  NIST CSF 2.0 Core (AGRC-173).
+- **Microsoft 365:** the backend reads the tenant through Microsoft Graph and runs four identity
+  checks for PR.AA-01, PR.AA-03 and PR.AA-05 (HU-28). See section 8 for the tenant itself.

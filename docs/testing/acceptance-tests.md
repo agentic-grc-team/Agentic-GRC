@@ -59,6 +59,7 @@ Recorded runs:
 | 2026-11-19 | Local, PostgreSQL 16, all migrations | 5 passed |
 | 2026-11-19 | CI (Backend tests job), PostgreSQL 16, all migrations (main after #72) | 5 passed |
 | 2026-11-29 | Deployed Beta, three invited accounts (checks below) | Deployed subset checked: AC1 to AC4 pass. Full criteria covered by the automated tests (#72) |
+| 2026-12-13 | Local, PostgreSQL 16, all migrations (main after #176) | 5 passed |
 
 Checks on the deployed Beta (https://gita.udea.edu.co/agentic-grc/), 2026-11-29. These are a subset of the criteria above, checked by hand on the deployment; the full criteria, with every role and membership case, are covered by the automated tests (#72). Three new accounts were invited: a consultant and a representative of QA Test Org, and a consultant of another organization (Aligo Demo). Each one signed in in the browser, and the checks were API requests sent from that signed-in session, plus the navigation menu of each role. The consultant created the assessment "AGRC-138 deployed access check"; the representative answered its interview until the agent saved a draft result for PR.AA-03.
 
@@ -84,7 +85,7 @@ What each test checks:
 
 1. A member of another organization and a suspended member get 404 with no assessment data when listing, opening, reading the scope of, or creating an assessment; no assessment is created.
 2. A consultant creates an assessment; the consultant and a representative both see the organization and the scope (PR → PR.AA → PR.AA-01, PR.AA-03, PR.AA-05 with the official CSF 2.0 wording). A representative cannot create an assessment (403).
-3. A control added as out of scope (DE.CM-01) is not shown; only the three in-scope controls and their function are listed. Note: the consultant does not select functions or categories when creating an assessment yet. The scope comes from the knowledge-base version (demo-0.2: PR.AA-01, PR.AA-03, PR.AA-05), so this criterion is checked against that fixed scope; selecting the scope is not implemented.
+3. A control added as out of scope (DE.CM-01) is not shown; only the three in-scope controls and their function are listed. Note: the consultant does not select individual functions or categories. The scope comes from the knowledge-base version chosen in the new-assessment form (since AGRC-172: `demo-0.2` with PR.AA-01, PR.AA-03 and PR.AA-05, the default, or `csf-0.3` with the 22 subcategories), so this criterion is checked against the scope of `demo-0.2`.
 4. Reopened by another member through a new client, the assessment, its scope and the assessment list all return the same start date, NIST-CSF 2.0 and KB version demo-0.2.
 
 Each test was also checked against a deliberately broken implementation (scope without the in-scope filter, scope endpoint without the access check, no controls on creation, representatives allowed to create); the matching test failed every time.
@@ -96,6 +97,7 @@ Recorded runs:
 | 2026-10-24 | Local, PostgreSQL 16, all migrations | 4 passed |
 | 2026-11-01 | Local, PostgreSQL 16, all migrations | 4 passed |
 | 2026-11-09 | CI (Backend tests job), PostgreSQL 16, all migrations (Sprint 5 main) | 4 passed |
+| 2026-12-13 | Local, PostgreSQL 16, all migrations (main after #176) | 4 passed |
 
 ## HU-12 — Identify document passages relevant to controls
 
@@ -128,6 +130,7 @@ Recorded runs:
 | Date | Where | Result |
 | --- | --- | --- |
 | 2026-11-28 | Local, PostgreSQL 16, all migrations | 5 passed |
+| 2026-12-13 | Local, PostgreSQL 16, all migrations (main after #176) | 5 passed |
 
 ## HU-13 — Confirm or correct document-derived answers
 
@@ -166,7 +169,7 @@ Jira: AGRC-95 · Implementation: risk classification (#47, `backend/app/services
 
 A gap is a control whose final result is partially implemented or not implemented. The final result is decided exactly as in the report (HU-21): only results confirmed by a consultant count, so the gap list and the report never disagree, and an agent draft that has not been reviewed is not a gap yet. Access is the same as for the report: active members of the organization, including its representatives (the security officers of this story), and platform administrators. Anyone else gets 404 and no data, as in HU-04 AC 1.
 
-The classification follows Aligo's classification guide (handover `06_classification`). Priority (Critical, High, Medium, Low) belongs to the control, not to its status. Each gap carries named risks, and each risk has a fixed severity (Extreme, High, Medium, Low). The rules for PR.AA-01, PR.AA-03 and PR.AA-05 were confirmed by the PO for the Alpha and the Beta, and the rules for the 19 subcategories csf-0.3 adds were approved by the PO in AGRC-202 (rules 0.2). All of them stay marked as provisional until Aligo confirms them (decisions form, Q3).
+The classification follows Aligo's classification guide (handover `06_classification`). Priority (Critical, High, Medium, Low) belongs to the control, not to its status. Each gap carries named risks, and each risk has a fixed severity (Extreme, High, Medium, Low). The rules for PR.AA-01, PR.AA-03 and PR.AA-05 were confirmed by the PO for the Alpha and the Beta, and the rules for the 19 subcategories csf-0.3 adds were approved by the PO in AGRC-202 (rules 0.2). Aligo approved the rules with conditions on 7 December 2026 (decisions form, Q3): priorities, risks and recommendations stay provisional until a consultant confirms them in each assessment. The rule set is therefore still marked provisional (`rules_provisional: true`); a consultant confirms or changes the priority of each gap (AGRC-276, below).
 
 In the tests the assessment is created through the API. AC 3 follows the whole flow: the representative answers in the interview, the agent saves a draft and the consultant accepts it. The other criteria give the controls their final results directly, as a consultant version would. The language model is replaced by a deterministic fake.
 
@@ -190,10 +193,10 @@ Each test was also checked against a deliberately broken implementation (not ass
 
 Not covered yet:
 
-- The gap list is built from the final control results. When the HU-16 gap findings exist, they become its input, and the classification is then recorded as a decision of each finding (`finding_generated` with `rule:risk-classification`). Until then, every gap is traceable through the rule id and version in the response and the control result version it names.
+- The gap list is built from the final control results. The classification itself is not stored as a decision: every gap is traceable through the rule id and version in the response and the control result version it names. The saved gap analyses of HU-16 (`gap_analysis_runs`, AGRC-272) keep each list as it was when it was saved, and a consultant's priority review is a `finding_generated` trace (AGRC-276).
 - Not assessed controls are not gaps, but they stay in the report's reviewed results, where they remain visible for human review.
 - Aligo's materials give a severity for only four risks (Unauthorized access and System compromise are Extreme; Privilege escalation and Improper assignment of privileged functions are High). Since AGRC-202 a rule may also name one of the other risks in the guide when it is the one that fits the control (Unaddressed vulnerabilities, Lack of individual accountability, Lack of third-party controls oversight). Such a risk is shown with no severity ("severity pending Aligo"), never an invented one, and it does not count in the ordering: at equal priority, a gap whose risks are all unrated comes after the gaps with a rated risk. "Use of product / service" is not used, because the guide does not say what it covers. RC.RP-02 names no risk, because no risk in the list describes an outage; its reason says so.
-- The gap list is shown on the Report page ("Gaps by criticality", `frontend/src/features/reports/GapList.jsx`). The page does not call `/gaps`: the report preview (`GET .../report`) carries the same list as `gap_list`, built from the same report view in the same request, so the list and the report on screen always agree. The PDF and JSON exports do not include it. Its screen tests are in `GapList.test.jsx`; the acceptance tests above check the `/gaps` API, which applies the same rules.
+- The gap list is shown on the Report page ("Gaps by criticality", `frontend/src/features/reports/GapList.jsx`). The page does not call `/gaps`: the report preview (`GET .../report`) carries the same list as `gap_list`, built from the same report view in the same request, so the list and the report on screen always agree. Since export version 1.5 the PDF and the JSON export include it too. Its screen tests are in `GapList.test.jsx`; the acceptance tests above check the `/gaps` API, which applies the same rules.
 - A rule that names a risk outside Aligo's list is treated like a missing rule: the gap is listed as not classified instead of failing the list.
 - Aligo's condition on PR.AA-03 (Q3, 7 December 2026; AGRC-278, rules and templates 0.3): an MFA gap that affects only regular, non-privileged users is Medium priority. It is read from the questions behind the accepted agent result (its trace's `combined_from`): administrators' MFA (IAM-01) implemented, the staff answer (RAC-01) partially or not implemented, and no gap in the password standard (PWD-01). The risks and their severities do not change, and the recommendation answers RAC-01 instead of IAM-01. Anything else keeps High, including a version a consultant wrote and an administrators' answer that is missing or not assessed. The tests are in `backend/tests/test_mfa_non_privileged_priority.py`.
 - Consultant priority review (Q3, 7 December 2026; AGRC-276): in "Gaps by criticality", an administrator or consultant can change a gap's priority for this assessment, with a required written reason, or keep the rule's priority to confirm it (the reason is then optional). `PUT .../gaps/{control_code}/priority` takes only `priority` and `reason`; any other field, such as a severity or the risks, is rejected with 422, so severity stays the rule's. Each review is a `finding_generated` trace by the consultant (`output.kind = "priority_review"`, with the rule's priority, the previous and the new one, the reason, the result version and the rule's risks), and the newest one counts. The gap list, its order, the report preview and PDF, the roadmap, the JSON export and the Cynomi export (priority, review outcome `modified` and the reason in the note) all use it. A changed priority leads its rationale with the consultant's reason ("Changed by a consultant from High to Medium: <reason> Rule: <rule reason>"), so the recommendation's justification never pairs the new priority with the rule's reason alone. A review applies only while the gap rests on the same result version and the rule still gives the priority the consultant saw; otherwise the gap is back on the rule's priority, provisional. A gap without a review has no `priority_review` key, so the digests of reports signed before do not change. Representatives get 403, members of other organizations 404, and the demo report 409. The tests are in `backend/tests/test_gap_priority.py`, `backend/tests/test_cynomi_export.py` and `GapList.test.jsx`.
@@ -204,6 +207,7 @@ Recorded runs:
 | Date | Where | Result |
 | --- | --- | --- |
 | 2026-11-15 | CI (Backend tests job), PostgreSQL 16, all migrations | 5 passed |
+| 2026-12-13 | Local, PostgreSQL 16, all migrations (main after #176) | 5 passed |
 
 ## HU-18 — Recommend remediation with justification
 
@@ -211,7 +215,7 @@ Story: as a security officer at the assessed organization, I want a remediation 
 
 Jira: AGRC-96 · Task: AGRC-143 · Implementation: remediation rules (#56, `backend/app/services/remediation.py`) and the recommendation on each gap of the HU-17 gap list (`backend/app/services/gaps.py`) · Test file: `backend/tests/acceptance/test_hu18_remediation_recommendations.py` · Unit tests: `backend/tests/test_remediation.py`, `backend/tests/test_gaps.py`
 
-Each classified gap gets one recommendation, shaped like a finding in Aligo's finding data model: the issue and the target state as a matched pair, a task with ordered steps, the kind of change it needs (People, Process or Technology), a time horizon (Short, Mid or Long term), the evidence that will show the gap is closed, and a justification. The recommendation is a deterministic template per control, so the same gap always gets the same recommendation and no model call is made. The templates for PR.AA-01, PR.AA-03 and PR.AA-05 were set by the PO for the Beta, and the templates for the 19 subcategories csf-0.3 adds were approved by the PO in AGRC-202 (templates 0.2). Each answers the main csf-0.3 question mapped to its control, and its evidence to close the gap is that question's evidence examples. All of them stay marked as provisional until Aligo confirms them. Access is the same as for the gap list.
+Each classified gap gets one recommendation, shaped like a finding in Aligo's finding data model: the issue and the target state as a matched pair, a task with ordered steps, the kind of change it needs (People, Process or Technology), a time horizon (Short, Mid or Long term), the evidence that will show the gap is closed, and a justification. The recommendation is a deterministic template per control, so the same gap always gets the same recommendation and no model call is made. The templates for PR.AA-01, PR.AA-03 and PR.AA-05 were set by the PO for the Beta, and the templates for the 19 subcategories csf-0.3 adds were approved by the PO in AGRC-202 (templates 0.2). Each answers the main csf-0.3 question mapped to its control, and its evidence to close the gap is that question's evidence examples. All of them stay marked as provisional: by Aligo's answer to Q3 (7 December 2026), recommendations are provisional until a consultant confirms them in each assessment, and there is no confirmation of a recommendation of its own yet. Access is the same as for the gap list.
 
 The acceptance criteria were written by the PO from the story, Aligo's finding data model and Risk Remediation Plan, and the review of #56. They also cover the backlog requirement that the justification cites the control and the input that showed the gap, and that a gap without a recommendation is flagged for human review.
 
@@ -274,6 +278,7 @@ Recorded runs:
 | --- | --- | --- |
 | 2026-11-01 | Local, PostgreSQL 16, all migrations | 4 passed |
 | 2026-11-09 | CI (Backend tests job), PostgreSQL 16, all migrations (Sprint 5 main) | 4 passed |
+| 2026-12-13 | Local, PostgreSQL 16, all migrations (main after #176) | 4 passed |
 
 ### Sprint 5 validation
 
@@ -285,8 +290,13 @@ Checked on 2026-11-09 against main after #36 (Ollama warm-up), #39 (evidence att
 
 Known limits, not covered by the criteria:
 
-- Agent decisions cite interview answers only (`interview_turn` sources). Evidence attached to a control (#39) appears in the Expert Review evidence panel, not as a step or source in the trace.
-- The criteria were checked by the automated tests. They have not been checked on a deployed environment, because none exists yet.
+- Evidence attached to a control (#39) appears in the Expert Review evidence panel, not as a source of the agent's decision. A file becomes a step of the trace only when a consultant verifies it (an `evidence_validated` decision citing the file, AGRC-269).
+- The criteria were checked by the automated tests. The browser checks below were not recorded on the deployed Beta. The HU-02/HU-03 checks on the Beta (2026-11-29) covered part of AC1 and AC4: the consultant opened the trace of a draft (200) and the representative got 403 for it.
+
+Changes after Sprint 5 that touch the trace (the four tests above still pass, see the run of 2026-12-13):
+
+- A confirmed or corrected document answer (HU-13) is cited by the agent's decision as a `document_span` source, next to the interview answer, and each answer proposal is an `evidence_extracted` decision citing its passage.
+- The trace of a reviewed control also opens from the report ("Why?", `GET .../controls/{code}/trace`, AGRC-268), with the same access rules: administrators, consultants and platform administrators; representatives get 403 and non-members 404.
 
 Checks for the end-to-end test on the deployed environment (one per criterion, done in the browser):
 
