@@ -136,13 +136,16 @@ class InterviewQuestionProgress(BaseModel):
     code: str
     module: str
     completed: bool
+    not_assessed: bool = False
 
 
 class InterviewProgress(BaseModel):
+    # Processed questions, including not-assessed closures, not finalized controls.
     completed: int
     total: int
     remaining: int
     percentage: int
+    not_assessed: int = 0
     questions: list[InterviewQuestionProgress] = Field(default_factory=list)
 
 

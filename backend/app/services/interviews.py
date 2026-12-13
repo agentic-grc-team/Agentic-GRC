@@ -762,7 +762,7 @@ def _build_interview_read(
 def _interview_progress(
     db: Session, assessment: Assessment, controls: list[AssessmentControl]
 ) -> InterviewProgress | None:
-    """Count closed, assessed questions across every session of this assessment.
+    """Count processed questions, including closures that remain unassessed.
 
     Status traces are written only after the agent closes a question. Participant
     turns, follow-ups and unconfirmed document proposals cannot advance progress.
@@ -821,7 +821,8 @@ def _interview_progress(
         InterviewQuestionProgress(
             code=question.code,
             module=stored.get(question.code, question.module),
-            completed=question.code in statuses and statuses[question.code] != "not_assessed",
+            completed=question.code in statuses,
+            not_assessed=statuses.get(question.code) == "not_assessed",
         )
         for question in selected
     ]
@@ -832,6 +833,7 @@ def _interview_progress(
         total=total,
         remaining=total - completed,
         percentage=round(completed * 100 / total) if total else 0,
+        not_assessed=sum(question.not_assessed for question in questions),
         questions=questions,
     )
 

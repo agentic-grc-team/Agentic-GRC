@@ -253,6 +253,12 @@ export default function InterviewConversation({
                 {progress.remaining} remaining · {progress.percentage}%
               </span>
             </div>
+            <p>
+              Progress counts processed questions, including those left unassessed.
+              {progress.not_assessed > 0 && (
+                <> {progress.not_assessed} questions not assessed · consultant review required.</>
+              )}
+            </p>
             <progress value={progress.completed} max={progress.total}>
               {progress.percentage}%
             </progress>
@@ -262,7 +268,11 @@ export default function InterviewConversation({
                 {progress.questions.map((question) => (
                   <li key={question.code}>
                     {question.code} · {question.module} —{" "}
-                    {question.completed ? "Completed" : "Remaining"}
+                    {question.not_assessed
+                      ? "Not assessed · consultant review required"
+                      : question.completed
+                        ? "Completed"
+                        : "Remaining"}
                   </li>
                 ))}
               </ol>

@@ -426,3 +426,42 @@ def test_document_answers_do_not_carry_over_to_the_next_question():
     assert s["current_index"] == 1
     assert s["document_answers"] == []
     assert "already confirmed" not in s["pending_message"]
+
+
+def test_clarification_limit_transition_explains_unassessed_result():
+    llm = FakeLLM({
+        "interpret_answer": lambda _u: I(intent="clarification_request", confidence=1.0),
+        "clarify_question": lambda _u: Clarification(explanation="An explanation."),
+    })
+    nodes, tracer = make(llm)
+    state = run_scripted(
+        nodes, initial_state("org", "a1", ["IAM-01", "IAM-02"]),
+        ["What does it mean?", "Still unclear", "Please explain again"],
+    )
+    assert state["results"]["IAM-01"]["status"] == "not_assessed"
+    assert state["results"]["IAM-01"]["requires_human_review"] is True
+    message = state["pending_message"]
+    assert "left unassessed for consultant review" in message
+    assert not message.startswith("Thank you")
+    assert message.endswith(nodes.d.kb.get("IAM-02").text)
+    assert [trace.prompt_id for trace in tracer.records if trace.decision_type == "status_assessed"] == [
+        "rule:clarify_limit"
+    ]
+
+
+def test_follow_up_limit_transition_explains_unassessed_result():
+    llm = FakeLLM({
+        "interpret_answer": lambda _u: I(category="unsure"),
+        "generate_follow_up": lambda _u: FollowUpQuestion(question="Who can confirm this?"),
+    })
+    nodes, _ = make(llm)
+    state = run_scripted(
+        nodes, initial_state("org", "a1", ["IAM-01", "IAM-02"]),
+        ["I don't know"] * 4,
+    )
+    result = state["results"]["IAM-01"]
+    assert result["follow_ups_used"] == 3
+    assert result["status"] == "not_assessed"
+    assert result["requires_human_review"] is True
+    assert "left unassessed for consultant review" in state["pending_message"]
+    assert not state["pending_message"].startswith("Thank you")

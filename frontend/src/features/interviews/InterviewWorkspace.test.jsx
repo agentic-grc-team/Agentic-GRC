@@ -393,6 +393,40 @@ describe("InterviewWorkspace", () => {
     expect(submitInterviewTurn).not.toHaveBeenCalled();
   });
 
+  it("shows a closed interview as fully processed while identifying unassessed questions", async () => {
+    openInterview.mockResolvedValue(
+      interview({
+        session: { id: "session-1", closed: true },
+        progress: {
+          completed: 35,
+          total: 35,
+          remaining: 0,
+          percentage: 100,
+          not_assessed: 2,
+          questions: [
+            { code: "DATA-02", module: "Data", completed: true, not_assessed: true },
+            { code: "ISM-02", module: "Governance", completed: true, not_assessed: true },
+            { code: "IAM-01", module: "Access", completed: true, not_assessed: false },
+          ],
+        },
+      }),
+    );
+    renderWorkspace({ initialAssessmentId: "assessment-1" });
+    await openSelectedInterview();
+    expect(screen.getByText("Assessment progress: 35 of 35 questions")).toBeInTheDocument();
+    expect(screen.getByText("0 remaining · 100%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("value", "35");
+    expect(screen.getByText(/2 questions not assessed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("View completed and remaining questions"));
+    expect(
+      screen.getByText("DATA-02 · Data — Not assessed · consultant review required"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("ISM-02 · Governance — Not assessed · consultant review required"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("IAM-01 · Access — Completed")).toBeInTheDocument();
+  });
+
   it("shows persisted question progress and updates it from the answer receipt", async () => {
     const initialProgress = {
       completed: 0,

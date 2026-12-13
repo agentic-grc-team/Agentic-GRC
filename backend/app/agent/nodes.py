@@ -265,7 +265,18 @@ class InterviewNodes:
     # --------------------------------------------------------------- nodes
     def ask_question(self, s: InterviewState) -> dict:
         q = self._question(s)
-        prefix = "Thank you. Let's move on to the next question.\n\n" if s["current_index"] > 0 else ""
+        prefix = ""
+        if s["current_index"] > 0:
+            previous_code = self._question_codes(s)[s["current_index"] - 1]
+            previous = s.get("results", {}).get(previous_code, {})
+            if previous.get("status") == "not_assessed":
+                prefix = (
+                    "There isn't enough information to assess this question yet. "
+                    "It has been left unassessed for consultant review. "
+                    "Let's move on to the next question.\n\n"
+                )
+            else:
+                prefix = "Thank you. Let's move on to the next question.\n\n"
         answers = self._document_answers_for(s, q)
         if answers:
             # The question text stays last, so the turn is still recognised as this question.
