@@ -466,7 +466,7 @@ def test_every_csf_0_3_subcategory_gives_a_schema_valid_finding(db, api, code, s
 
 
 
-def mfa_export(db, api, admin_mfa, staff_mfa, status="partially_implemented", outcome="accepted"):  # noqa: F811
+def mfa_export(db, api, admin_mfa, staff_mfa, status="partially_implemented", outcome="accepted", password="implemented"):  # noqa: F811
     """A csf-0.3 assessment whose PR.AA-03 result combines the administrators' and the staff MFA answers."""
     organization = make_organization(db)
     consultant = member(db, organization, "consultant")
@@ -481,6 +481,7 @@ def mfa_export(db, api, admin_mfa, staff_mfa, status="partially_implemented", ou
         question_code="RAC-01",
         combined_from=[
             {"question_code": "IAM-01", "status": admin_mfa, "reason": "Administrators."},
+            {"question_code": "PWD-01", "status": password, "reason": "Passwords."},
             {"question_code": "RAC-01", "status": staff_mfa, "reason": "Staff."},
         ],
     )
@@ -654,3 +655,13 @@ def test_a_priority_the_consultant_changed_is_the_finding_priority(api, demo):
         f"Priority changed by the consultant from {before['priority']} to {new_priority}: "
         "Only the test tenant is affected."
     )
+
+
+def test_mixed_password_and_staff_mfa_gaps_keep_high_and_target_both(db, api):  # noqa: F811
+    export, finding = mfa_export(
+        db, api, admin_mfa="implemented", staff_mfa="partially_implemented",
+        password="partially_implemented",
+    )
+    assert finding["priority"] == "High"
+    assert finding["remediation"]["task"] == "Enforce password standards and close staff MFA gaps"
+    assert export["extensions"]["x_agentic_grc"]["aligo_conditions"] == []

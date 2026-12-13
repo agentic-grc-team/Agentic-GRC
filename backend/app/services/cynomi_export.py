@@ -100,7 +100,8 @@ def build_cynomi_export(
     assessment_id = data.assessment.id
     assessment = db.scalar(
         select(Assessment).where(
-            Assessment.organization_id == organization_id, Assessment.id == assessment_id
+            Assessment.organization_id == organization_id,
+            Assessment.id == assessment_id,
         )
     )
     if assessment is None:
@@ -111,9 +112,14 @@ def build_cynomi_export(
     requested = _controls_with_evidence_request(db, organization_id, assessment_id)
     consistency = {
         control.control_code: control
-        for control in detect_contradictions(db, organization_id, assessment_id).controls
+        for control in detect_contradictions(
+            db, organization_id, assessment_id
+        ).controls
     }
-    questions = {question.code: question for question in load_knowledge_base(data.assessment.kb_version).questions}
+    questions = {
+        question.code: question
+        for question in load_knowledge_base(data.assessment.kb_version).questions
+    }
     versions_by_code = {control.code: control.versions for control in data.controls}
 
     findings: list[dict[str, Any]] = []
@@ -124,16 +130,23 @@ def build_cynomi_export(
     evidence_pending: dict[str, bool] = {}
     conditions: list[dict[str, str]] = []
 
-    linked_by_code = {control.code: control.linked_evidence for control in data.controls}
+    linked_by_code = {
+        control.code: control.linked_evidence for control in data.controls
+    }
     final_results = [result for result in view.results] + [
         _exclusion_as_result(
-            exclusion, versions_by_code.get(exclusion.code, []), linked_by_code.get(exclusion.code, [])
+            exclusion,
+            versions_by_code.get(exclusion.code, []),
+            linked_by_code.get(exclusion.code, []),
         )
         for exclusion in view.exclusions
     ]
     for result in sorted(final_results, key=lambda item: item.code):
         for file in result.linked_evidence:
-            if file.verification == "verified" and result.control_status in EVIDENCE_STATUSES:
+            if (
+                file.verification == "verified"
+                and result.control_status in EVIDENCE_STATUSES
+            ):
                 continue  # an evidence[] entry of the finding (AGRC-269)
             unverified.append(
                 {
@@ -147,10 +160,14 @@ def build_cynomi_export(
                 }
             )
         if result.control_status == "not_assessed":
-            not_assessed.append({"control_code": result.code, "reason": result.not_assessed_reason})
+            not_assessed.append(
+                {"control_code": result.code, "reason": result.not_assessed_reason}
+            )
             continue
         try:
-            condition = _aligo_condition(result, data.question_statuses.get(result.code))
+            condition = _aligo_condition(
+                result, data.question_statuses.get(result.code)
+            )
             finding = _finding(
                 result,
                 finals.get(result.code),
@@ -161,6 +178,9 @@ def build_cynomi_export(
                 assessment_id,
                 condition,
                 data.priority_reviews.get(result.code),
+                data.question_statuses.get(result.code)
+                if result.basis == "accepted_agent_result"
+                else None,
             )
             findings.append(finding)
             control_statuses[finding["id"]] = result.control_status
@@ -180,13 +200,18 @@ def build_cynomi_export(
     started_at = data.assessment.started_at or assessment.created_at
     export: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "organization": {"name": data.organization.name, "sector": data.organization.sector},
+        "organization": {
+            "name": data.organization.name,
+            "sector": data.organization.sector,
+        },
         "assessment": {
             "id": str(assessment_id),
             "framework": "NIST CSF 2.0",
             "scope_subcategories": [item.code for item in view.scope],
             "started_at": started_at.isoformat(),
-            "completed_at": data.assessment.completed_at.isoformat() if data.assessment.completed_at else None,
+            "completed_at": data.assessment.completed_at.isoformat()
+            if data.assessment.completed_at
+            else None,
             "status": data.assessment.status,
         },
         "findings": findings,
@@ -233,7 +258,11 @@ def build_cynomi_export(
                     if result.partial_assessment is not None
                 ],
                 "pending": [
-                    {"control_code": item.code, "reason": item.reason, "reason_label": item.reason_label}
+                    {
+                        "control_code": item.code,
+                        "reason": item.reason,
+                        "reason_label": item.reason_label,
+                    }
                     for item in view.pending
                 ],
                 "not_assessed": not_assessed,
@@ -281,12 +310,12 @@ def _finding(
     assessment_id: UUID,
     condition: risk_classification.GapClassification | None = None,
     priority_review: GapPriorityReview | None = None,
+    question_statuses: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     code = result.code
-    template = remediation.REMEDIATION_TEMPLATES.get(code)
-    if condition is not None:
-        # As in the gap list, the recommendation follows the condition (remediation.CONDITION_TEMPLATES).
-        template = remediation.CONDITION_TEMPLATES.get((code, condition.condition), template)
+    template = remediation.select_template(
+        code, condition.condition if condition else None, question_statuses
+    )
     if template is None:
         raise _NotExportable("The control has no remediation template.")
     try:
@@ -294,7 +323,11 @@ def _finding(
     except ValueError as error:
         raise _NotExportable(str(error)) from error
     question = questions.get(template.question_code)
-    mapping = next((m for m in question.mappings if m.node_code == code), None) if question else None
+    mapping = (
+        next((m for m in question.mappings if m.node_code == code), None)
+        if question
+        else None
+    )
     if question is None or mapping is None:
         raise _NotExportable(
             f"Question {template.question_code} does not map to the control in this knowledge-base version."
@@ -352,7 +385,9 @@ def _finding(
         "priority": priority,
         "status": FINDING_STATUS[result.control_status],
         "risks": [
-            {"name": name, "severity": severity} if severity is not None else {"name": name}
+            {"name": name, "severity": severity}
+            if severity is not None
+            else {"name": name}
             for name, severity in risks
         ],
         "framework_mapping": [
@@ -362,7 +397,17 @@ def _finding(
                 "confidence": mapping.confidence,
             }
         ],
-        "evidence": _evidence(result, final, question, code in requested),
+        "evidence": _evidence(
+            result,
+            final,
+            question,
+            code in requested,
+            verified_question=(
+                questions.get("IAM-01")
+                if code == "PR.AA-03" and template.question_code == "PWD-01"
+                else question
+            ),
+        ),
         "sources": sources,
         "confidence": confidence,
         # Keep the agent's original flag even after consultant review or evidence verification.
@@ -476,7 +521,11 @@ def _sources(final: _FinalVersion, result: FinalResult) -> list[dict[str, str]]:
 
 
 def _evidence(
-    result: FinalResult, final: _FinalVersion, question: Question, evidence_requested: bool
+    result: FinalResult,
+    final: _FinalVersion,
+    question: Question,
+    evidence_requested: bool,
+    verified_question: Question | None = None,
 ) -> list[dict[str, Any]]:
     """Only what is known: an absence the organization stated, or that no evidence was asked for.
 
@@ -491,10 +540,16 @@ def _evidence(
     the practice. A file nobody verified is never given a verdict; it is listed as a source and as
     unverified evidence in the extension block.
     """
-    verified = [file for file in result.linked_evidence if file.verification == "verified"]
+    verified = [
+        file for file in result.linked_evidence if file.verification == "verified"
+    ]
     if verified and result.control_status in EVIDENCE_STATUSES:
-        examples = "; ".join(question.evidence_examples)
-        requirement = f"Any of: {examples}" if examples else "A document that supports the practice"
+        examples = "; ".join((verified_question or question).evidence_examples)
+        requirement = (
+            f"Any of: {examples}"
+            if examples
+            else "A document that supports the practice"
+        )
         return [
             {
                 "requirement": requirement,
@@ -503,7 +558,11 @@ def _evidence(
                 "validated_by": "aligo_consultant",
                 "validation_note": (
                     f"{file.file_name} was verified by an Aligo consultant in expert review"
-                    + (f" on {_utc(file.verified_at).date().isoformat()}." if file.verified_at else ".")
+                    + (
+                        f" on {_utc(file.verified_at).date().isoformat()}."
+                        if file.verified_at
+                        else "."
+                    )
                 ),
             }
             for file in verified
@@ -550,6 +609,10 @@ def _stated_absence(final: _FinalVersion) -> str | None:
     """The interview answer in which the organization stated the absence, or None if it did not."""
     trace = final.agent_trace
     if trace is None or (trace.output or {}).get("status") != "not_implemented":
+        return None
+    # Combined traces do not attribute individual sources to their question. Their first
+    # source may be a clarification or an unassessed answer, so it cannot prove absence.
+    if (trace.output or {}).get("combined_from") is not None:
         return None
     return next(
         (

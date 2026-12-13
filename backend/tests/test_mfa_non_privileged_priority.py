@@ -202,8 +202,8 @@ def test_a_medium_mfa_gap_gets_the_staff_recommendation():
     assert recommendation.justification.startswith("PR.AA-03 was assessed as not implemented (question RAC-01).")
     assert "Priority Medium: The MFA gap affects only regular, non-privileged users" in recommendation.justification
     output = remediation_output(recommendation)
-    assert REMEDIATION_RULE_VERSION == "0.3"
-    assert (output["rules_version"], output["classification_rules_version"]) == ("0.3", "0.3")
+    assert REMEDIATION_RULE_VERSION == "0.4"
+    assert (output["rules_version"], output["classification_rules_version"]) == ("0.4", "0.3")
 
 
 def test_a_partial_medium_mfa_gap_starts_from_what_exists():

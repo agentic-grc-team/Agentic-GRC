@@ -95,3 +95,20 @@ and risks; HU-18 supplies remediation; the knowledge base supplies mapping
 justification and confidence; traces and #106 supply source references;
 #117 supplies contradictions; and #118 supplies maturity. The adapter
 must join and validate these inputs rather than infer missing values.
+
+
+### AGRC-251 E2E corrections
+
+Combined interview traces list sources for the whole control without attributing each source to
+its question. They therefore do not establish `documented_absence` for a particular evidence
+requirement. The export retains those sources and the reviewed control status, but omits the
+absence verdict. Single-question not-implemented traces retain their existing absence mapping.
+This also applies when a consultant keeps the aggregate not-implemented status.
+
+Remediation rules 0.4 select recommendations independently of the priority condition. For an
+accepted agent PR.AA-03 result with implemented administrator MFA, an assessed password-standard
+gap gets a password recommendation. An additional staff MFA gap adds staff remote/cloud MFA
+steps. The same selector feeds the report gap list and the Cynomi finding. Priorities, risk
+severities, implementation statuses, and consultant-version classification rules are unchanged.
+Verified administrator MFA evidence keeps its administrator MFA requirement even when the
+recommendation targets password standards. The new fixed recommendation text has Spanish entries.

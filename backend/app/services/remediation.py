@@ -31,7 +31,7 @@ the Product Owner confirms them, and every recommendation is preliminary until a
 reviews it (HU-19).
 """
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from uuid import UUID
 
 from app.schemas.decision_trace import DecisionTrace, TraceSource
@@ -48,7 +48,8 @@ from app.services.risk_classification import RULE_VERSION as CLASSIFICATION_RULE
 RULE_ID = "rule:remediation"
 # 0.2 (AGRC-202): templates for the 19 subcategories csf-0.3 adds.
 # 0.3 (AGRC-278): the PR.AA-03 template for an MFA gap that only non-privileged users have.
-RULE_VERSION = "0.3"
+# 0.4 (AGRC-251): target password and staff MFA gaps independently of priority.
+RULE_VERSION = "0.4"
 RULES_PROVISIONAL = True
 
 # Aligo's value sets.
@@ -1050,6 +1051,65 @@ CONDITION_TEMPLATES = {
 }
 
 
+# Recommendation selection is independent of the Aligo priority condition. A password gap
+# keeps High priority even when administrators already use MFA.
+CONDITION_TEMPLATES[("PR.AA-03", "password_standard")] = RemediationTemplate(
+    question_code="PWD-01",
+    statement="Password standards",
+    issue="Weak password standards leave accounts exposed to guessed or reused passwords.",
+    requirement="Every account is covered by an enforced password standard.",
+    task="Enforce password standards across all systems",
+    task_description="Extend the password standard to systems and accounts not fully covered today.",
+    how_to=(
+        "List the password requirements enforced by each system.",
+        "Apply the agreed minimum length and password reuse restrictions to uncovered systems.",
+        "Test enforcement and record remaining exceptions.",
+    ),
+    partial_how_to=(
+        "Identify systems with weaker password requirements than the agreed standard.",
+        "Apply the agreed minimum length and password reuse restrictions to uncovered systems.",
+        "Test enforcement and record remaining exceptions.",
+    ),
+    dependency="Technology",
+    time_horizon="Short term",
+    basis="An enforced password standard addresses the assessed password-policy gap.",
+    evidence_to_close=("Password policy settings for the affected systems",),
+)
+_password = CONDITION_TEMPLATES[("PR.AA-03", "password_standard")]
+_staff = CONDITION_TEMPLATES[("PR.AA-03", NON_PRIVILEGED_MFA)]
+CONDITION_TEMPLATES[("PR.AA-03", "password_and_staff_mfa")] = replace(
+    _password,
+    statement="Password standards and staff authentication",
+    issue=_password.issue + " " + _staff.issue,
+    requirement=_password.requirement + " " + _staff.requirement,
+    task="Enforce password standards and close staff MFA gaps",
+    task_description=_password.task_description + " " + _staff.task_description,
+    how_to=_password.how_to + _staff.how_to,
+    partial_how_to=_password.partial_how_to + _staff.partial_how_to,
+    evidence_to_close=_password.evidence_to_close + _staff.evidence_to_close,
+)
+
+
+def select_template(
+    control_code: str,
+    condition: str | None = None,
+    question_statuses: dict[str, str] | None = None,
+) -> RemediationTemplate | None:
+    """Use structured answers to target remaining gaps, without changing classification."""
+    answers = question_statuses or {}
+    if control_code == "PR.AA-03" and answers.get("IAM-01") == "implemented":
+        password_gap = answers.get("PWD-01") in GAP_STATUS_ORDER
+        staff_gap = answers.get("RAC-01") in GAP_STATUS_ORDER
+        if password_gap:
+            key = "password_and_staff_mfa" if staff_gap else "password_standard"
+            return CONDITION_TEMPLATES[(control_code, key)]
+        if staff_gap:
+            return CONDITION_TEMPLATES[(control_code, NON_PRIVILEGED_MFA)]
+    return CONDITION_TEMPLATES.get(
+        (control_code, condition)
+    ) or REMEDIATION_TEMPLATES.get(control_code)
+
+
 @dataclass(frozen=True)
 class RemediationRecommendation:
     # Fields with the same name as a RemediationTemplate field are copied from the template;
@@ -1071,7 +1131,9 @@ class RemediationRecommendation:
     justification: str
 
 
-def recommend_remediation(gap: GapClassification) -> RemediationRecommendation:
+def recommend_remediation(
+    gap: GapClassification, question_statuses: dict[str, str] | None = None
+) -> RemediationRecommendation:
     """The recommendation for one classified gap.
 
     Raises ValueError for a control without a template, so a gap never gets an invented
@@ -1079,9 +1141,7 @@ def recommend_remediation(gap: GapClassification) -> RemediationRecommendation:
     """
     if gap.control_status not in GAP_STATUS_ORDER:
         raise ValueError(f"Control status {gap.control_status} is not a gap.")
-    template = CONDITION_TEMPLATES.get((gap.control_code, gap.condition)) or REMEDIATION_TEMPLATES.get(
-        gap.control_code
-    )
+    template = select_template(gap.control_code, gap.condition, question_statuses)
     if template is None:
         raise ValueError(f"No remediation template for control {gap.control_code}.")
 
@@ -1116,6 +1176,7 @@ def recommend_remediation(gap: GapClassification) -> RemediationRecommendation:
 
 def recommend_for_gaps(
     gaps: list[GapClassification],
+    question_statuses: dict[str, dict[str, str]] | None = None,
 ) -> list[tuple[GapClassification, RemediationRecommendation | None]]:
     """Each gap with its recommendation, in the HU-17 order of the gaps (most critical first).
 
@@ -1125,7 +1186,14 @@ def recommend_for_gaps(
     plan = []
     for gap in order_gaps(gaps):
         try:
-            plan.append((gap, recommend_remediation(gap)))
+            plan.append(
+                (
+                    gap,
+                    recommend_remediation(
+                        gap, (question_statuses or {}).get(gap.control_code)
+                    ),
+                )
+            )
         except ValueError:
             plan.append((gap, None))
     return plan

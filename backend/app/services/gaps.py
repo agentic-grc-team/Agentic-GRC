@@ -129,7 +129,9 @@ def build_gap_list(
             else None
         )
         try:
-            classification = apply_aligo_conditions(classify_gap(result.code, result.control_status), answers)
+            classification = apply_aligo_conditions(
+                classify_gap(result.code, result.control_status), answers
+            )
         except ValueError:
             unclassified.append(result)
             continue
@@ -148,7 +150,9 @@ def build_gap_list(
                 if review.action == "changed"
                 else classification.reason
             )
-            classification = replace(classification, priority=review.priority, reason=reason)
+            classification = replace(
+                classification, priority=review.priority, reason=reason
+            )
         classified.append(classification)
 
     def gap(
@@ -184,13 +188,26 @@ def build_gap_list(
             recommendation,
             classified=True,
             priority=classification.priority,
-            risks=[GapRisk(name=name, severity=severity) for name, severity in classification.risks],
+            risks=[
+                GapRisk(name=name, severity=severity)
+                for name, severity in classification.risks
+            ],
             reason=classification.reason,
             priority_review=reviews.get(classification.control_code),
         )
-        for classification, recommendation in recommend_for_gaps(classified)
+        for classification, recommendation in recommend_for_gaps(
+            classified,
+            {
+                code: statuses
+                for code, statuses in data.question_statuses.items()
+                if code in by_code and by_code[code].basis == "accepted_agent_result"
+            },
+        )
     ]
-    gaps += [gap(result, classified=False) for result in sorted(unclassified, key=lambda item: item.code)]
+    gaps += [
+        gap(result, classified=False)
+        for result in sorted(unclassified, key=lambda item: item.code)
+    ]
 
     return GapList(
         organization_id=data.organization.id,
