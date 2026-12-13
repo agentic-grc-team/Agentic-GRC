@@ -287,8 +287,9 @@ Allowed values:
 
 `tenant_evidence.checks[].outcome` is `pass`, `fail` or `not_available`. These results are evidence for their subcategory; they never set a control status. The snapshot's user lists stay out of the report.
 
-When the newest active signed version has a certificate-signed JSON, `report.json` returns exactly
-those signed bytes instead of the live data (AGRC-279).
+When the newest active signed version has a certificate-signed JSON and no `compare_with` is given,
+`report.json` returns exactly those signed bytes instead of the live data (AGRC-279). With
+`compare_with` it returns the live data with the comparison.
 
 Only reviewed results reach the report and gap list; drafts never do. Linked files appear with their metadata
 and SHA-256 hash, never with their extracted text. Version 1.1 added `results[].linked_evidence`; a change that removes or renames a field should
@@ -386,7 +387,7 @@ A membership is `active` or `suspended`; a suspended membership counts as no mem
 |---|---|---|---|
 | Create an assessment | Yes | No (403) | No (404) |
 | Open, read and answer the interview | Yes | Yes | No (404) |
-| Upload evidence, list evidence and links | Yes | Yes | No (403) |
+| Upload evidence, list evidence and links, link and unlink files | Yes | Yes | No (403) |
 | Expert review: queue, decision, review evidence | Yes | No (403, not in the queue) | No (404, not in the queue) |
 | Reasoning traces and trace export | Yes | No (403) | No (404) |
 | Report (preview, PDF, JSON), gap list, roadmap, comparison and trend | Yes | Yes | No (404) |
@@ -396,14 +397,16 @@ A membership is `active` or `suspended`; a suspended membership counts as no mem
 | Contradictions, evidence items, Microsoft 365 snapshots and checks | Yes | No (403) | No (404) |
 | Verify a linked file, change or confirm a gap's priority, save a new gap analysis | Yes | No (403) | No (404) |
 | Cynomi export | Yes | No (403) | No (404) |
-| Finalize and sign, revoke a signed version | Yes; with certificate signing on, only a consultant can sign | No (403) | No (404) |
+| Finalize and sign, revoke a signed version | Yes; with certificate signing on, only a consultant can sign, and revoking stays open to administrators and consultants | No (403) | No (404) |
 | Invite members, edit the organization | Administrator only | No | No |
 
 Checking a signed PDF on the public verification page needs no sign-in.
 
 A platform administrator passes these checks without a membership, with these exceptions:
-uploading and listing evidence, reading proposed passages and answer proposals need an active
-membership, as for everyone else, and certificate signing needs an active consultant membership.
+uploading, listing, linking and unlinking evidence, reading proposed passages and answer proposals
+need an active membership, as for everyone else, and certificate signing needs an active consultant
+membership. Revoking a signed version follows the usual rule, so a platform administrator can revoke
+without a membership.
 
 ### How isolation is enforced
 
