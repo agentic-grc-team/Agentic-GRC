@@ -41,10 +41,12 @@ def test_progress_counts_questions_once_across_many_to_many_mappings(monkeypatch
     scope = [SimpleNamespace(control_code="ID.AM-01"), SimpleNamespace(control_code="ID.AM-02")]
     progress = interviews._interview_progress(Database(), assessment, scope)
 
-    assert (progress.completed, progress.total, progress.remaining, progress.percentage) == (1, 2, 1, 50)
+    assert (progress.completed, progress.total, progress.remaining, progress.percentage) == (2, 2, 0, 100)
+    assert progress.not_assessed == 1
+    assert [item.code for item in progress.questions if item.not_assessed] == [progress.questions[1].code]
     assert [(item.code, item.completed) for item in progress.questions] == [
         ("AST-01", True),
-        ("AST-02", False),
+        ("AST-02", True),
     ]
 
 
@@ -87,8 +89,40 @@ def test_progress_uses_question_status_in_combined_control_trace(monkeypatch):
     scope = [SimpleNamespace(control_code="PR.AA-02")]
     progress = interviews._interview_progress(Database(), assessment, scope)
 
-    assert (progress.completed, progress.total, progress.remaining, progress.percentage) == (1, 2, 1, 50)
+    assert (progress.completed, progress.total, progress.remaining, progress.percentage) == (2, 2, 0, 100)
+    assert progress.not_assessed == 1
+    assert [item.code for item in progress.questions if item.not_assessed] == [progress.questions[1].code]
     assert [(item.code, item.completed) for item in progress.questions] == [
         ("ACC-01", True),
-        ("ACC-02", False),
+        ("ACC-02", True),
     ]
+
+
+def test_processed_unassessed_question_does_not_hide_a_truly_unanswered_question(monkeypatch):
+    monkeypatch.setattr(
+        interviews, "load_knowledge_base",
+        lambda *_args: SimpleNamespace(questions=[
+            SimpleNamespace(code=code, module="Access", mappings=[SimpleNamespace(node_code="PR.AA-01")])
+            for code in ["ACC-01", "ACC-02"]
+        ]),
+    )
+
+    class Database:
+        def execute(self, _statement):
+            return SimpleNamespace(all=lambda: [])
+
+        def scalars(self, _statement):
+            return SimpleNamespace(all=lambda: [
+                SimpleNamespace(output={"question_code": "ACC-01", "status": "not_assessed"}),
+            ])
+
+    assessment = SimpleNamespace(organization_id=uuid4(), id=uuid4(), kb_version="csf-0.3")
+    progress = interviews._interview_progress(
+        Database(), assessment, [SimpleNamespace(control_code="PR.AA-01")]
+    )
+    assert (progress.completed, progress.total, progress.remaining, progress.percentage) == (1, 2, 1, 50)
+    assert progress.not_assessed == 1
+    assert progress.questions[0].completed is True
+    assert progress.questions[0].not_assessed is True
+    assert progress.questions[1].completed is False
+    assert progress.questions[1].not_assessed is False

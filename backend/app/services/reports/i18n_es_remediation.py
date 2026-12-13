@@ -994,3 +994,23 @@ REMEDIATION_ISSUES_ES = {
         'Las cuentas del personal que inician sesión en el correo, los servicios en la nube o la red interna desde fuera de la oficina solo con contraseña pueden ser tomadas con una sola contraseña obtenida por phishing o reutilizada, lo que da a un atacante el correo y los datos a los que esa cuenta tiene acceso.'
     ),
 }
+
+# AGRC-251: recommendations for remaining password and staff MFA gaps.
+REMEDIATION_ES.update(
+    {
+        "Password standards": "Normas de contraseñas",
+        "Weak password standards leave accounts exposed to guessed or reused passwords.": "Las normas débiles de contraseñas exponen las cuentas a contraseñas adivinadas o reutilizadas.",
+        "Every account is covered by an enforced password standard.": "Todas las cuentas están cubiertas por una norma de contraseñas de cumplimiento obligatorio.",
+        "Enforce password standards across all systems": "Aplique normas de contraseñas en todos los sistemas",
+        "Extend the password standard to systems and accounts not fully covered today.": "Extienda la norma de contraseñas a los sistemas y cuentas que aún no están cubiertos por completo.",
+        "List the password requirements enforced by each system.": "Enumere los requisitos de contraseñas que exige cada sistema.",
+        "Apply the agreed minimum length and password reuse restrictions to uncovered systems.": "Aplique la longitud mínima acordada y las restricciones de reutilización de contraseñas a los sistemas sin cobertura.",
+        "Test enforcement and record remaining exceptions.": "Pruebe el cumplimiento y registre las excepciones restantes.",
+        "Identify systems with weaker password requirements than the agreed standard.": "Identifique los sistemas con requisitos de contraseñas más débiles que la norma acordada.",
+        "Password policy settings for the affected systems": "Configuración de la política de contraseñas de los sistemas afectados",
+        "Password standards and staff authentication": "Normas de contraseñas y autenticación del personal",
+        "Enforce password standards and close staff MFA gaps": "Aplique normas de contraseñas y cierre las brechas de MFA del personal",
+        "Weak password standards leave accounts exposed to guessed or reused passwords. Staff accounts that sign in to email, cloud services or the internal network from outside the office with a password alone can be taken over with a single phished or reused password, which gives an attacker the mail and data that account can reach.": "Las normas débiles de contraseñas exponen las cuentas a contraseñas adivinadas o reutilizadas. Las cuentas del personal que inician sesión en el correo, los servicios en la nube o la red interna desde fuera de la oficina solo con contraseña pueden ser tomadas con una sola contraseña obtenida por phishing o reutilizada, lo que da a un atacante el correo y los datos a los que esa cuenta tiene acceso.",
+        "Extend the password standard to systems and accounts not fully covered today. Extend the second factor administrators already use to every staff account, through a central policy such as a conditional access policy for all users that covers email, cloud applications, VPN and remote desktop, with a short, documented list of exceptions.": "Extienda la norma de contraseñas a los sistemas y cuentas que aún no están cubiertos por completo. Extienda el segundo factor que ya usan los administradores a todas las cuentas del personal, mediante una política central, como una política de acceso condicional para todos los usuarios que cubra el correo, las aplicaciones en la nube, la VPN y el escritorio remoto, con una lista corta y documentada de excepciones.",
+    }
+)
