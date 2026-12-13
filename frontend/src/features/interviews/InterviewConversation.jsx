@@ -16,16 +16,13 @@ const TURN_TYPE_LABELS = {
   summary: "Summary",
 };
 
-const EVIDENCE_EXAMPLES = {
-  "PR.AA-01":
-    "A copy of your offboarding procedure or a redacted record showing when a former employee’s access was disabled.",
-  "PR.AA-03":
-    "A redacted screenshot or export of the policy requiring MFA for administrator accounts.",
-  "PR.AA-05":
-    "A redacted record of the last access review showing when it took place and who approved it.",
-};
-const GENERAL_EVIDENCE_EXAMPLE =
-  "A redacted policy, screenshot, or dated record showing how your organization handles the practice described above.";
+// Use the examples from the active request. Several questions can share one control.
+function evidenceExample(turn) {
+  const examples = (turn.evidence_examples ?? []).join("; ");
+  return (
+    examples || "Choose a redacted record that directly supports your answer to the question above."
+  );
+}
 
 function newRequestId() {
   if (globalThis.crypto?.randomUUID) {
@@ -94,7 +91,7 @@ export default function InterviewConversation({
   const latestAgentTurn = [...turns].reverse().find((turn) => turn.speaker === "agent");
   const awaitingAnswer = !closed && latestTurn?.speaker === "agent";
   const showEvidenceUpload = awaitingAnswer && latestTurn?.turn_type === "evidence_request";
-  // Model turns take ~20–40 s on the Beta GPU: show how long the current one has been running.
+  // Model latency varies by deployment.
   useEffect(() => {
     if (!isSending) {
       setWaitSeconds(0);
@@ -320,9 +317,7 @@ export default function InterviewConversation({
                 requestTurnId: latestTurn.id,
               }}
               onUploaded={() => setHasProcessedEvidence(true)}
-              example={
-                EVIDENCE_EXAMPLES[latestTurn.evidence_control_code] ?? GENERAL_EVIDENCE_EXAMPLE
-              }
+              example={evidenceExample(latestTurn)}
               title={
                 latestTurn.evidence_control_code
                   ? `Upload evidence for ${latestTurn.evidence_control_code}`
@@ -335,7 +330,7 @@ export default function InterviewConversation({
               Thinking… The assistant is reviewing your answer.
               <span className="interview-status-hint" aria-hidden="true">
                 {" "}
-                {waitSeconds}s · this usually takes 20–40 seconds
+                {waitSeconds}s elapsed
               </span>
             </p>
           )}

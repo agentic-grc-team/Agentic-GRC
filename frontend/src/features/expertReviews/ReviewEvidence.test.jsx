@@ -31,6 +31,20 @@ describe("ReviewEvidence", () => {
     getReviewEvidence.mockResolvedValue(emptyEvidence);
   });
 
+  it("distinguishes identically named files when opening or verifying them", async () => {
+    getReviewEvidence.mockResolvedValue({
+      ...emptyEvidence,
+      linked_documents: [document, { ...document, id: "file-2" }],
+    });
+    render(<ReviewEvidence resultId="result-1" accessToken="token" />);
+    expect(
+      await screen.findByRole("button", { name: "Open file MFA-policy.pdf · ref file-1" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Verify MFA-policy.pdf · ref file-2" }),
+    ).toBeEnabled();
+  });
+
   it("keeps a reviewed document available without verification controls", async () => {
     getReviewEvidence.mockResolvedValue({ ...emptyEvidence, linked_documents: [document] });
     render(<ReviewEvidence resultId="result-1" accessToken="token" readOnly />);
