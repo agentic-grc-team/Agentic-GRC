@@ -48,6 +48,21 @@ describe("ReportVerification", () => {
     expect(screen.getByText(/identical to the report signed/)).toBeInTheDocument();
   });
 
+  it("shows the language the PDF was signed in", async () => {
+    getReportVerification.mockResolvedValue({ ...metadata, language: "es" });
+    render(<ReportVerification reportId={metadata.report_id} />);
+
+    expect(await screen.findByText("PDF language")).toBeInTheDocument();
+    expect(screen.getByText("Spanish")).toBeInTheDocument();
+  });
+
+  it("shows English for a report signed before the PDF language existed", async () => {
+    render(<ReportVerification reportId={metadata.report_id} />);
+
+    expect(await screen.findByText("PDF language")).toBeInTheDocument();
+    expect(screen.getByText("English")).toBeInTheDocument();
+  });
+
   it("reports a changed PDF as modified", async () => {
     verifyReportFile.mockResolvedValue({
       ...metadata,

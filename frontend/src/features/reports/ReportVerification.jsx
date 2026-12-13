@@ -77,6 +77,10 @@ export default function ReportVerification({ reportId }) {
                 <dd>{metadata.version_no}</dd>
               </div>
               <div>
+                <dt>PDF language</dt>
+                <dd>{metadata.language === "es" ? "Spanish" : "English"}</dd>
+              </div>
+              <div>
                 <dt>Signed</dt>
                 <dd>{new Date(metadata.signed_at).toLocaleString()}</dd>
               </div>

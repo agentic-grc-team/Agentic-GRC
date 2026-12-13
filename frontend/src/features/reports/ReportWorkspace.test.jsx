@@ -2196,6 +2196,59 @@ describe("ReportWorkspace", () => {
     expect(getReportPreview).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the selected PDF language when it reloads the signature after a priority review", async () => {
+    // Review of #160: with Spanish selected, the reload must ask for the Spanish signature, or the
+    // card (and Revoke) would switch to the English PDF.
+    listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "consultant" }]);
+    const [gap] = mockReportPreview.gap_list.gaps;
+    getReportPreview.mockResolvedValue(mockReportPreview);
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      latest: null,
+      active: null,
+      signed_languages: [],
+    });
+    reviewGapPriority.mockResolvedValueOnce({
+      ...gap,
+      priority_review: {
+        action: "confirmed",
+        rule_priority: gap.priority,
+        priority: gap.priority,
+        reason: null,
+        result_version: 1,
+        reviewed_by: "Aligo consultant",
+        reviewed_at: "2026-12-12T20:00:00Z",
+      },
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    fireEvent.change(await screen.findByLabelText("PDF language"), { target: { value: "es" } });
+    await waitFor(() => {
+      expect(getReportSignatureState).toHaveBeenLastCalledWith(
+        "org-1",
+        "assess-1",
+        "test-token",
+        "es",
+      );
+    });
+    const before = getReportSignatureState.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Review the priority of PR.AA-03" }));
+    const form = screen.getByRole("form", { name: "Review the priority of PR.AA-03" });
+    fireEvent.click(within(form).getByRole("button", { name: "Confirm priority" }));
+
+    await waitFor(() => {
+      expect(getReportSignatureState.mock.calls.length).toBeGreaterThan(before);
+    });
+    expect(getReportSignatureState).toHaveBeenLastCalledWith(
+      "org-1",
+      "assess-1",
+      "test-token",
+      "es",
+    );
+  });
+
   it("does not let a representative review a priority", async () => {
     listOrganizations.mockResolvedValueOnce([{ ...mockOrganizations[0], role: "representative" }]);
     getReportPreview.mockResolvedValue(mockReportPreview);
@@ -2262,6 +2315,119 @@ describe("ReportWorkspace", () => {
       within(table).getByText("How the response strategy for an active incident is chosen (Ex3)."),
     ).toBeInTheDocument();
     expect(screen.getByText(/rest on a question that covers only part/)).toBeInTheDocument();
+  });
+
+  it("downloads and signs the PDF in Spanish when chosen", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:test-pdf");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    getReportPreview.mockResolvedValue(mockReportPreview);
+    downloadReportPdf.mockResolvedValueOnce({
+      blob: new Blob(["%PDF"], { type: "application/pdf" }),
+      filename: "agentic-grc-report-assess-1-es.pdf",
+    });
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    const language = await screen.findByLabelText("PDF language");
+    expect(language).toHaveValue("en");
+    fireEvent.change(language, { target: { value: "es" } });
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+
+    await waitFor(() => {
+      expect(downloadReportPdf).toHaveBeenCalledWith("org-1", "assess-1", "test-token", "es");
+    });
+  });
+
+  it("finalizes in the chosen language and reloads the signature for that language", async () => {
+    mockCompletedReport();
+    getReportSignatureState.mockResolvedValue({
+      signing_available: true,
+      can_finalize: true,
+      language: "en",
+      latest: null,
+      active: null,
+      signed_languages: [],
+    });
+    finalizeReport.mockResolvedValue({ ...signedVersion(1), language: "es" });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<ReportWorkspace accessToken="test-token" />);
+    await screen.findByRole("button", { name: "Finalize and sign report" });
+    fireEvent.change(screen.getByLabelText("PDF language"), { target: { value: "es" } });
+
+    await waitFor(() => {
+      expect(getReportSignatureState).toHaveBeenLastCalledWith(
+        "org-1",
+        "assess-1",
+        "test-token",
+        "es",
+      );
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Finalize and sign report" }));
+
+    await waitFor(() => {
+      expect(finalizeReport).toHaveBeenCalledWith(
+        "org-1",
+        "assess-1",
+        "test-token",
+        undefined,
+        "es",
+      );
+    });
+    expect(await screen.findByText("DIGITALLY SIGNED · SPANISH PDF")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Report version 1 was finalized and signed in Spanish.",
+    );
+  });
+
+  it("does not show a Spanish signature as signed for the English PDF", async () => {
+    // Regression (review of #160): after signing in Spanish, choosing English (or reloading the
+    // page, which starts in English) must not show the Spanish signature, because the English
+    // download is an unsigned draft.
+    mockCompletedReport();
+    const spanish = { ...signedVersion(1), language: "es" };
+    getReportSignatureState.mockImplementation((orgId, assessmentId, token, language = "en") =>
+      Promise.resolve(
+        language === "es"
+          ? {
+              signing_available: true,
+              can_finalize: true,
+              language: "es",
+              latest: spanish,
+              active: spanish,
+              is_outdated: false,
+              signed_languages: ["es"],
+            }
+          : {
+              signing_available: true,
+              can_finalize: true,
+              language: "en",
+              latest: null,
+              active: null,
+              is_outdated: false,
+              signed_languages: ["es"],
+            },
+      ),
+    );
+
+    render(<ReportWorkspace accessToken="test-token" />);
+
+    expect(
+      await screen.findByText(
+        "There is no signed English PDF. Download PDF gives an unsigned English draft. Signed PDF available in: Spanish.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/DIGITALLY SIGNED/)).not.toBeInTheDocument();
+    expect(screen.queryByText("SHA-256: AA:BB:CC")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Verify signature/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign the English PDF" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("PDF language"), { target: { value: "es" } });
+
+    expect(await screen.findByText("DIGITALLY SIGNED · SPANISH PDF")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Verify signature/ })).toBeInTheDocument();
+    expect(screen.queryByText(/There is no signed/)).not.toBeInTheDocument();
   });
 
   it("shows the remediation roadmap and downloads it as CSV", async () => {

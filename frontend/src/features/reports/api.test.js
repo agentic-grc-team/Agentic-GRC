@@ -90,6 +90,21 @@ describe("reports api", () => {
     expect(options.headers.get("Accept")).toBe("application/pdf");
   });
 
+  it("asks for the Spanish PDF with a language query", async () => {
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      headers: new Headers({}),
+      blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+    });
+
+    await downloadReportPdf("org-1", "assess-1", "token-xyz", "es");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report.pdf?language=es",
+    );
+  });
+
   it("downloads the roadmap CSV next to the report with the CSV accept header", async () => {
     const mockBlob = new Blob(["order,phase"], { type: "text/csv" });
     fetch.mockResolvedValueOnce({
@@ -276,6 +291,31 @@ describe("reports api", () => {
     );
     expect(fetch.mock.calls[1][1]).toEqual(
       expect.objectContaining({ method: "POST", credentials: "omit" }),
+    );
+  });
+
+  it("finalizes in Spanish with the approving name (AGRC-275, AGRC-279)", async () => {
+    fetch.mockResolvedValueOnce({ status: 201, ok: true, json: async () => ({ version_no: 1 }) });
+
+    await finalizeReport("org-1", "assess-1", "token", "Consultant Alice", "es");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report/finalize?language=es",
+    );
+    expect(fetch.mock.calls[0][1].body).toBe(JSON.stringify({ approval_name: "Consultant Alice" }));
+  });
+
+  it("asks for the signature state of the selected PDF language", async () => {
+    fetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      json: async () => ({ signing_available: true, can_finalize: false, language: "es" }),
+    });
+
+    await getReportSignatureState("org-1", "assess-1", "token", "es");
+
+    expect(fetch.mock.calls[0][0]).toBe(
+      "/api/v1/organizations/org-1/assessments/assess-1/report/signature?language=es",
     );
   });
 
