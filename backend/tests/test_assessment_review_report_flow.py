@@ -17,6 +17,7 @@ from app.db.models import (
 from app.schemas.agent_results import AgentControlResult
 from app.schemas.decision_trace import DecisionTrace
 from app.schemas.expert_review import ReviewDecision
+from app.services.result_explanations import recorded_explanation
 from app.services.agent_results import save_agent_result
 from app.services.evidence_links import (
     document_reference,
@@ -287,7 +288,7 @@ def test_saved_agent_result_review_report_flow(db, outcome):
 
             assert final_result.control_status == "implemented"
             assert final_result.basis == "accepted_agent_result"
-            assert final_result.explanation == proposal.explanation
+            assert final_result.explanation == recorded_explanation(proposal.explanation, evidence_was_requested=True)
 
         else:
             assert len(versions) == 2
@@ -303,8 +304,8 @@ def test_saved_agent_result_review_report_flow(db, outcome):
 
             assert final_result.control_status == "partially_implemented"
             assert final_result.basis == "consultant_version"
-            assert final_result.explanation == (
-                "MFA covers only some administrator accounts."
+            assert final_result.explanation == recorded_explanation(
+                "MFA covers only some administrator accounts.", evidence_was_requested=True
             )
 
 
