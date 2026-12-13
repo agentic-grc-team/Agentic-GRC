@@ -80,7 +80,9 @@ describe("ReviewEvidence", () => {
 
     expect(screen.getByText(/attestations, not documentary evidence/)).toBeInTheDocument();
 
-    expect(screen.getByText("Additional evidence requested.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Evidence was requested when this result was recorded."),
+    ).toBeInTheDocument();
 
     expect(screen.getAllByText("MFA-policy.pdf")).toHaveLength(2);
 

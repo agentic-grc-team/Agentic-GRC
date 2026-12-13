@@ -288,3 +288,84 @@ def test_progress_does_not_count_another_assessment_in_the_same_organization(csf
     assert original.status_code == 200, original.text
     assert original.json()["progress"]["completed"] == 0
     assert original.json()["progress"]["total"] == len(CSF.questions)
+
+
+@pytest.mark.parametrize("scope", ["both", "one", "none"])
+def test_upload_to_multi_control_evidence_request(csf_interview, monkeypatch, tmp_path, scope):
+    """ACC-01 requests one file for PR.AA-01 and PR.AA-02, as in the live regression."""
+    from app.api.v1.endpoints import evidence as endpoint
+    from app.agent.schemas import Specificity
+    from app.db.models import EvidenceControlLink, EvidenceFile
+    from app.services.evidence_links import resolve_requested_evidence_controls
+
+    client, base, assessment, thread_ids, db = csf_interview
+    monkeypatch.setattr(endpoint, "UPLOAD_DIR", str(tmp_path))
+    interpretation = AnswerInterpretation(
+        intent=Intent.answer, category=AnswerCategory.yes,
+        specificity=Specificity.detailed, mentions_scope=True, mentions_evidence=True,
+        summary="All employee and contractor accounts require an approved onboarding ticket and HR identity check.",
+        key_quote="An approved ticket is available.", rationale="Scope and evidence are described.",
+        confidence=0.95,
+    )
+    model = FakeLLM({"interpret_answer": lambda _user: interpretation})
+    monkeypatch.setattr("app.agent.llm.OllamaLLM", lambda *_args, **_kwargs: model)
+
+    opened = client.post(base, headers=AUTH, json={"session_type": "kickoff"}).json()
+    session_id = opened["session"]["id"]
+    thread_ids.append(uuid.UUID(session_id))
+    receipt = answer(
+        client, base, session_id, opened["turns"][0],
+        "All employee and contractor accounts require manager approval and HR identity confirmation. "
+        "An approved onboarding ticket and procedure are available.",
+    )
+    request = next(turn for turn in receipt["agent_turns"] if turn["turn_type"] == "evidence_request")
+    expected = {"PR.AA-01", "PR.AA-02"}
+    controls = list(db.scalars(select(AssessmentControl).where(
+        AssessmentControl.assessment_id == assessment.id,
+        AssessmentControl.control_code.in_(expected),
+    )))
+    assert len(controls) == 2
+    if scope != "both":
+        for control in controls:
+            if scope == "none" or control.control_code == "PR.AA-02":
+                control.in_scope = False
+                control.scope_rationale = "Excluded for the synthetic upload scope test."
+        db.commit()
+        expected = {"PR.AA-01"} if scope == "one" else set()
+
+    args = (assessment.organization_id, assessment.id, uuid.UUID(request["id"]))
+    resolved = resolve_requested_evidence_controls(db, *args)
+    assert {control.control_code for control in resolved} == expected
+    # The same request never resolves controls outside its organization or assessment.
+    assert resolve_requested_evidence_controls(db, uuid.uuid4(), args[1], args[2]) == []
+    assert resolve_requested_evidence_controls(db, args[0], uuid.uuid4(), args[2]) == []
+    assert resolve_requested_evidence_controls(db, args[0], args[1], uuid.uuid4()) == []
+
+    uploaded = client.post(
+        "/api/v1/evidence/", headers=AUTH,
+        data={
+            "organization_id": str(assessment.organization_id),
+            "assessment_id": str(assessment.id),
+            "interview_session_id": session_id,
+            "evidence_request_turn_id": request["id"],
+        },
+        files={"file": ("onboarding.txt", b"Synthetic onboarding ticket. Manager approved and HR identity confirmed.", "text/plain")},
+    )
+    files = list(db.scalars(select(EvidenceFile).where(EvidenceFile.assessment_id == assessment.id)))
+    if not expected:
+        assert uploaded.status_code == 409, uploaded.text
+        assert files == []
+        assert list(tmp_path.iterdir()) == []
+        return
+
+    assert uploaded.status_code == 200, uploaded.text
+    assert len(files) == 1
+    links = list(db.scalars(select(EvidenceControlLink).where(
+        EvidenceControlLink.assessment_id == assessment.id,
+        EvidenceControlLink.evidence_file_id == files[0].id,
+    )))
+    assert {link.assessment_control_id for link in links} == {
+        control.id for control in controls if control.control_code in expected
+    }
+    assert all(link.verified_at is None and link.verified_by_user_id is None for link in links)
+    assert len(list(tmp_path.iterdir())) == 1

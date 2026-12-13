@@ -29,6 +29,7 @@ from app.schemas.report import (
 )
 from app.services.partial_coverage import PARTIALLY_ASSESSED_LABEL, partial_coverage
 from app.services.maturity import assess_maturity
+from app.services.result_explanations import recorded_explanation
 
 
 def _utc(ts: datetime) -> datetime:
@@ -130,7 +131,9 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                         basis="consultant_version",
                         reviewed_by=reviewed_by,
                         reviewed_at=reviewed_at,
-                        explanation=highest.explanation,
+                        explanation=recorded_explanation(
+                            highest.explanation, evidence_was_requested=highest.evidence_pending
+                        ),
                         not_assessed_reason=highest.not_assessed_reason,
                         evidence=highest.evidence,
                         linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
@@ -173,7 +176,9 @@ def build_report_view(data: ReportInput, generated_at: datetime) -> ReportView:
                             basis="accepted_agent_result",
                             reviewed_by=reviewed_by,
                             reviewed_at=reviewed_at,
-                            explanation=highest.explanation,
+                            explanation=recorded_explanation(
+                                highest.explanation, evidence_was_requested=highest.evidence_pending
+                            ),
                             not_assessed_reason=highest.not_assessed_reason,
                             evidence=highest.evidence,
                             linked_evidence=_linked_for_review(ctrl.linked_evidence, reviewed_at),
