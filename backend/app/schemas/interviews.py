@@ -130,6 +130,7 @@ class InterviewTurnRead(BaseModel):
     created_at: datetime
     source_references: list[InterviewSourceReference] = Field(default_factory=list)
     evidence_control_code: str | None = None
+    evidence_examples: list[str] = Field(default_factory=list)
 
 
 class InterviewQuestionProgress(BaseModel):

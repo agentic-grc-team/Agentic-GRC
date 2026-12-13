@@ -1,3 +1,4 @@
+import { evidenceLabels } from "../evidenceLabels.js";
 import { useEffect, useRef, useState } from "react";
 
 import EvidenceUpload from "../organizations/EvidenceUpload.jsx";
@@ -23,7 +24,12 @@ function describeError(error) {
 }
 
 // Attach uploaded documents to the controls of an assessment so reviewers can see them (AGRC-81).
-export default function AssessmentEvidence({ organizationId, assessmentId, accessToken, sessionId = "" }) {
+export default function AssessmentEvidence({
+  organizationId,
+  assessmentId,
+  accessToken,
+  sessionId = "",
+}) {
   const [controls, setControls] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [links, setLinks] = useState([]);
@@ -79,6 +85,7 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
     };
   }, [organizationId, assessmentId, sessionId, reload]);
 
+  const labels = evidenceLabels(documents);
   const documentsById = new Map(documents.map((document) => [document.id, document]));
 
   function linkedDocuments(controlId) {
@@ -95,9 +102,16 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
     setPending(`attach:${control.id}`);
     setActionError("");
     try {
-      const link = await linkEvidence(organizationId, evidenceId, control.id, accessTokenRef.current);
+      const link = await linkEvidence(
+        organizationId,
+        evidenceId,
+        control.id,
+        accessTokenRef.current,
+      );
       if (scopeRef.current !== scope) return;
-      setLinks((current) => (current.some((item) => item.id === link.id) ? current : [...current, link]));
+      setLinks((current) =>
+        current.some((item) => item.id === link.id) ? current : [...current, link],
+      );
       setChoices((current) => ({ ...current, [control.id]: "" }));
     } catch (error) {
       if (scopeRef.current !== scope) return;
@@ -117,7 +131,8 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
       if (scopeRef.current !== scope) return;
       setLinks((current) =>
         current.filter(
-          (link) => !(link.assessment_control_id === control.id && link.evidence_file_id === document.id),
+          (link) =>
+            !(link.assessment_control_id === control.id && link.evidence_file_id === document.id),
         ),
       );
     } catch (error) {
@@ -133,8 +148,9 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
       <p className="eyebrow">EVIDENCE</p>
       <h2 id="assessment-evidence-heading">Evidence for this assessment</h2>
       <p className="assessment-note">
-        Upload documents here and attach them to the controls they support. Reviewers see the attached
-        documents next to each control. Attached documents still need consultant verification.
+        Upload documents here and attach them to the controls they support. Reviewers see the
+        attached documents next to each control. Attached documents still need consultant
+        verification.
       </p>
 
       <EvidenceUpload
@@ -149,7 +165,11 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
       {loadError && (
         <div>
           <p role="alert">{loadError}</p>
-          <button className="secondary-button" type="button" onClick={() => setReload((count) => count + 1)}>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => setReload((count) => count + 1)}
+          >
             Retry loading evidence
           </button>
         </div>
@@ -176,12 +196,12 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
                   <ul aria-label={`Documents attached to ${control.code}`}>
                     {attached.map((document) => (
                       <li key={document.id}>
-                        <span>{document.original_filename}</span>
+                        <span>{labels.get(document.id)}</span>
                         <button
                           className="text-button"
                           type="button"
                           disabled={Boolean(pending)}
-                          aria-label={`Remove ${document.original_filename} from ${control.code}`}
+                          aria-label={`Remove ${labels.get(document.id)} from ${control.code}`}
                           onClick={() => detach(control, document)}
                         >
                           Remove
@@ -204,7 +224,7 @@ export default function AssessmentEvidence({ organizationId, assessmentId, acces
                       <option value="">Choose a document</option>
                       {available.map((document) => (
                         <option key={document.id} value={document.id}>
-                          {document.original_filename}
+                          {labels.get(document.id)}
                         </option>
                       ))}
                     </select>

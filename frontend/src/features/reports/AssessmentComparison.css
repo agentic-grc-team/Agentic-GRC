@@ -73,3 +73,22 @@
   display: block;
   margin-top: 4px;
 }
+
+.comparison-change {
+  display: inline-block;
+  padding: 5px 9px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: #c5cbd1;
+}
+.comparison-change--improved {
+  color: #9ce7bd;
+  background: rgb(78 185 128 / 12%);
+}
+.comparison-change--declined {
+  color: #ffb1ad;
+  background: rgb(235 104 99 / 12%);
+}
+.comparison-new {
+  color: #abd3ff;
+}
