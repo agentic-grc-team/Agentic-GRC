@@ -497,9 +497,10 @@ Counts from `main` on 13 December 2026 (after #176), run locally with the CI ste
 The expected failure is a known miss of passage matching, kept as a strict `xfail` in
 `tests/test_spanish_documents.py`: the passage names none of the control's terms.
 
-Least covered backend modules: Supabase token verification (`app/security/supabase.py`) 74%, the
-current-user dependency (`app/security/auth.py`) 79%, the interviews service 85% and the interview
-agent service 86%. 72 modules are fully covered.
+Least covered backend modules: the command-line tool (`app/cli.py`) 42%, the interview endpoints
+71%, Supabase token verification (`app/security/supabase.py`) 74%, the organization endpoints 75%,
+the auth endpoints 77% and the current-user dependency (`app/security/auth.py`) 79%. 72 modules are
+fully covered.
 
 The frontend has no coverage gate. The real model is never called in CI: the agent tests use a fake
 model, and the model's accuracy and latency are measured separately with the benchmark script.
