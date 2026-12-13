@@ -59,13 +59,13 @@ def _find_link(
     )
     return db.scalars(statement).first()
 
-def resolve_requested_evidence_details(
+def _evidence_request_trace(
     db: Session,
     organization_id: UUID,
     assessment_id: UUID,
     request_turn_id: UUID,
-) -> tuple[AssessmentControl | None, list[str]]:
-    """Return the scoped control and examples recorded for this request."""
+) -> DecisionTraceRecord | None:
+    """The one evidence_requested trace recorded for this request turn, if any."""
     traces = db.scalars(
         select(DecisionTraceRecord)
         .join(
@@ -80,18 +80,65 @@ def resolve_requested_evidence_details(
             DecisionTraceSourceRecord.interview_turn_id == request_turn_id,
         )
     ).all()
+    return traces[0] if len(traces) == 1 else None
 
-    if len(traces) != 1:
+
+def resolve_requested_evidence_controls(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    request_turn_id: UUID,
+) -> list[AssessmentControl]:
+    """Resolve every in-scope mapping of one recorded evidence request.
+
+    The caller must also validate the active interview and participant. Controls
+    remain constrained to this organization and assessment. A link is not verification.
+    """
+    trace = _evidence_request_trace(db, organization_id, assessment_id, request_turn_id)
+    if trace is None:
+        return []
+
+    control_codes = set(trace.control_ids)
+    if not control_codes:
+        return []
+
+    return list(
+        db.scalars(
+            select(AssessmentControl)
+            .where(
+                AssessmentControl.organization_id == organization_id,
+                AssessmentControl.assessment_id == assessment_id,
+                AssessmentControl.control_code.in_(control_codes),
+                AssessmentControl.in_scope.is_(True),
+            )
+            .order_by(AssessmentControl.control_code)
+        ).all()
+    )
+
+
+def resolve_requested_evidence_details(
+    db: Session,
+    organization_id: UUID,
+    assessment_id: UUID,
+    request_turn_id: UUID,
+) -> tuple[AssessmentControl | None, list[str]]:
+    """Return the scoped control and examples recorded for this request.
+
+    The control is only returned when the request maps to exactly one control; uploads use
+    resolve_requested_evidence_controls, which resolves every in-scope mapping.
+    """
+    trace = _evidence_request_trace(db, organization_id, assessment_id, request_turn_id)
+    if trace is None:
         return None, []
 
-    raw_examples = traces[0].output.get("evidence_examples")
+    raw_examples = trace.output.get("evidence_examples")
     examples = (
         [item.strip() for item in raw_examples if isinstance(item, str) and item.strip()]
         if isinstance(raw_examples, list)
         else []
     )
 
-    control_codes = set(traces[0].control_ids)
+    control_codes = set(trace.control_ids)
     if len(control_codes) != 1:
         return None, examples
 
@@ -113,10 +160,11 @@ def resolve_requested_evidence_control(
     assessment_id: UUID,
     request_turn_id: UUID,
 ) -> AssessmentControl | None:
-    control, _ = resolve_requested_evidence_details(
+    """Compatibility for consumers displaying a single control code."""
+    controls = resolve_requested_evidence_controls(
         db, organization_id, assessment_id, request_turn_id
     )
-    return control
+    return controls[0] if len(controls) == 1 else None
 
 
 def link_evidence_to_control(

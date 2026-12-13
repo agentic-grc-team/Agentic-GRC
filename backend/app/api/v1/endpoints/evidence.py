@@ -28,7 +28,7 @@ from app.services.evidence_links import (
     list_evidence_for_control,
     list_links_for_assessment,
     unlink_evidence_from_control,
-    resolve_requested_evidence_control,
+    resolve_requested_evidence_controls,
 )
 from app.services.interviews import require_active_evidence_request
 from app.services.passage_matching import TABLE_CELL_SEPARATOR, _is_heading
@@ -190,19 +190,19 @@ async def upload_evidence(
             raise HTTPException(status_code=413, detail="File exceeds 10MB limit.")
 
         extracted_text = extract_text(file_location, file_extension)
-        control = None
+        controls = []
         if from_interview:
             require_active_evidence_request(
                 db, org_uuid, assessment_uuid, interview_session_id,
                 evidence_request_turn_id, user,
             )
-            control = resolve_requested_evidence_control(
+            controls = resolve_requested_evidence_controls(
                 db, org_uuid, assessment_uuid, evidence_request_turn_id,
             )
-            if control is None:
+            if not controls:
                 raise HTTPException(
                     status_code=409,
-                    detail="This evidence request does not identify a single in-scope control.",
+                    detail="This evidence request does not identify any in-scope controls.",
                 )
         record = store_evidence_file(
             db,
@@ -218,7 +218,7 @@ async def upload_evidence(
             extracted_text=extracted_text,
             commit=not from_interview,
         )
-        if control is not None:
+        for control in controls:
             link_evidence_to_control(
                 db,
                 org_uuid,
@@ -227,6 +227,7 @@ async def upload_evidence(
                 user.id,
                 commit=False,
             )
+        if from_interview:
             db.commit()
 
     except HTTPException:
