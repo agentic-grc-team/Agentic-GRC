@@ -25,6 +25,7 @@ from app.db.models import (
 )
 from app.db.session import get_engine
 from app.schemas.expert_review import ReviewDecision
+from app.services.result_explanations import recorded_explanation
 from app.services.expert_reviews import (
     list_pending_reviews,
     list_reviewed_results,
@@ -262,7 +263,7 @@ def test_reviewed_results_respect_membership_role_scope_and_final_version(db):
     final_b = next(item for item in visible if item.result_id == str(result_b.id))
     assert final_b.control_status == "partially_implemented"
     assert final_b.final_status == "not_implemented"
-    assert final_b.final_explanation == "B has no MFA."
+    assert final_b.final_explanation == recorded_explanation("B has no MFA.", evidence_was_requested=True)
     assert final_b.organization_name == org_b.name
 
     # A reviewed control removed from scope is no longer shown in the history.

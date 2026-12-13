@@ -22,6 +22,7 @@ from app.security.expert_reviews import require_expert_review_access
 from app.services.partial_coverage import partial_coverage
 from app.services.assessment_status import refresh_assessment_status
 from app.services.decision_traces import record_trace
+from app.services.result_explanations import recorded_explanation
 
 def load_reviewable_result(
     db: Session,
@@ -487,7 +488,12 @@ def list_reviewed_results(db: Session, user: User) -> list[ReviewedItem]:
                 reviewed_at=review.reviewed_at,
                 resulting_result_id=str(review.resulting_result_id) if review.resulting_result_id else None,
                 final_status=final.control_status if final else result.control_status,
-                final_explanation=final.explanation if final else result.explanation,
+                final_explanation=recorded_explanation(
+                    final.explanation if final else result.explanation,
+                    evidence_was_requested=bool(
+                        final.evidence_pending if final else result.evidence_pending
+                    ),
+                ),
             )
         )
     return items
