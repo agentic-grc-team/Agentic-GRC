@@ -164,8 +164,10 @@ export default function AssessmentComparison({
               </p>
               <p className="assessment-comparison-note">
                 {visibleComparison.scope.common} shared controls ·{" "}
-                {visibleComparison.scope.added.length} new in this scope ·{" "}
-                {visibleComparison.scope.removed.length} only in the previous scope
+                <span className="comparison-new">
+                  {visibleComparison.scope.added.length} new in this scope
+                </span>{" "}
+                · {visibleComparison.scope.removed.length} only in the previous scope
               </p>
               {visibleComparison.controls.length === 0 ? (
                 <p>No controls are shared by these assessments.</p>
@@ -189,7 +191,16 @@ export default function AssessmentComparison({
                           </th>
                           <td>{STATUS_LABELS[row.previous_status] || row.previous_status}</td>
                           <td>{STATUS_LABELS[row.current_status] || row.current_status}</td>
-                          <td>{CHANGE_LABELS[row.change] || row.change}</td>
+                          <td>
+                            <span className={`comparison-change comparison-change--${row.change}`}>
+                              {row.change === "improved"
+                                ? "↑ "
+                                : row.change === "declined"
+                                  ? "↓ "
+                                  : ""}
+                              {CHANGE_LABELS[row.change] || row.change}
+                            </span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

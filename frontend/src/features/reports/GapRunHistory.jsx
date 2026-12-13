@@ -94,7 +94,12 @@ export default function GapRunHistory({
 
       {canRegenerate && isCompleted && (
         <p>
-          <button type="button" onClick={regenerate} disabled={isRegenerating || runs === null}>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={regenerate}
+            disabled={isRegenerating || runs === null}
+          >
             {isRegenerating ? "Saving a new run…" : "Regenerate gap analysis"}
           </button>
         </p>
@@ -105,7 +110,11 @@ export default function GapRunHistory({
       {loadError ? (
         <>
           <p role="alert">{loadError}</p>
-          <button type="button" onClick={() => setAttempt(attempt + 1)}>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => setAttempt(attempt + 1)}
+          >
             Retry saved gap analyses
           </button>
         </>
@@ -139,6 +148,7 @@ export default function GapRunHistory({
                     <td>{run.gap_count}</td>
                     <td>
                       <button
+                        className="secondary-button"
                         type="button"
                         aria-pressed={isOpen}
                         aria-label={`${isOpen ? "Close" : "Open"} the run saved ${savedAt}`}

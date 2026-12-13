@@ -493,3 +493,123 @@
   color: inherit;
   font: inherit;
 }
+
+/* Report overview and export controls */
+.report-workspace .report-org-select {
+  width: 100%;
+  max-width: 850px;
+}
+.report-workspace .report-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+}
+.report-workspace .report-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.report-export-title {
+  flex: 1 0 130px;
+  align-self: center;
+  margin: 0;
+  color: #eef1f4;
+  font-size: 18px;
+}
+.report-workspace .report-language {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  min-width: 145px;
+  font-size: 13px;
+}
+.report-workspace .report-download-actions > button,
+.report-workspace .report-language select {
+  min-height: 44px;
+  margin: 0;
+}
+.report-export-help {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.report-workspace .report-summary > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 100px;
+  padding: 14px 14px 14px 94px;
+}
+.report-workspace .report-summary dt {
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: flex-start;
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+.report-workspace .report-summary dd {
+  font-size: 28px;
+  line-height: 1.15;
+}
+.report-metric-icon {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  transform: none;
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 11px;
+  color: #a5e9c4;
+  background: rgb(105 209 154 / 10%);
+}
+.report-metric-icon svg {
+  width: 34px;
+  height: 34px;
+}
+.report-metric-icon--evidence {
+  color: #efbf70;
+  background: rgb(239 191 112 / 10%);
+}
+.report-metric-icon--pending,
+.report-metric-icon--excluded {
+  color: #c5cbd1;
+  background: rgb(197 203 209 / 8%);
+}
+.report-workspace .report-language select {
+  width: 100%;
+  font-size: 15px;
+  padding-inline: 12px;
+}
+
+@media (max-width: 900px) {
+  .report-workspace .report-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .report-workspace .report-summary {
+    grid-template-columns: 1fr;
+  }
+  .report-export-title {
+    flex-basis: 100%;
+  }
+  .report-workspace .report-download-actions > button {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .report-workspace .report-language {
+    width: 100%;
+  }
+}

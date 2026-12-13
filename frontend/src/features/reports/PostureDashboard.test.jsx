@@ -56,6 +56,16 @@ describe("PostureDashboard", () => {
     getPostureTrend.mockResolvedValue(trend);
   });
 
+  it("puts partial coverage beside the current score only", async () => {
+    getPostureTrend.mockResolvedValueOnce({
+      points: [trend.points[0], { ...trend.points[1], compliance_pct: 100 }],
+    });
+    renderDashboard({ summary: { finalized: 1, controls_in_scope: 3 } });
+    const table = await screen.findByRole("table", { name: "Posture across assessments" });
+    expect(screen.getByText(/Partial review/)).toBeInTheDocument();
+    expect(within(table).getByText("100.0%")).toHaveTextContent("1 of 3 reviewed");
+  });
+
   it("charts the per-function averages from the same numbers as its table", async () => {
     renderDashboard();
 

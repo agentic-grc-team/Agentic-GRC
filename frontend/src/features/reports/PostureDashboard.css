@@ -63,3 +63,17 @@
 .posture-point--current {
   fill: #6de0a2;
 }
+
+.posture-coverage {
+  padding: 12px 16px;
+  border-left: 3px solid #efbf70;
+  background: rgb(239 191 112 / 8%);
+  color: #ffe1ad;
+  line-height: 1.5;
+}
+
+.posture-count {
+  display: block;
+  margin-top: 4px;
+  color: #c6d5cb;
+}

@@ -40,7 +40,7 @@ from app.services.langgraph_checkpointer import (
     interview_thread_config,
     open_interview_checkpointer,
 )
-from app.services.evidence_links import document_reference, resolve_requested_evidence_control
+from app.services.evidence_links import document_reference, resolve_requested_evidence_details
 
 _TURN_REF = re.compile(r"^turn:(\d+)$")
 # A turn of an earlier session of the same assessment, cited by an answer it combines with (AGRC-260).
@@ -783,12 +783,13 @@ def _turn_read(
     assessment_id: UUID | None = None,
 ) -> InterviewTurnRead:
     control = None
+    examples: list[str] = []
     if (
         turn.turn_type == "evidence_request"
         and db is not None
         and assessment_id is not None
     ):
-        control = resolve_requested_evidence_control(
+        control, examples = resolve_requested_evidence_details(
             db,
             turn.organization_id,
             assessment_id,
@@ -807,6 +808,7 @@ def _turn_read(
         language_code=turn.language_code,
         created_at=turn.created_at,
         evidence_control_code=control.control_code if control is not None else None,
+        evidence_examples=examples,
         source_references=[
             {"type": "interview_turn", "ref": f"interview_turn:{turn.id}"}
         ],

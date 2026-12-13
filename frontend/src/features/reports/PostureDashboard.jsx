@@ -152,7 +152,13 @@ function TrendChart({ points }) {
 
 // AGRC-271: posture at a glance. The per-function numbers are the report's maturity summary and the
 // trend reads each earlier assessment's own report, so the charts never disagree with the tables.
-export default function PostureDashboard({ maturity, organizationId, assessmentId, accessToken }) {
+export default function PostureDashboard({
+  summary,
+  maturity,
+  organizationId,
+  assessmentId,
+  accessToken,
+}) {
   const [trend, setTrend] = useState(null);
   const [trendError, setTrendError] = useState("");
   const accessTokenRef = useRef(accessToken);
@@ -233,6 +239,15 @@ export default function PostureDashboard({ maturity, organizationId, assessmentI
         <p>No earlier completed assessment of this organization to compare with yet.</p>
       ) : (
         <>
+          {summary?.finalized < summary?.controls_in_scope && (
+            <p className="posture-coverage">
+              <strong>
+                Partial review · {summary.finalized} of {summary.controls_in_scope} controls
+                reviewed.
+              </strong>{" "}
+              Current compliance reflects reviewed controls only.
+            </p>
+          )}
           <TrendChart points={trend.points} />
           <div className="report-table-wrap">
             <table className="report-table" aria-label="Posture across assessments">
@@ -253,7 +268,14 @@ export default function PostureDashboard({ maturity, organizationId, assessmentI
                       {point.is_current && " (this assessment)"}
                     </td>
                     <td>{formatDate(point.completed_at)}</td>
-                    <td>{formatPct(point.compliance_pct)}</td>
+                    <td>
+                      {formatPct(point.compliance_pct)}
+                      {point.is_current && summary?.controls_in_scope > 0 && (
+                        <small className="posture-count">
+                          {summary.finalized} of {summary.controls_in_scope} reviewed
+                        </small>
+                      )}
+                    </td>
                     <td>{formatNumber(point.average_current)}</td>
                     <td>{formatNumber(point.average_target)}</td>
                   </tr>
