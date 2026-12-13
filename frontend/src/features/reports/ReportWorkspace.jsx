@@ -37,6 +37,31 @@ const REPORT_LANGUAGES = { en: "English", es: "Español" };
 // Names used in the signature messages, which are in English.
 const REPORT_LANGUAGE_NAMES = { en: "English", es: "Spanish" };
 
+function ReportMetricIcon({ kind }) {
+  const paths = {
+    scope: "M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z",
+    final: "m7 12 3 3 7-7 M21 12a9 9 0 1 1-9-9",
+    evidence: "M14 2H5v20h14V7l-5-5ZM14 2v6h5M8 12h5M8 16h3M17 14v4l2 1",
+    pending: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    excluded: "M8 12h8M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    coverage: "M4 14h3v7H4zM10 9h3v12h-3zM16 3h3v18h-3z",
+  };
+  return (
+    <span className={`report-metric-icon report-metric-icon--${kind}`} aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={paths[kind]} />
+      </svg>
+    </span>
+  );
+}
+
 const ASSESSMENT_STATUS_LABELS = {
   draft: "Draft",
   in_progress: "In progress",
@@ -78,6 +103,7 @@ export default function ReportWorkspace({
   const [isLoadingOrgs, setIsLoadingOrgs] = useState(true);
   const [selectedOrgId, setSelectedOrgId] = useState(null);
   // AGRC-268: the control whose "Why?" view is open, with the assessment it was opened in.
+  const tracePanel = useRef(null);
   const [openTrace, setOpenTrace] = useState(null);
   const [orgsError, setOrgsError] = useState(null);
   const [orgsRetryCounter, setOrgsRetryCounter] = useState(0);
@@ -589,6 +615,15 @@ export default function ReportWorkspace({
       ? openTrace.code
       : null;
   const traceKey = `${sessionId}:${selectedOrgId}:${selectedAssessmentId}:${traceCode}`;
+  useEffect(() => {
+    if (!canViewTraces || !traceCode || !tracePanel.current) return;
+    tracePanel.current.focus({ preventScroll: true });
+    tracePanel.current.scrollIntoView?.({
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [canViewTraces, traceCode]);
+
   const toggleTrace = (code) =>
     setOpenTrace(
       traceCode === code
@@ -704,7 +739,8 @@ export default function ReportWorkspace({
                 }`}
               </p>
             </div>
-            <div className="report-download-actions">
+            <div className="report-download-actions" role="group" aria-label="Export report">
+              <h3 className="report-export-title">Export report</h3>
               <label className="report-language">
                 PDF language
                 <select
@@ -762,6 +798,9 @@ export default function ReportWorkspace({
                       : "Download Cynomi JSON"}
                   </button>
                 )}
+              <p className="report-export-help">
+                Language applies to the PDF only. JSON exports keep their original content.
+              </p>
             </div>
           </div>
 
@@ -941,27 +980,45 @@ export default function ReportWorkspace({
 
           <dl className="report-summary">
             <div>
-              <dt>Controls in scope</dt>
+              <dt>
+                <ReportMetricIcon kind="scope" />
+                Controls in scope
+              </dt>
               <dd>{preview.summary?.controls_in_scope ?? 0}</dd>
             </div>
             <div>
-              <dt>Final results</dt>
+              <dt>
+                <ReportMetricIcon kind="final" />
+                Final results
+              </dt>
               <dd>{preview.results?.length ?? 0}</dd>
             </div>
             <div>
-              <dt>Final results with evidence pending</dt>
+              <dt>
+                <ReportMetricIcon kind="evidence" />
+                Final results with evidence pending
+              </dt>
               <dd>{preview.summary?.final_with_evidence_pending ?? 0}</dd>
             </div>
             <div>
-              <dt>Pending review</dt>
+              <dt>
+                <ReportMetricIcon kind="pending" />
+                Pending review
+              </dt>
               <dd>{preview.summary?.pending ?? 0}</dd>
             </div>
             <div>
-              <dt>Exclusions</dt>
+              <dt>
+                <ReportMetricIcon kind="excluded" />
+                Exclusions
+              </dt>
               <dd>{preview.exclusions?.length ?? 0}</dd>
             </div>
             <div>
-              <dt>Coverage</dt>
+              <dt>
+                <ReportMetricIcon kind="coverage" />
+                Review coverage
+              </dt>
               <dd>
                 {typeof preview.summary?.coverage_pct === "number"
                   ? `${preview.summary.coverage_pct.toFixed(1)}%`
@@ -1119,17 +1176,25 @@ export default function ReportWorkspace({
               </div>
             )}
             {canViewTraces && traceCode && (
-              <ReviewTrace
-                key={traceKey}
-                traceKey={traceKey}
-                loadTrace={(token) =>
-                  getControlTrace(selectedOrgId, selectedAssessmentId, traceCode, token)
-                }
-                accessToken={accessToken}
-                sessionId={sessionId}
-                heading={`Why ${traceCode} has this result`}
-                defaultOpen
-              />
+              <div
+                className="report-trace-panel"
+                ref={tracePanel}
+                tabIndex={-1}
+                role="region"
+                aria-label={`Explanation for ${traceCode}`}
+              >
+                <ReviewTrace
+                  key={traceKey}
+                  traceKey={traceKey}
+                  loadTrace={(token) =>
+                    getControlTrace(selectedOrgId, selectedAssessmentId, traceCode, token)
+                  }
+                  accessToken={accessToken}
+                  sessionId={sessionId}
+                  heading={`Why ${traceCode} has this result`}
+                  defaultOpen
+                />
+              </div>
             )}
           </div>
 
@@ -1192,6 +1257,7 @@ export default function ReportWorkspace({
           <TenantEvidenceSection tenantEvidence={preview.tenant_evidence} />
 
           <PostureDashboard
+            summary={preview.summary}
             key={`posture:${sessionId}:${selectedOrgId}:${selectedAssessmentId}`}
             maturity={preview.maturity}
             organizationId={selectedOrgId}

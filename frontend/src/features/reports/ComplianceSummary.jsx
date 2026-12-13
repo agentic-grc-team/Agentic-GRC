@@ -24,7 +24,7 @@ export default function ComplianceSummary({ summary, assessmentTitle, exclusionC
     <section className="compliance-summary" aria-labelledby="compliance-summary-heading">
       <div className="compliance-summary-header">
         <div>
-          <p className="eyebrow">ASSESSMENT PROGRESS</p>
+          <p className="eyebrow">COMPLIANCE</p>
           <h2 id="compliance-summary-heading">Compliance summary</h2>
           {assessmentTitle && (
             <p className="compliance-summary-assessment">Assessment: {assessmentTitle}</p>

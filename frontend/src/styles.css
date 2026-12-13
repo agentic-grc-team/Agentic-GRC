@@ -359,9 +359,6 @@ a:focus-visible {
   color: #9aa4af;
   font-size: 10px;
 }
-.api-status:disabled {
-  opacity: 1;
-}
 .api-status.status-offline {
   cursor: pointer;
   color: var(--coral);
@@ -371,10 +368,6 @@ a:focus-visible {
   height: 6px;
   border-radius: 50%;
   background: #84909b;
-}
-.status-online .status-indicator {
-  background: var(--mint-strong);
-  box-shadow: 0 0 8px #6de0a276;
 }
 .status-offline .status-indicator {
   background: var(--coral);
@@ -2471,13 +2464,6 @@ body {
   box-shadow: none;
 }
 
-.role-administrator .status-online .status-indicator {
-  background: #6de0a2;
-  border-color: #5a4978;
-  color: #d5c7ff;
-  box-shadow: 0 0 8px #6de0a276;
-}
-
 /* Administrator loading and processing states */
 .role-administrator .assessment-workspace [role="status"],
 .role-administrator .report-workspace [role="status"]:not(.report-status-message),
@@ -3342,4 +3328,25 @@ body {
 .evidence-upload-results li {
   margin: 6px 0;
   overflow-wrap: anywhere;
+}
+
+.report-trace-panel {
+  scroll-margin-top: 6rem;
+  border-radius: 8px;
+}
+
+.report-trace-panel:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 4px;
+}
+
+.app-shell :is(.review-verification, .gap-run-history) .secondary-button:enabled {
+  color: #d5ffe7;
+  border-color: #60997b;
+  background: #203d30;
+}
+
+.app-shell :is(.review-verification, .gap-run-history) .secondary-button:enabled:hover {
+  background: #305840;
+  border-color: var(--mint);
 }

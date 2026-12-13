@@ -83,7 +83,7 @@ describe("App sign-in options", () => {
     expect(window.sessionStorage.getItem("agrc.workspace-selection:member")).toBeNull();
   });
 
-  it("refreshes the API indicator periodically and recovers without reloading", async () => {
+  it("checks service availability periodically without showing a header indicator", async () => {
     vi.useFakeTimers();
     try {
       checkApiHealth
@@ -93,15 +93,19 @@ describe("App sign-in options", () => {
       authMock.user = { id: "member", accessToken: "token", email: "member@example.com" };
       const { unmount } = render(<App />);
       await act(async () => {});
-      expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
+      expect(
+        screen.queryByText(/API connected|Checking API|API unavailable/),
+      ).not.toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15000);
       });
-      expect(screen.getAllByRole("button", { name: "API unavailable" }).length).toBeGreaterThan(0);
+      expect(screen.queryByRole("button", { name: "API unavailable" })).not.toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15000);
       });
-      expect(screen.getAllByRole("button", { name: "API connected" }).length).toBeGreaterThan(0);
+      expect(
+        screen.queryByText(/API connected|Checking API|API unavailable/),
+      ).not.toBeInTheDocument();
       unmount();
       const calls = checkApiHealth.mock.calls.length;
       await act(async () => {

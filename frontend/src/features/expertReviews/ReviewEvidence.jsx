@@ -1,3 +1,4 @@
+import { evidenceLabels } from "../evidenceLabels.js";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -96,7 +97,14 @@ function formatDate(value) {
 
 // AGRC-269: a consultant verifies a linked file after reading it. Only a verified file counts as
 // independent verification for maturity level 3; linking alone never does.
-function LinkedDocument({ document, resultId, accessToken, onVerificationChange, readOnly }) {
+function LinkedDocument({
+  label,
+  document,
+  resultId,
+  accessToken,
+  onVerificationChange,
+  readOnly,
+}) {
   const [isVerifying, setIsVerifying] = useState(false);
   const [note, setNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -123,7 +131,7 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange,
 
   return (
     <li>
-      <strong>{document.original_filename}</strong>{" "}
+      <strong>{label}</strong>{" "}
       <span>
         ({formatFileSize(document.size_bytes)}
         {document.content_type && `, ${document.content_type}`})
@@ -131,6 +139,7 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange,
       <button
         type="button"
         className="review-file-button"
+        aria-label={label === document.original_filename ? undefined : `Open file ${label}`}
         onClick={() =>
           openReviewDocument(resultId, document.id, document.original_filename, accessToken).catch(
             (openError) => {
@@ -146,7 +155,12 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange,
           {verification.verified_by_you ? "Verified by you" : "Verified by an Aligo consultant"} on{" "}
           {formatDate(verification.verified_at)}.{verification.note && ` ${verification.note}`}{" "}
           {!readOnly && (
-            <button type="button" disabled={isSaving} onClick={() => save("withdraw")}>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={isSaving}
+              onClick={() => save("withdraw")}
+            >
               Withdraw verification
             </button>
           )}
@@ -156,7 +170,7 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange,
       ) : isVerifying ? (
         <div className="review-verification">
           <label className="review-comment">
-            {`Verification note for ${document.original_filename} (optional)`}
+            {`Verification note for ${label} (optional)`}
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
@@ -166,10 +180,20 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange,
               placeholder="What you checked, e.g. signed and current version."
             />
           </label>
-          <button type="button" disabled={isSaving} onClick={() => save("verify")}>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={isSaving}
+            onClick={() => save("verify")}
+          >
             Confirm verification
           </button>{" "}
-          <button type="button" disabled={isSaving} onClick={() => setIsVerifying(false)}>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={isSaving}
+            onClick={() => setIsVerifying(false)}
+          >
             Cancel
           </button>
         </div>
@@ -177,8 +201,9 @@ function LinkedDocument({ document, resultId, accessToken, onVerificationChange,
         <p className="review-verification">
           Not yet verified.{" "}
           <button
+            className="secondary-button"
             type="button"
-            aria-label={`Verify ${document.original_filename}`}
+            aria-label={`Verify ${label}`}
             onClick={() => setIsVerifying(true)}
           >
             Verify
@@ -258,7 +283,7 @@ export default function ReviewEvidence({
           Unable to load evidence and sources. This does not mean evidence is absent.
         </p>
 
-        <button type="button" onClick={() => setAttempt(attempt + 1)}>
+        <button className="secondary-button" type="button" onClick={() => setAttempt(attempt + 1)}>
           Retry evidence
         </button>
       </div>
@@ -289,6 +314,7 @@ export default function ReviewEvidence({
 
   const otherSources = evidence.sources.filter((item) => item.source_type === "other");
 
+  const labels = evidenceLabels(evidence.linked_documents);
   return (
     <div className="review-section review-evidence">
       <h3>Evidence and sources</h3>
@@ -315,6 +341,7 @@ export default function ReviewEvidence({
         <ul>
           {evidence.linked_documents.map((document) => (
             <LinkedDocument
+              label={labels.get(document.id)}
               key={document.id}
               document={document}
               resultId={resultId}

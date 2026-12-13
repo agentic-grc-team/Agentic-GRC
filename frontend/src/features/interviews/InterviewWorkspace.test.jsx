@@ -266,7 +266,8 @@ describe("InterviewWorkspace", () => {
             sequence_no: 3,
             turn_type: "evidence_request",
             evidence_control_code: "PR.AA-03",
-            content: "Please upload supporting evidence.",
+            content:
+              "What could we look at to confirm it? For example: A redacted MFA registration report.",
           }),
         ],
       }),
@@ -277,7 +278,7 @@ describe("InterviewWorkspace", () => {
     expect(log).toHaveTextContent("ParticipantEarlier answer");
     expect(log).toHaveTextContent("Alex ExampleWe use MFA.");
     const upload = screen.getByRole("button", { name: /Drag and drop files here/ });
-    expect(upload).toHaveAccessibleDescription(/policy requiring MFA for administrator accounts/);
+    expect(upload).toHaveAccessibleDescription(/redacted MFA registration report/);
   });
 
   it("celebrates a processed evidence upload until the participant starts typing", async () => {

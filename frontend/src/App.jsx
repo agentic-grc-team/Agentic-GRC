@@ -56,26 +56,6 @@ function AccountChip({ user, organizationId, organization, onOpenOrganizations }
   );
 }
 
-function ApiStatus({ status, onRetry }) {
-  const labels = {
-    checking: "Checking API",
-    online: "API connected",
-    offline: "API unavailable",
-  };
-  return (
-    <button
-      className={`api-status status-${status}`}
-      type="button"
-      onClick={status === "offline" ? onRetry : undefined}
-      disabled={status !== "offline"}
-      aria-live="polite"
-    >
-      <span className="status-indicator" />
-      {labels[status]}
-    </button>
-  );
-}
-
 function LoginPanel({ authError, onSignIn, isSupabaseConfigured, apiStatus, onRetryApi }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -560,7 +540,6 @@ function App() {
             </strong>
           </div>
           <div className="topbar-actions">
-            <ApiStatus status={apiStatus} onRetry={refreshApiStatus} />
             {user && (
               <>
                 <AccountChip

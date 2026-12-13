@@ -347,7 +347,7 @@ describe("ReportWorkspace", () => {
     expect(within(summary).getByText("Final results").parentElement).toHaveTextContent("2");
     expect(within(summary).getByText("Pending review").parentElement).toHaveTextContent("3");
     expect(within(summary).getByText("Exclusions").parentElement).toHaveTextContent("1");
-    expect(within(summary).getByText("Coverage").parentElement).toHaveTextContent("50.0%");
+    expect(within(summary).getByText("Review coverage").parentElement).toHaveTextContent("50.0%");
     const compliance = screen
       .getByRole("heading", { name: "Compliance summary" })
       .closest("section");
@@ -746,6 +746,7 @@ describe("ReportWorkspace", () => {
     expect(
       await screen.findByText("No recorded decision is linked to this result version."),
     ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Explanation for PR.AA-01" })).toHaveFocus();
     expect(why).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(why);
