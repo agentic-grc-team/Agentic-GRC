@@ -243,11 +243,14 @@ base, and what is still open:
 
 ## 9. Known limitations
 
-- **Rules and templates for the 19 new subcategories** are still marked provisional (rules and
-  templates 0.3). Aligo approved the classification rules with conditions (section 8, Q3). The MFA
+- **Rules and templates for the 19 new subcategories** are still marked provisional (rules 0.3,
+  templates 0.4). Aligo approved the classification rules with conditions (section 8, Q3). The MFA
   condition is applied (AGRC-278): a PR.AA-03 gap is Medium when the interview shows MFA for
   administrator accounts (IAM-01 implemented) and the gap is in the staff answer (RAC-01), with no
   password-standard gap (PWD-01); a version a consultant wrote, or an unclear answer, keeps High.
+  Since templates 0.4 (AGRC-251), when administrators use MFA the PR.AA-03 recommendation targets
+  the gap that is left: the password standard (PWD-01), or the password standard and staff MFA
+  together. The priority stays High in both cases.
   Since AGRC-276 a consultant can change a gap's priority with a written reason, or confirm it, in
   each assessment; the severity stays the rule's. Risks and recommendations have no confirmation of
   their own yet. Some of the risks have no severity from Aligo and are shown as pending, and RC.RP-02
