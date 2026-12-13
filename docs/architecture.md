@@ -1,6 +1,6 @@
 # Architecture and technical overview
 
-How the Agentic GRC prototype is built after the Beta, for a developer who joins the project. It
+How the Agentic GRC prototype is built at the end of Sprint 7 (13 December 2026), for a developer who joins the project. It
 explains the parts of the system, how a request flows through them, and how login, organization
 isolation and roles work, what the data model and the JSON export look like, and how to add a
 framework or knowledge-base version. Details that already have their own document are linked, not repeated.
@@ -10,15 +10,20 @@ framework or knowledge-base version. Details that already have their own documen
 | Run the backend locally, environment variables | [`backend/README.md`](../backend/README.md) |
 | Run the frontend locally, build under a sub-path | [`frontend/README.md`](../frontend/README.md) |
 | Interview agent: graph, rules, fallbacks | [`backend/app/agent/README.md`](../backend/app/agent/README.md) |
-| Local Ollama setup and model benchmarks | [`ollama-setup.md`](ollama-setup.md) |
+| Local Ollama setup, the optional Gemini provider and model benchmarks | [`ollama-setup.md`](ollama-setup.md) |
 | Install on the university VMs | [`deployment-vm.md`](deployment-vm.md) |
 | Operate the VMs: logs, restarts, backups, recovery | [`runbook-vm.md`](runbook-vm.md) |
-| Decisions: framework scope, agent and LLM, data governance | [`decisions/`](decisions/) |
-| Reasoning trace schema, agent–backend contract, passage matching | [`design/`](design/) |
+| Decisions: framework scope, agent and LLM, data governance, hosted model | [`decisions/`](decisions/) |
+| Reasoning trace schema, agent–backend contract, passage matching, answer proposals, contradictions, maturity | [`design/`](design/) |
 | Knowledge base csf-0.3: scope, questions, mappings, open items | [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md) |
 | Questionnaire coverage and traceability, deviations from Aligo's methodology | [`knowledge-base/csf-0.3-coverage.md`](knowledge-base/csf-0.3-coverage.md) |
+| Microsoft 365 test tenant: app registration and configuration | [`m365-tenant-setup.md`](m365-tenant-setup.md) |
+| Signed report versions (Ed25519) and certificate signing (PAdES, CMS) | [`report-signing.md`](report-signing.md), [`report-certificate-signing.md`](report-certificate-signing.md) |
+| Cynomi-shaped JSON export and its schema check | [`cynomi-json-export.md`](cynomi-json-export.md) |
 | Acceptance tests traced to user stories | [`testing/acceptance-tests.md`](testing/acceptance-tests.md) |
 | Spanish answer interpretation: results and limitations | [`testing/spanish-evaluation.md`](testing/spanish-evaluation.md) |
+| The agent compared with NIST's single-shot prompt | [`testing/nist-baseline-comparison.md`](testing/nist-baseline-comparison.md) |
+| Dependency audits and secret scanning | [`testing/security-maintenance.md`](testing/security-maintenance.md) |
 | Code style and formatting rules | [`coding-standards.md`](coding-standards.md) |
 
 ## 1. System overview
@@ -26,7 +31,9 @@ framework or knowledge-base version. Details that already have their own documen
 A consultant from Aligo creates an assessment for a client organization. A representative of that
 organization answers a conversational interview and uploads the evidence the agent asks for. The
 agent proposes a status for each in-scope NIST CSF 2.0 control; the consultant accepts, modifies
-or rejects each proposal; the report and the gap list are built from the confirmed results.
+or rejects each proposal; the report and the gap list are built from the confirmed results. A
+consultant can also collect a few identity settings from a Microsoft 365 test tenant as evidence,
+finalize and sign the report, and export it as JSON or in a Cynomi-shaped format.
 
 ```mermaid
 flowchart LR
@@ -35,7 +42,10 @@ flowchart LR
     nginx["nginx"]
     api["FastAPI backend<br/>/api/v1"]
     agent["Interview agent<br/>LangGraph"]
-    ollama["Ollama<br/>llama3.1:8b"]
+    ollama["Ollama<br/>llama3.1:8b (default)"]
+    gemini["Gemini API<br/>(optional, synthetic data only)"]
+    graph["Microsoft Graph<br/>(M365 test tenant, read-only)"]
+    smtp["SMTP relay<br/>(invitation emails)"]
     db[("PostgreSQL<br/>data, traces,<br/>agent checkpoints")]
     files[("Evidence files<br/>on disk")]
 
@@ -46,13 +56,19 @@ flowchart LR
     api -- "verify token" --> supabase
     api --> agent
     agent --> ollama
+    agent -. "AGRC_LLM_PROVIDER=gemini" .-> gemini
+    api -. "MS365_DATA_MODE=graph" .-> graph
+    api --> smtp
     api --> db
     agent -- "checkpoints" --> db
     api --> files
 ```
 
-On the Beta the request path is: university proxy → nginx `:80` → API `127.0.0.1:8000` → Ollama
-`127.0.0.1:11434` on the same VM, and PostgreSQL on the database VM. Section 9 has the deployment.
+On the Beta the request path is: university proxy → nginx `:80` → API `127.0.0.1:8000` → the
+model, and PostgreSQL on the database VM. The model is Ollama on `127.0.0.1:11434` on the same VM,
+or the Gemini API when `AGRC_LLM_PROVIDER=gemini`; Aligo approved Gemini for the Beta user tests,
+with synthetic data only ([ADR 0005](decisions/0005-hosted-model-synthetic-data.md)). There is no
+automatic switch between the two. Section 9 has the deployment.
 
 ## 2. Frontend
 
@@ -60,7 +76,8 @@ On the Beta the request path is: university proxy → nginx `:80` → API `127.0
   Library.
 - **Structure:** `frontend/src/App.jsx` holds the navigation rail and switches between the
   workspaces in `frontend/src/features/`: `organizations`, `assessments`, `interviews`,
-  `expertReviews` and `reports`. Each feature has its own `api.js` for its backend calls.
+  `expertReviews` and `reports`. Each feature has its own `api.js` for its backend calls. Signed-out
+  visitors see the landing page in `features/landing` (what the product does and the sign-in form).
 - **Login:** the Supabase JS client in `frontend/src/auth/` signs the user in (email and password,
   optionally Google) and keeps the session in the browser tab. Every API call sends the Supabase
   access token as a bearer token.
@@ -72,13 +89,15 @@ On the Beta the request path is: university proxy → nginx `:80` → API `127.0
 ## 3. Backend
 
 - **Stack:** Python 3.13 (the CI version), FastAPI, SQLAlchemy 2, Alembic, psycopg 3, Pydantic,
-  LangGraph, ReportLab for the PDF report.
+  LangGraph, ReportLab for the PDF report, pyHanko and `cryptography` for report signatures,
+  pdfplumber, python-docx and pandas with openpyxl for text extraction, httpx for Microsoft Graph and Gemini,
+  jsonschema for the Cynomi export check.
 - **Structure** (`backend/app/`):
 
   | Folder | Contents |
   |---|---|
   | `api/v1/endpoints/` | HTTP routes, one module per area |
-  | `services/` | Business logic: assessments, interviews, expert reviews, reports, gaps, risk classification |
+  | `services/` | Business logic: assessments, interviews, evidence, answer proposals, contradictions, expert reviews, reports (`services/reports/`), gaps, risk classification, remediation, maturity, report signing, Cynomi export, Microsoft 365 collection and checks (`services/m365/`) |
   | `agent/` | The interview agent ([README](../backend/app/agent/README.md)) |
   | `security/` | Token verification, identity mirror, review access checks |
   | `db/` | SQLAlchemy models and the database session |
@@ -89,26 +108,39 @@ On the Beta the request path is: university proxy → nginx `:80` → API `127.0
   | Area | Routes |
   |---|---|
   | Account | `GET /auth/me`, `POST /auth/accept-invitation` |
-  | Organizations and invitations | `/organizations`, `/organizations/{org}`, `/organizations/{org}/invitations`, `/organizations/{org}/members`, `/organizations/me/invitations` |
+  | Organizations and invitations | `/organizations`, `/organizations/{org}`, `/organizations/{org}/invitations`, `/organizations/{org}/members` (list, change, remove), `/organizations/me/invitations`, `/organizations/invitations/{invitation}/accept` |
   | Assessments | `/organizations/{org}/assessments`, `.../{assessment}`, `.../scope`, `.../controls` |
   | Interview | `.../{assessment}/interview`, `.../interview/status`, `.../interview/turns` |
-  | Evidence | `/evidence/` (upload, list), `/evidence/links`, `/evidence/{id}/controls` |
-  | Expert review | `/expert-reviews/pending`, `/expert-reviews/{result}/trace`, `.../evidence`, `.../decision` |
-  | Reasoning traces | `.../{assessment}/traces`, `.../traces/export` |
-  | Report and gaps | `.../{assessment}/report`, `.../report.pdf`, `.../report.json`, `.../gaps` |
-  | Document passages | `.../{assessment}/passage-matches` |
-  | Other | `/health`, `/reference-data/industry-sectors`, `/reference-data/organization-sizes` |
+  | Evidence | `/evidence/` (upload, list), `/evidence/links`, `/evidence/{id}/controls` (link, unlink), `.../{assessment}/evidence-items` |
+  | Document passages and answer proposals | `.../{assessment}/passage-matches`, `.../answer-proposals`, `.../answer-proposals:generate`, `.../answer-proposals/{proposal}/decision` |
+  | Contradictions | `.../{assessment}/contradictions` |
+  | Microsoft 365 | `.../{assessment}/tenant-snapshots` (collect, list), `.../tenant-snapshots/{snapshot}`, `.../tenant-checks` |
+  | Expert review | `/expert-reviews/pending`, `/expert-reviews/reviewed`, `/expert-reviews/{result}/trace`, `.../evidence`, `.../evidence/{file}/file`, `.../evidence/{file}/verification`, `.../decision` |
+  | Reasoning traces | `.../{assessment}/traces`, `.../traces/export`, `.../controls/{code}/trace` |
+  | Report | `.../{assessment}/report`, `.../report.pdf`, `.../report.json`, `.../report/finalize`, `.../report/signature`, `.../report/signature/{report}/revoke`, `.../report/signature/{report}/json.zip`, `.../roadmap.csv`, `.../comparison`, `.../comparison/candidates`, `.../posture-trend`, `.../export/cynomi.json` |
+  | Gaps | `.../{assessment}/gaps`, `.../gaps/runs`, `.../gaps/regenerate`, `.../gaps/{code}/priority` |
+  | Report verification (no sign-in) | `/reports/verify/{report}` (read, upload a PDF to check) |
+  | Other | `/health`, `/reference-data/industry-sectors`, `/reference-data/organization-sizes`, `/reference-data/knowledge-bases` |
 
   The interactive API documentation is at `/docs` when the backend runs.
 
 ## 4. Interview agent and data
 
 - **The model interprets, code decides.** The agent is a LangGraph state machine. The model
-  (Ollama, `llama3.1:8b`) turns a free-text answer into structured fields and words the follow-up
-  questions; Python rules in `agent/rules.py` choose the next step and the control status. If the
-  model fails or times out, keyword fallbacks keep the interview going and the result goes to human
-  review. Details and reasons: [agent README](../backend/app/agent/README.md),
-  [ADR 0002](decisions/0002-agent-architecture-llm-data-policy.md).
+  (Ollama with `llama3.1:8b` by default, or Gemini when `AGRC_LLM_PROVIDER=gemini`) turns a
+  free-text answer into structured fields and words the follow-up questions; Python rules in
+  `agent/rules.py` choose the next step and the control status. If the model fails or times out,
+  keyword fallbacks keep the interview going and the result goes to human review. Every model
+  decision records `model_name` in its trace. Details and reasons:
+  [agent README](../backend/app/agent/README.md),
+  [ADR 0002](decisions/0002-agent-architecture-llm-data-policy.md),
+  [ADR 0005](decisions/0005-hosted-model-synthetic-data.md).
+- **Answers across questions and sessions:** a control that several questions map to gets a
+  combined result (`rule:combined_answers`), and a new session skips the questions earlier sessions
+  answered and uses those answers (AGRC-172, AGRC-228, AGRC-260). Two answers of one session that
+  cannot both be true, by a consistency rule in the knowledge base, are recorded as a
+  `contradiction_detected` decision and sent to human review (HU-07,
+  [design](design/hu07-answer-contradictions.md)).
 - **Pause and resume:** the agent's state is saved by the LangGraph Postgres checkpointer, one thread
   per interview session, in the `agentic_grc_private` schema. An interview can stop and continue
   later.
@@ -123,29 +155,49 @@ On the Beta the request path is: university proxy → nginx `:80` → API `127.0
 - **Evidence files:** stored on the backend host's disk (on the Beta in
   `/var/lib/agentic-grc/uploaded_evidence`); the database keeps their metadata and their links to
   controls. Allowed types: PDF, TXT, DOCX, CSV, XLSX.
-- **Document passages:** the text of each file is extracted on upload (PDF pages are kept apart).
-  When a consultant opens Expert review, the passages that mention an in-scope control are proposed
-  next to it, with the file, page or section and the matched terms. Matching is lexical, computed when
-  it is read and never stored; a proposed passage is always marked `not_verified`
-  ([design](design/hu12-passage-matching.md)).
+- **Document passages:** the text of each file is extracted on upload (PDF pages are kept apart,
+  and each row of a Word table is its own passage). When a consultant opens Expert review, the
+  passages that mention an in-scope control are proposed next to it, with the file, page or section
+  and the matched terms. Matching is lexical (`lexical-0.5`, English and Spanish terms for all 22
+  csf-0.3 controls), computed when it is read and never stored; a proposed passage is always marked
+  `not_verified` ([design](design/hu12-passage-matching.md)).
+- **Answer proposals (HU-13):** a passage above the threshold becomes a proposed answer to an
+  interview question. It is not an answer until the representative confirms or corrects it; then the
+  agent uses it and cites the passage as a `document_span` source, and the result keeps
+  `evidence_pending` until a consultant verifies it ([design](design/hu13-evidence-answer-proposals.md)).
+- **Verified files:** in Expert review a consultant can mark a linked file as verified for a result,
+  or withdraw that, each as an `evidence_validated` trace (AGRC-269). The report lists each linked
+  file as verified or not verified.
+- **Contradictions between sources (HU-14):** for each in-scope control, the interview, the
+  documents and the Microsoft 365 checks are compared when the list is requested (nothing is stored),
+  and a disagreement is shown to the consultant in Expert review, next to the HU-07 contradictions
+  ([design](design/hu14-contradictions.md)).
+- **Microsoft 365 evidence (HU-28):** a consultant starts a collection from the assessment. The
+  backend reads the tenant through Microsoft Graph with a read-only app (`MS365_DATA_MODE=graph`), or
+  uses a built-in sample (`sample`), stores a dated snapshot, and runs four checks: MFA required for
+  all users and MFA registration (PR.AA-03), the number of Global Administrators (PR.AA-05) and
+  accounts inactive for 90+ days (PR.AA-01). The results are evidence only; they never set a control
+  status ([setup](m365-tenant-setup.md)).
 - **Data allowed:** `INTERVIEW_DATA_MODE` is `synthetic` by default. Real organizational data is
   blocked until the approvals in [ADR 0003](decisions/0003-interview-data-governance.md) are in
   place.
 
 ## 5. Data model
 
-All tables are defined in `backend/app/db/models.py` (24 tables) and created by the Alembic
+All tables are defined in `backend/app/db/models.py` (30 tables) and created by the Alembic
 migrations in `backend/migrations/versions/`. Every table that holds an organization's data (all except
 `users`, the reference lists and the knowledge-base tables) has an `organization_id` column, which is what the isolation checks in section 8 filter on.
 
 | Group | Tables | What they hold |
 |---|---|---|
 | Users and organizations | `users`, `organizations`, `organization_memberships`, `organization_invitations`, `industry_sectors`, `organization_sizes` | Local user rows (the `id` is the Supabase account id), organizations, one membership (role and status) per user and organization, invitations, and the reference lists for sector and size |
-| Knowledge base | `frameworks`, `framework_versions`, `kb_versions`, `interview_blocks`, `assessment_modules`, `questions` | Questions grouped into modules and blocks, under a KB version of a framework version. A KB version is `draft`, `published` or `retired`; only a published one is used for interviews |
+| Knowledge base | `frameworks`, `framework_versions`, `framework_elements`, `kb_versions`, `interview_blocks`, `assessment_modules`, `questions` | The NIST CSF 2.0 catalog (functions, categories and the 106 subcategories, loaded by `python -m app.cli import-csf`), and questions grouped into modules and blocks, under a KB version of a framework version. A KB version is `draft`, `published` or `retired`; only a published one is used for interviews |
 | Interview | `assessments`, `assessment_participants`, `assessment_sessions`, `session_participants`, `interview_turns` | An assessment (framework, framework version and KB version are stored on it), who takes part, interview sessions and each question–answer turn |
 | Results | `assessment_controls`, `control_results`, `control_result_reviews` | The controls in scope of an assessment; versioned results per control (`version_no`, `based_on_result_id`, `author_actor` = `agent` or `aligo_consultant`, status, explanation, evidence references); review outcomes (`accepted`, `modified`, `rejected`) |
-| Evidence | `evidence_files`, `evidence_control_links` | Metadata and extracted text of uploaded files (the file itself is on disk), and which file is linked to which control |
-| Traces | `decision_traces`, `decision_trace_sources` | The reasoning trace of each agent decision and each review, and the sources it used |
+| Evidence | `evidence_files`, `evidence_control_links`, `evidence_answer_proposals` | Metadata and extracted text of uploaded files (the file itself is on disk), which file is linked to which control, and the answers proposed from documents (HU-13) |
+| Microsoft 365 | `tenant_configuration_snapshots`, `tenant_check_results` | Dated snapshots of the settings read from the tenant, and the result of each check on a snapshot |
+| Reports | `gap_analysis_runs`, `signed_reports` | Gap analyses saved when an assessment is completed and when a consultant regenerates them (HU-16), and finalized, signed report versions with their digests, signatures and status (`active` or `revoked`) |
+| Traces | `decision_traces`, `decision_trace_sources` | The reasoning trace of each agent decision and each human decision, and the sources it used |
 
 A result is never edited. The agent writes a result; a consultant's modification is a new version
 that points to the one it replaces (`based_on_result_id`), and the review row records which version
@@ -159,13 +211,24 @@ in its own tables in the `agentic_grc_private` schema.
 
 ## 6. Report and JSON export format
 
-The report has three endpoints under `/api/v1/organizations/{organization}/assessments/{assessment}`:
+The report endpoints are under `/api/v1/organizations/{organization}/assessments/{assessment}`:
 
 | Endpoint | Returns |
 |---|---|
 | `GET .../report` | The report preview shown in the app: the report plus the gap list |
-| `GET .../report.pdf` | The PDF, as `agentic-grc-report-{assessment_id}.pdf` |
+| `GET .../report.pdf` | The PDF, as `agentic-grc-report-{assessment_id}.pdf`: the newest active signed version, or the current unsigned PDF when there is none |
 | `GET .../report.json` | The structured export, as `agentic-grc-report-{assessment_id}.json` |
+| `POST .../report/finalize`, `GET .../report/signature`, `POST .../report/signature/{report}/revoke` | Finalize and sign a completed report as an immutable version, read the signature state (including whether the signed PDF is out of date), revoke a version with a reason ([`report-signing.md`](report-signing.md)) |
+| `GET .../report/signature/{report}/json.zip` | A certificate-signed version's JSON and its detached CMS signature ([`report-certificate-signing.md`](report-certificate-signing.md)) |
+| `GET .../export/cynomi.json` | The Cynomi-shaped export, checked against Aligo's draft schema ([`cynomi-json-export.md`](cynomi-json-export.md)) |
+| `GET .../roadmap.csv` | The remediation roadmap of the reviewed gaps, one row per action, quick wins first (AGRC-274) |
+| `GET .../comparison`, `.../comparison/candidates`, `.../posture-trend` | This assessment compared with an earlier completed one of the organization, and the compliance and maturity trend over the completed assessments |
+
+Every finalized version is signed with Ed25519, and the public page `/verify-report/{report}` (API
+`/reports/verify/{report}`, no sign-in) tells whether an uploaded PDF is valid, modified or revoked.
+With `REPORT_CERTIFICATE_SIGNING_REQUIRED=true` the PDF also carries a PAdES signature with an X.509
+certificate representing Aligo (a self-signed test certificate for the project), so Acrobat can
+check it, and the JSON gets a detached CMS signature with the same certificate (AGRC-279).
 
 `report.pdf` and `report/finalize` take `?language=en|es` (AGRC-275, default `en`). Spanish changes only the fixed text: labels, section titles, status, priority and risk names, the remediation templates, the rules' reasons and the partial-coverage notes (catalog in `app/services/reports/i18n_es*.py`). The data is the same in both. Free text (answers, consultant explanations, Microsoft 365 findings) and NIST subcategory titles stay as written. A report signed in Spanish records `"language": "es"` in its signed snapshot, so its digest differs from the English one. Verification is unchanged and shows the language. Each language has its own signed versions: `report.pdf?language=xx` serves the newest active signed PDF in that language, or an unsigned draft if there is none, and signing in one language does not revoke the other. `report/signature?language=xx` describes the PDF in that language (`latest`, `active`, `is_outdated`) and lists in `signed_languages` every language with an active signed PDF, so the report screen never shows a signature that the download in the selected language would not carry. Rule reasons filled in with values (the PR.AA-03 condition for non-privileged users) are matched against their English template and rebuilt in Spanish (`TEMPLATES_ES`). The JSON export and the preview stay in English.
 
@@ -176,8 +239,11 @@ defined by the Pydantic models in `backend/app/schemas/report.py`:
 ReportExport
 ├─ export_format: "agentic-grc.assessment-report"
 ├─ export_version: "1.7"            (1.5 gap_list; 1.6 verified files; 1.7 partially assessed)
-├─ gap_list: GapList                 (provisional rules, reviewed gaps, risks, remediation,
-│                                   evidence associations and pending_controls)
+├─ gap_list: GapList                 (rules and remediation versions and whether they are provisional,
+│                                   reviewed gaps with priority, risks, remediation, evidence,
+│                                   priority_review when a consultant changed or confirmed the
+│                                   priority (AGRC-276), and pending_controls)
+├─ comparison: null, or this assessment compared with an earlier one (?compare_with=<assessment>)
 └─ report: ReportView
    ├─ organization: id, name, sector, size
    ├─ assessment: id, title, framework ("NIST CSF 2.0"), kb_version, status,
@@ -186,18 +252,20 @@ ReportExport
    ├─ scope[]: code, title                         (sorted by code)
    ├─ results[]: FinalResult                       (sorted by code)
    │   code, title, control_status, status_label, basis, reviewed_by, reviewed_at,
-   │   explanation, not_assessed_reason, evidence_pending,
+   │   explanation, not_assessed_reason, evidence_pending, maturity_current, maturity_target,
+   │   partial_assessment (null, or what a one-question subcategory covers and leaves out),
    │   evidence[]: source_type, reference, excerpt, nature
-   │   linked_evidence[]: id, file_name, file_type, size_bytes, sha256, uploaded_at, linked_at
+   │   linked_evidence[]: id, file_name, file_type, size_bytes, sha256, uploaded_at, linked_at,
+   │                      added_after_review, verification, verification_label, verified_at
    ├─ pending[]: code, title, reason, reason_label (sorted by code)
    ├─ exclusions[]: code, title, justification, reviewed_by, reviewed_at
    ├─ summary: controls_in_scope, finalized, pending, final_with_evidence_pending,
-   │           coverage_pct, status_counts
-   ├─ maturity: current/target levels and gaps, or explicit insufficient information
-   └─ tenant_evidence: null, or the newest Microsoft 365 snapshot of the assessment
-       snapshot_id, collected_at, source, source_label, tenant_name,
-       checks[]: check_id, title, control_code, outcome, outcome_label, summary,
-                 settings[]: reference, excerpt          (sorted by control code)
+   │           partially_assessed, coverage_pct, status_counts, compliance
+   ├─ tenant_evidence: null, or the newest Microsoft 365 snapshot of the assessment
+   │   snapshot_id, collected_at, source, source_label, tenant_name,
+   │   checks[]: check_id, title, control_code, outcome, outcome_label, summary,
+   │             settings[]: reference, excerpt          (sorted by control code)
+   └─ maturity: current/target levels and gaps, or explicit insufficient information
 ```
 
 Allowed values:
@@ -211,11 +279,17 @@ Allowed values:
   `modified_awaiting_consultant_version`, `no_result`.
 - `evidence[].source_type`: `interview_turn`, `document_span`, `tenant_configuration`,
   `prior_phase_evidence`; `evidence[].nature`: `intent`, `implementation`, `attestation`.
+- `linked_evidence[].verification`: `not_verified` or `verified` (a consultant verified the file for
+  this result, AGRC-269).
 - `summary.coverage_pct` is finalized controls divided by controls in scope, times 100, rounded to
   one decimal. `summary.status_counts` always has the keys `implemented`, `partially_implemented`,
   `not_implemented` and `not_assessed`.
 
 `tenant_evidence.checks[].outcome` is `pass`, `fail` or `not_available`. These results are evidence for their subcategory; they never set a control status. The snapshot's user lists stay out of the report.
+
+When the newest active signed version has a certificate-signed JSON and no `compare_with` is given,
+`report.json` returns exactly those signed bytes instead of the live data (AGRC-279). With
+`compare_with` it returns the live data with the comparison.
 
 Only reviewed results reach the report and gap list; drafts never do. Linked files appear with their metadata
 and SHA-256 hash, never with their extracted text. Version 1.1 added `results[].linked_evidence`; a change that removes or renames a field should
@@ -282,8 +356,10 @@ Supabase Auth is the identity provider; the backend issues no tokens of its own.
    (`/auth/v1/user`) and loads the matching application user (`public.users`). An invalid token
    returns 401.
 3. Public sign-up is off. A new user joins through an invitation: an organization administrator
-   invites by email, the link is single-use, stored only as a SHA-256 hash and valid for seven
-   days ([`backend/README.md`](../backend/README.md#organizations-and-invitations)).
+   invites by email, sent through the configured SMTP server, and the link is single-use, stored
+   only as a SHA-256 hash and valid for seven days. Where email is blocked, an `in_app` invitation is
+   accepted from the workspace after signing in
+   ([`backend/README.md`](../backend/README.md#organizations-and-invitations)).
 
 On the Beta two things differ ([`deployment-vm.md`](deployment-vm.md)):
 
@@ -311,16 +387,26 @@ A membership is `active` or `suspended`; a suspended membership counts as no mem
 |---|---|---|---|
 | Create an assessment | Yes | No (403) | No (404) |
 | Open, read and answer the interview | Yes | Yes | No (404) |
-| Upload evidence, list evidence and links | Yes | Yes | No (403) |
+| Upload evidence, list evidence and links, link and unlink files | Yes | Yes | No (403) |
 | Expert review: queue, decision, review evidence | Yes | No (403, not in the queue) | No (404, not in the queue) |
 | Reasoning traces and trace export | Yes | No (403) | No (404) |
-| Report (preview, PDF, JSON) and gap list | Yes | Yes | No (404) |
-| Proposed document passages | Yes | Yes | No (404) |
+| Report (preview, PDF, JSON), gap list, roadmap, comparison and trend | Yes | Yes | No (404) |
+| Proposed document passages, list answer proposals | Yes | Yes | No (404) |
+| Generate answer proposals | Consultant yes, administrator no (403) | Yes | No (404) |
+| Confirm, correct or reject an answer proposal | No (403) | Yes | No (404) |
+| Contradictions, evidence items, Microsoft 365 snapshots and checks | Yes | No (403) | No (404) |
+| Verify a linked file, change or confirm a gap's priority, save a new gap analysis | Yes | No (403) | No (404) |
+| Cynomi export | Yes | No (403) | No (404) |
+| Finalize and sign, revoke a signed version | Yes; with certificate signing on, only a consultant can sign, and revoking stays open to administrators and consultants | No (403) | No (404) |
 | Invite members, edit the organization | Administrator only | No | No |
 
-A platform administrator passes these checks without a membership, with two exceptions: uploading
-and listing evidence, and reading proposed passages, need an active membership, as for everyone
-else.
+Checking a signed PDF on the public verification page needs no sign-in.
+
+A platform administrator passes these checks without a membership, with these exceptions:
+uploading, listing, linking and unlinking evidence, reading proposed passages and answer proposals
+need an active membership, as for everyone else, and certificate signing needs an active consultant
+membership. Revoking a signed version follows the usual rule, so a platform administrator can revoke
+without a membership.
 
 ### How isolation is enforced
 
@@ -353,7 +439,12 @@ The Beta runs on two university VMs, reached through a bastion:
 Public URL: <https://gita.udea.edu.co/agentic-grc/>. Installation is in
 [`deployment-vm.md`](deployment-vm.md); operation, backups and recovery are in
 [`runbook-vm.md`](runbook-vm.md). Secrets stay in `/etc/agentic-grc/backend.env` on the app VM and
-are never committed.
+are never committed: the Supabase keys, the report signing key and certificate password, and, when
+they are used, the Gemini API key and the Microsoft 365 client secret
+([`deploy/vm/backend.env.example`](../deploy/vm/backend.env.example) lists most settings without
+values; the signing settings are in [`report-signing.md`](report-signing.md) and
+[`report-certificate-signing.md`](report-certificate-signing.md)). The certificate bundle itself is
+kept outside the repository, readable only by the backend service account.
 
 ## 10. Tests and CI
 
@@ -387,47 +478,74 @@ branch must be up to date with `main`.
 | Backend tests | PostgreSQL 16 service, Ruff, Supabase auth stub, `alembic upgrade head`, `alembic check`, all tests with coverage; the job fails below 85% coverage of `app/` (`backend/.coveragerc`) |
 | Frontend tests and build | `npm ci`, ESLint, Prettier check of the changed files, Vitest, production build |
 
+Two more workflows run as separate checks, outside the two required ones: Gitleaks scans the Git
+history for secrets on every pull request and push to `main` (`secret-scan.yml`), and `npm audit` and
+`pip-audit` check the dependencies when a dependency file changes and once a week
+(`security-audit.yml`, [`testing/security-maintenance.md`](testing/security-maintenance.md)).
+
 ### What the suites cover
 
-Counts from `main` on 28 November 2026, after the HU-12 acceptance tests (#92) were merged.
+Counts from `main` on 13 December 2026 (after #176), run locally with the CI steps.
 
 | Suite | Tests | Covers |
 |---|---|---|
-| Backend | 719, coverage 90% | API routes, services and the database: assessments, interview, evidence and links, expert review, reports, gaps, risk classification, remediation, passage matching, traces, organizations and login |
-| of which agent | 80 (`tests/agent/`) | Graph steps, decision rules, the interview flow with a fake model, model settings; the rules are also checked against the labelled answers in `evals/interpret_cases.yaml` |
-| of which acceptance | 23 (`tests/acceptance/`) | HU-02/HU-03, HU-04, HU-12, HU-17 and HU-25, one test per acceptance criterion ([list](testing/acceptance-tests.md)) |
-| Frontend | 288 in 29 files | The screens and their API calls: assessments, interview, evidence upload, expert review (trace, evidence, proposed passages), report and gaps, organizations, login and invitations, navigation by role |
+| Backend | 2180 passed and 1 expected failure, coverage 95% | API routes, services and the database: assessments, interview, evidence and links, answer proposals, contradictions, Microsoft 365 checks, expert review, reports, signing, exports, gaps, risk classification, remediation, maturity, passage matching, traces, organizations and login |
+| of which agent | 226 (`tests/agent/`) | Graph steps, decision rules, combined answers, consistency rules, the interview flow with a fake model, model settings for Ollama and Gemini; the rules are also checked against the labelled answers in `evals/` |
+| of which acceptance | 34 (`tests/acceptance/`) | HU-02/HU-03, HU-04, HU-12, HU-13, HU-17, HU-18 and HU-25, one test per acceptance criterion ([list](testing/acceptance-tests.md)) |
+| Frontend | 583 in 44 files | The screens and their API calls: landing and sign-in, assessments, interview, evidence upload, expert review (trace, evidence, proposed passages, contradictions), report, gaps, signatures and exports, organizations and invitations, navigation by role |
 
-Least covered backend modules: `app/cli.py` 47% (command line for platform profiles), the organizations API 51%
-(invitations and membership changes), the interviews API 70%, Supabase verification 74%. The
-agent, review, report, gap, remediation and passage-matching code is at 94–100%.
+The expected failure is a known miss of passage matching, kept as a strict `xfail` in
+`tests/test_spanish_documents.py`: the passage names none of the control's terms.
+
+Least covered backend modules: Supabase token verification (`app/security/supabase.py`) 74%, the
+current-user dependency (`app/security/auth.py`) 79%, the interviews service 85% and the interview
+agent service 86%. 72 modules are fully covered.
 
 The frontend has no coverage gate. The real model is never called in CI: the agent tests use a fake
 model, and the model's accuracy and latency are measured separately with the benchmark script.
 
 ## 11. Known limitations and unfinished functionality
 
-- **Response time.** The non-functional requirement is at most 10 s per interview turn. In the
-  interview test on the Beta VM (Tesla M10) on 14 November 2026, a turn took about 40 s when the
-  model was warm, and over 60 s when a call hit the timeout ([`deployment-vm.md`](deployment-vm.md)).
-  The 10 s target is still not met. The proxy and nginx allow 120 s per request.
-- **Knowledge base.** csf-0.3 covers the 22-subcategory MVP scope with 35 questions, but its
-  mappings are provisional until Aligo confirms them, and new assessments still start with the
-  3-question demo version unless csf-0.3 is chosen. Its other limits are listed in
-  [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#9-known-limitations).
+- **Response time.** The non-functional requirement is at most 10 s per interview turn. With the
+  local model it is not met: in the benchmark on the Beta VM (Tesla M10) on 6 December 2026,
+  `llama3.1:8b` took 16.9 s per turn at the median and 36.6 s at p95, and every turn was over 10 s.
+  `gemini-3.5-flash` met it in the same benchmark (p95 4.7 s in English and 4.4 s in Spanish), and
+  Aligo approved it for the Beta user tests, for synthetic data only
+  ([`ollama-setup.md`](ollama-setup.md), [ADR 0005](decisions/0005-hosted-model-synthetic-data.md)).
+  The proxy and nginx allow 120 s per request.
+- **Knowledge base.** csf-0.3 covers the 22-subcategory scope Aligo approved (Q1) with 35 questions.
+  Its module-to-subcategory mappings stay provisional until the reviewer Aligo named confirms them,
+  and new assessments start with the 3-question demo version unless csf-0.3 is chosen. Its other
+  limits are listed in [`knowledge-base/csf-0.3.md`](knowledge-base/csf-0.3.md#9-known-limitations).
 - **Provisional rules.** The risk priorities and severities (HU-17) and the remediation templates
-  (HU-18) are marked provisional (`RULES_PROVISIONAL = True`) until Aligo confirms them. Risks that
-  Aligo has not rated yet are shown without a severity (AGRC-202). Of Aligo's conditions on the
-  rules (Q3), the PR.AA-03 MFA one is applied (AGRC-278), and a consultant can change a gap's
-  priority with a written reason or confirm it (AGRC-276, below in the acceptance notes).
-- **Passage matching.** Lexical only, and only the three demo controls have terms. Text inside DOCX
-  tables is not extracted, and files without page breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no
-  page, only a section and a character range.
-- **No tenant connector.** There is no Microsoft 365 or Entra ID connector: evidence comes from
-  interview answers and uploaded files only.
-- **Report exports.** The gap list is in the preview, PDF and JSON export. Risk and remediation rules remain provisional.
+  (HU-18) are still marked provisional (`RULES_PROVISIONAL = True`). Aligo approved the
+  classification rules with conditions (Q3): the PR.AA-03 MFA condition is applied (AGRC-278), and
+  a consultant can change a gap's priority with a written reason, or confirm it, in each assessment
+  (AGRC-276). Risks and recommendations have no confirmation of their own, and risks that Aligo has
+  not rated are shown without a severity (AGRC-202). The rules' decisions are not stored as traces:
+  each gap names the rule id and version and the result version it rests on, and only a
+  consultant's priority review is a trace.
+- **Passage matching.** Lexical only: a passage that describes a practice without naming any of its
+  terms is not found. On Aligo's three Spanish test documents (Q8), 5 of the 13 expected
+  subcategories got a proposed passage ([design](design/hu12-passage-matching.md)). Tables nested in
+  a table cell and text in headers, footers and text boxes are not extracted, and files without page
+  breaks (DOCX, TXT, CSV, XLSX, older PDFs) have no page, only a section and a character range.
+- **Microsoft 365.** Four checks, for PR.AA-01, PR.AA-03 and PR.AA-05 only. In `graph` mode one
+  tenant is configured, and only the organization linked to it (`MS365_ORGANIZATION_ID`) can read it. Connecting the deployed app to Aligo's test
+  tenant is AGRC-159 ([`m365-tenant-setup.md`](m365-tenant-setup.md)). The checks are evidence and
+  never set a control status.
+- **Cynomi export.** It follows Aligo's draft v0 schema, which Aligo confirmed as the Sprint 7
+  acceptance contract. The schema has no field for maturity, and importing the file into Cynomi
+  itself was outside the agreed scope, so it has not been tried
+  ([`cynomi-json-export.md`](cynomi-json-export.md)).
+- **Report signing.** The certificate is a self-signed test certificate, trusted by hand in Acrobat,
+  and no timestamp authority or long-term validation is configured
+  ([`report-certificate-signing.md`](report-certificate-signing.md)).
+- **Report language.** The PDF is in English or Spanish; the preview and the JSON export are in
+  English only.
 - **Synthetic data only.** Real organizational data stays blocked until the approvals in
-  [ADR 0003](decisions/0003-interview-data-governance.md) are in place.
+  [ADR 0003](decisions/0003-interview-data-governance.md) are in place, and Gemini is refused for
+  anything but synthetic data.
 - **Backups.** The nightly dump covers the database, not the evidence files on the app VM; they are
   backed up by hand ([`runbook-vm.md`](runbook-vm.md#evidence-files)).
 - **Deployment is manual.** CI does not deploy; changes reach the Beta by following the redeploy

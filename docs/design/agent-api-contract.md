@@ -93,7 +93,7 @@ The API maps the agent's identifiers to database identifiers when it saves them:
 
 ## 7. Open decisions
 
-a. **Re-assessment.** Decided for now (#28): `save_agent_result()` refuses with 409 when a control already has a result, so an agent re-run cannot replace an expert's decision. Still open: a restarted interview (`restart=true`) on an assessment with results gets stuck, because every closing answer returns 409. Either refuse the restart up front or skip the questions whose controls are already assessed.
+a. **Re-assessment.** Decided: an agent re-run never replaces an expert's decision. `save_agent_result()` adds a new agent version only while the control's latest version is an unreviewed agent result; once a consultant has reviewed or authored the latest version, only the trace is recorded and the interview continues (#66, docstring of `app/services/agent_results.py`). A new session skips the questions earlier sessions answered and uses those answers (AGRC-228, AGRC-260). This replaced the 409 of #28, under which a restarted interview on an assessment with results got stuck.
 
 b. **Evidence requests can exceed the follow-up limit.** A detailed "yes" always gets its evidence request, even after 3 follow-ups, so a question can reach 4. Accept explicitly or keep the limit.
 
