@@ -25,3 +25,5 @@ backend/evals/results/
 
 
 /uploaded_evidence/
+/frontend/playwright-report/
+/frontend/test-results/

@@ -53,3 +53,27 @@ VITE_BASE_PATH=/agentic-grc/ npm run build
 - Opening evidence without workspace context requires selecting an organization before uploading. The target organization is displayed beside the upload area; switching organizations clears previous results and cancels the previous client request. Canceling a client request does not undo an upload already processed by the server.
 
 Run frontend checks with `npm run lint`, `npm run format:check`, `npm test`, and `npm run build`. The formatting check covers changed frontend files relative to `origin/main` locally, or the PR base/previous commit in CI. To format a file before committing, run `npm run format -- src/path/to/file.jsx`. Existing files are formatted when they are edited; the check does not require a one-time reformat of the entire frontend. See [coding standards](../docs/coding-standards.md).
+
+## Browser E2E tests
+
+Install Chromium and run the browser suite with the following PowerShell commands:
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = "0"
+npx playwright install chromium
+npm run test:e2e
+```
+
+`npm run test:e2e:ui` opens Playwright's test runner interface. Set the same
+`PLAYWRIGHT_BROWSERS_PATH=0` environment variable in other shells before installing
+the browser and running tests.
+
+The E2E suite exercises sign-in, organization creation and invitations, assessment
+scope, evidence upload and attachment to a control, expert review, and report download
+in Chromium. It uses a deterministic Supabase Auth and API stub in the browser; it does
+not contact a real Supabase project, PostgreSQL database, SMTP server, or language model.
+Backend API and PostgreSQL integration remain covered by the backend pytest suite. The
+browser suite does not drive the AI interview: it seeds a deterministic interview result
+after assessment creation so review and reporting can be exercised. The API-level
+interview flow is covered by `backend/tests/test_interviews_e2e.py` and
+`backend/tests/test_interviews_csf_e2e.py`.
