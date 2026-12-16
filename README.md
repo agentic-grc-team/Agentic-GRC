@@ -8,6 +8,7 @@ AI-powered GRC assessment platform developed as part of the international studen
 | [`backend/app/agent/`](backend/app/agent/README.md) | Interview agent: LangGraph state machine over a local Ollama model, or Gemini for synthetic data only (ADR 0005) |
 | [`frontend/`](frontend/README.md) | Web application |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture and technical overview: components, login, organization isolation and roles, deployment |
+| [`docs/handover.md`](docs/handover.md) | Technical handover: infrastructure, dependencies, configuration, updates, backups, maintenance, access and known limits |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records |
 | [`docs/design/`](docs/design/) | Design documents, such as the reasoning trace schema |
 | [`docs/knowledge-base/`](docs/knowledge-base/) | The csf-0.3 knowledge base: scope, questions, mappings, coverage and traceability |
